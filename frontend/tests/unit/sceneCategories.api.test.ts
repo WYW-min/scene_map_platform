@@ -1,0 +1,79 @@
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import {
+  fetchSceneCategories,
+  validateSceneCategoryImport,
+  type ImportValidateResult,
+  type SceneCategoryList,
+} from '../../src/api/sceneCategories'
+
+function mockFetch<T>(data: T) {
+  const fetchMock = vi.fn().mockResolvedValue({
+    json: vi.fn().mockResolvedValue({
+      code: 'OK',
+      message: 'success',
+      data,
+      request_id: 'test-request',
+    }),
+  })
+  vi.stubGlobal('fetch', fetchMock)
+  return fetchMock
+}
+
+describe('scene category api client', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals()
+  })
+
+  it('builds list query params from filters', async () => {
+    const fetchMock = mockFetch<SceneCategoryList>({ items: [], total: 0 })
+
+    await fetchSceneCategories({
+      projectId: 1,
+      level1Name: '交易服务',
+      level3Name: '物流',
+      area: '中国大陆',
+    })
+
+    const [url, options] = fetchMock.mock.calls[0]
+    const decodedUrl = decodeURIComponent(String(url))
+    expect(decodedUrl).toContain('/api/v1/scene-categories?')
+    expect(decodedUrl).toContain('project_id=1')
+    expect(decodedUrl).toContain('level_1_name=交易服务')
+    expect(decodedUrl).toContain('level_3_name=物流')
+    expect(decodedUrl).toContain('area=中国大陆')
+    expect(options).toEqual({ credentials: 'include' })
+  })
+
+  it('posts import rows to validation endpoint', async () => {
+    const fetchMock = mockFetch<ImportValidateResult>({
+      valid: true,
+      import_batch_id: 'batch-1',
+      errors: [],
+      warnings: [],
+      summary: { total: 1, valid: 1 },
+    })
+
+    await validateSceneCategoryImport([
+      {
+        project_id: 1,
+        level_1_name: '交易服务',
+        level_1_definition: '',
+        level_2_name: '订单咨询',
+        level_2_definition: '',
+        level_3_name: '发票开具',
+        level_3_definition: '发票咨询场景',
+        keywords: '发票;开票',
+        area: '中国大陆',
+        remark: '',
+      },
+    ])
+
+    const [url, options] = fetchMock.mock.calls[0]
+    expect(url).toBe('/api/v1/scene-categories/import/validate')
+    expect(options.method).toBe('POST')
+    expect(options.credentials).toBe('include')
+    expect(JSON.parse(String(options.body))).toMatchObject({
+      rows: [{ project_id: 1, level_3_name: '发票开具' }],
+    })
+  })
+})

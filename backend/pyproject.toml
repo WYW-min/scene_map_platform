@@ -1,0 +1,32 @@
+[project]
+name = "scene-map-platform-backend"
+version = "0.1.0"
+description = "FastAPI backend for the Scene Map annotation platform."
+requires-python = ">=3.13"
+dependencies = [
+  "alembic>=1.13.3",
+  "clickhouse-connect>=0.15.1",
+  "fastapi>=0.115.0",
+  "httpx>=0.27.2",
+  "loguru>=0.7.3",
+  "pydantic-settings>=2.5.2",
+  "pymysql>=1.1.1",
+  "sqlalchemy>=2.0.35",
+  "uvicorn[standard]>=0.30.6",
+]
+
+[dependency-groups]
+dev = [
+  "pytest>=8.3.3",
+  "pytest-asyncio>=0.24.0",
+]
+
+[tool.uv]
+managed = true
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+
+[tool.ruff]
+line-length = 100

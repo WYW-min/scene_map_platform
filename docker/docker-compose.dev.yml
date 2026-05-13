@@ -1,0 +1,12 @@
+services:
+  nginx:
+    image: nginx:1.27-alpine
+    container_name: scene-map-platform-nginx-dev
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    ports:
+      - "${NGINX_PORT}:${NGINX_PORT}"
+    volumes:
+      - ../nginx/default.conf.template:/etc/nginx/templates/default.conf.template:ro
+    env_file:
+      - ../.generated/dev/env

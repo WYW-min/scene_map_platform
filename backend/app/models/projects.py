@@ -1,0 +1,204 @@
+from __future__ import annotations
+
+from datetime import date, datetime
+
+from sqlalchemy import Boolean, Date, DateTime, ForeignKey, Index, Integer, String, Text, UniqueConstraint
+from sqlalchemy.orm import Mapped, mapped_column
+
+from app.db import Base
+
+
+class Project(Base):
+    __tablename__ = "scene_map_project"
+    __table_args__ = (
+        UniqueConstraint("project_name", name="uq_scene_map_project_name"),
+        Index("ix_scene_map_project_status_owner", "status", "owner_name"),
+        {"comment": "项目信息主表"},
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True, comment="主键ID")
+    project_code: Mapped[str] = mapped_column(String(64), nullable=False, unique=True, comment="项目编码")
+    project_name: Mapped[str] = mapped_column(String(80), nullable=False, comment="项目名称")
+    owner_id: Mapped[str] = mapped_column(String(128), default="", nullable=False, comment="项目负责人ID")
+    owner_name: Mapped[str] = mapped_column(String(80), nullable=False, comment="项目负责人姓名")
+    start_date: Mapped[date] = mapped_column(Date, nullable=False, comment="项目开始日期")
+    end_date: Mapped[date] = mapped_column(Date, nullable=False, comment="项目结束日期")
+    description: Mapped[str] = mapped_column(Text, default="", nullable=False, comment="项目描述")
+    status: Mapped[str] = mapped_column(
+        String(32),
+        default="enabled",
+        nullable=False,
+        comment="项目业务状态：enabled=启用，disabled=停用；删除由 is_deleted 表示",
+    )
+    is_deleted: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False, comment="软删除标识")
+    created_by: Mapped[str] = mapped_column(String(80), default="system", nullable=False, comment="创建人")
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime, default=datetime.utcnow, nullable=False, comment="创建时间"
+    )
+    updated_by: Mapped[str] = mapped_column(String(80), default="system", nullable=False, comment="更新人")
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime, default=datetime.utcnow, onupdate=datetime.utcnow, nullable=False, comment="更新时间"
+    )
+
+
+class DataSource(Base):
+    __tablename__ = "scene_map_project_data_source"
+    __table_args__ = (
+        UniqueConstraint("project_id", name="uq_scene_map_project_data_source_project"),
+        Index("ix_scene_map_project_data_source_type_name", "source_type", "source_name"),
+        {"comment": "项目依赖数据源配置表"},
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True, comment="主键ID")
+    project_id: Mapped[int] = mapped_column(
+        ForeignKey("scene_map_project.id", ondelete="CASCADE"), nullable=False, comment="关联项目ID"
+    )
+    source_type: Mapped[str] = mapped_column(String(32), default="clickhouse", nullable=False, comment="数据源类型")
+    source_name: Mapped[str] = mapped_column(String(120), nullable=False, comment="数据源名称")
+    source_table: Mapped[str] = mapped_column(String(160), nullable=False, comment="外部数据源表名")
+    description: Mapped[str] = mapped_column(Text, default="", nullable=False, comment="数据源表描述")
+    is_deleted: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False, comment="软删除标识")
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime, default=datetime.utcnow, nullable=False, comment="创建时间"
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime, default=datetime.utcnow, onupdate=datetime.utcnow, nullable=False, comment="更新时间"
+    )
+
+
+class ProjectDisplayField(Base):
+    __tablename__ = "scene_map_project_display_field"
+    __table_args__ = (
+        UniqueConstraint(
+            "project_id",
+            "source_field_name",
+            name="uq_scene_map_project_display_field_project_field",
+        ),
+        Index("ix_scene_map_project_display_field_project_sort", "project_id", "sort_order"),
+        Index("ix_scene_map_project_display_field_data_source", "data_source_id"),
+        {"comment": "项目任务列表展示字段配置表"},
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True, comment="主键ID")
+    project_id: Mapped[int] = mapped_column(
+        ForeignKey("scene_map_project.id", ondelete="CASCADE"), nullable=False, comment="关联项目ID"
+    )
+    data_source_id: Mapped[int] = mapped_column(
+        ForeignKey("scene_map_project_data_source.id", ondelete="CASCADE"),
+        nullable=False,
+        comment="关联数据源配置ID",
+    )
+    source_field_name: Mapped[str] = mapped_column(String(120), nullable=False, comment="外部数据源字段名")
+    field_type: Mapped[str] = mapped_column(String(64), nullable=False, comment="字段类型")
+    display_alias: Mapped[str] = mapped_column(String(120), nullable=False, comment="任务列表展示别名")
+    sort_order: Mapped[int] = mapped_column(Integer, default=1, nullable=False, comment="排序号")
+    is_deleted: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False, comment="软删除标识")
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime, default=datetime.utcnow, nullable=False, comment="创建时间"
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime, default=datetime.utcnow, onupdate=datetime.utcnow, nullable=False, comment="更新时间"
+    )
+
+
+class AnnotationItem(Base):
+    __tablename__ = "scene_map_project_annotation_item"
+    __table_args__ = (
+        UniqueConstraint(
+            "project_id",
+            "source_field_name",
+            name="uq_scene_map_project_annotation_item_project_field",
+        ),
+        Index("ix_scene_map_project_annotation_item_project_sort", "project_id", "sort_order"),
+        Index("ix_scene_map_project_annotation_item_data_source", "data_source_id"),
+        {"comment": "项目标注项字段配置表"},
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True, comment="主键ID")
+    project_id: Mapped[int] = mapped_column(
+        ForeignKey("scene_map_project.id", ondelete="CASCADE"), nullable=False, comment="关联项目ID"
+    )
+    data_source_id: Mapped[int] = mapped_column(
+        ForeignKey("scene_map_project_data_source.id", ondelete="CASCADE"),
+        nullable=False,
+        comment="关联数据源配置ID",
+    )
+    source_field_name: Mapped[str] = mapped_column(String(120), nullable=False, comment="外部数据源字段名")
+    field_type: Mapped[str] = mapped_column(String(64), nullable=False, comment="字段类型")
+    item_alias: Mapped[str] = mapped_column(String(120), nullable=False, comment="标注弹窗展示名称")
+    sort_order: Mapped[int] = mapped_column(Integer, default=1, nullable=False, comment="排序号")
+    is_deleted: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False, comment="软删除标识")
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime, default=datetime.utcnow, nullable=False, comment="创建时间"
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime, default=datetime.utcnow, onupdate=datetime.utcnow, nullable=False, comment="更新时间"
+    )
+
+
+class AnnotationResultOption(Base):
+    __tablename__ = "scene_map_project_annotation_result_option"
+    __table_args__ = (
+        UniqueConstraint(
+            "project_id",
+            "result_code",
+            name="uq_scene_map_project_annotation_result_option_project_code",
+        ),
+        Index("ix_scene_map_project_annotation_result_option_project_sort", "project_id", "sort_order"),
+        {"comment": "项目标注结果选项配置表"},
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True, comment="主键ID")
+    project_id: Mapped[int] = mapped_column(
+        ForeignKey("scene_map_project.id", ondelete="CASCADE"), nullable=False, comment="关联项目ID"
+    )
+    result_name: Mapped[str] = mapped_column(String(80), nullable=False, comment="标注结果名称")
+    result_code: Mapped[str] = mapped_column(String(80), nullable=False, comment="标注结果编码")
+    sort_order: Mapped[int] = mapped_column(Integer, default=1, nullable=False, comment="排序号")
+    is_deleted: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False, comment="软删除标识")
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime, default=datetime.utcnow, nullable=False, comment="创建时间"
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime, default=datetime.utcnow, onupdate=datetime.utcnow, nullable=False, comment="更新时间"
+    )
+
+
+class DataSourceFieldSnapshot(Base):
+    __tablename__ = "scene_map_project_data_source_field_snapshot"
+    __table_args__ = (
+        UniqueConstraint(
+            "data_source_id",
+            "source_field_name",
+            name="uq_scene_map_project_data_source_field_snapshot_field",
+        ),
+        Index(
+            "ix_scene_map_project_data_source_field_snapshot_project_sort",
+            "project_id",
+            "data_source_id",
+            "sort_order",
+        ),
+        {"comment": "项目依赖数据源字段元信息快照表"},
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True, comment="主键ID")
+    project_id: Mapped[int] = mapped_column(
+        ForeignKey("scene_map_project.id", ondelete="CASCADE"), nullable=False, comment="关联项目ID"
+    )
+    data_source_id: Mapped[int] = mapped_column(
+        ForeignKey("scene_map_project_data_source.id", ondelete="CASCADE"),
+        nullable=False,
+        comment="关联数据源配置ID",
+    )
+    source_field_name: Mapped[str] = mapped_column(String(120), nullable=False, comment="外部数据源字段名")
+    field_type: Mapped[str] = mapped_column(String(64), nullable=False, comment="字段类型")
+    default_label: Mapped[str] = mapped_column(String(120), nullable=False, comment="字段默认展示别名")
+    source_comment: Mapped[str] = mapped_column(String(500), default="", nullable=False, comment="外部字段原始描述")
+    sort_order: Mapped[int] = mapped_column(Integer, default=1, nullable=False, comment="外部字段顺序")
+    is_deleted: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False, comment="软删除标识")
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime, default=datetime.utcnow, nullable=False, comment="创建时间"
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime, default=datetime.utcnow, onupdate=datetime.utcnow, nullable=False, comment="更新时间"
+    )

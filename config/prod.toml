@@ -1,0 +1,46 @@
+[app]
+public_host = "10.10.13.107"
+
+[frontend]
+port = 5173
+
+[backend]
+port = 8000
+
+[nginx]
+port = 8080
+container_name = "scene-map-platform-web"
+
+[mysql]
+host = "mysql.internal"
+port = 3306
+database = "scene_map"
+username_env = "SCENE_MAP_MYSQL_USER"
+password_env = "SCENE_MAP_MYSQL_PASSWORD"
+
+[datasource]
+provider = "static"
+
+[datasource.health_check]
+enabled = true
+interval_seconds = 60
+initial_delay_seconds = 5
+timeout_seconds = 3
+
+[clickhouse]
+host = "clickhouse.internal"
+port = 8123
+database = "scene_map_source"
+username_env = "SCENE_MAP_CLICKHOUSE_USER"
+password_env = "SCENE_MAP_CLICKHOUSE_PASSWORD"
+timeout_seconds = 5
+
+[auth]
+provider = "mock"
+base_url = "https://iam.niimbot.info"
+client_id_env = "SCENE_MAP_AUTH_CLIENT_ID"
+client_secret_env = "SCENE_MAP_AUTH_CLIENT_SECRET"
+
+[session]
+store = "memory"
+cookie_name = "scene_map_session"
