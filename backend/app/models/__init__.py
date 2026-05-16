@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from app.models.auth import AuthUserSnapshot
+from app.models.logs import AuditOperationLog, SysLogRuntimeInstance
 from app.models.projects import (
     AnnotationItem,
     AnnotationResultOption,
@@ -13,10 +15,13 @@ from app.models.system import SysDictItem, SysDictType
 __all__ = [
     "AnnotationItem",
     "AnnotationResultOption",
+    "AuditOperationLog",
+    "AuthUserSnapshot",
     "DataSource",
     "DataSourceFieldSnapshot",
     "Project",
     "ProjectDisplayField",
     "SysDictItem",
     "SysDictType",
+    "SysLogRuntimeInstance",
 ]

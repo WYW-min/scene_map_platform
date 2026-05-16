@@ -1,12 +1,28 @@
 services:
-  nginx:
+  gateway:
     image: nginx:1.27-alpine
-    container_name: scene-map-platform-nginx-dev
+    container_name: scene-map-platform-gateway-dev
     extra_hosts:
       - "host.docker.internal:host-gateway"
     ports:
-      - "${NGINX_PORT}:${NGINX_PORT}"
+      - "${GATEWAY_PORT}:${GATEWAY_PORT}"
     volumes:
-      - ../nginx/default.conf.template:/etc/nginx/templates/default.conf.template:ro
+      - ./nginx/gateway.conf.template:/etc/nginx/templates/default.conf.template:ro
     env_file:
-      - ../.generated/dev/env
+      - ../docker/.generated/env
+
+  frontend:
+    build:
+      context: ../frontend
+    image: scene-map-platform-frontend:dev
+    container_name: scene-map-platform-frontend-dev
+    env_file:
+      - ../frontend/.generated/env
+
+  backend:
+    build:
+      context: ../backend
+    image: scene-map-platform-backend:dev
+    container_name: scene-map-platform-backend-dev
+    env_file:
+      - ../backend/.generated/env

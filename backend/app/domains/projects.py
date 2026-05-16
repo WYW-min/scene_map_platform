@@ -1,7 +1,5 @@
 from __future__ import annotations
 
-import re
-from hashlib import sha1
 from datetime import datetime
 from enum import StrEnum
 from uuid import uuid4
@@ -19,13 +17,8 @@ def make_project_code(project_id: int | None = None) -> str:
     return f"PRJ-{datetime.now().strftime('%Y%m%d')}-{suffix}"
 
 
-def make_result_code(value: str) -> str:
-    normalized = value.strip().lower()
-    normalized = re.sub(r"[^0-9a-zA-Z]+", "_", normalized).strip("_")
-    if normalized:
-        return normalized[:64]
-    digest = sha1(value.strip().encode("utf-8")).hexdigest()[:12]
-    return f"result_{digest}"
+def make_result_code() -> str:
+    return f"result_{uuid4().hex}"
 
 
 __all__ = ["DataSourceType", "ProjectStatus", "make_project_code", "make_result_code"]

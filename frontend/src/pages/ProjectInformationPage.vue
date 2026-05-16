@@ -6,6 +6,7 @@ import { message, Modal } from 'ant-design-vue'
 import {
   DeleteOutlined,
   EditOutlined,
+  HolderOutlined,
   PlusOutlined,
 } from '@ant-design/icons-vue'
 import {
@@ -17,9 +18,11 @@ import {
   fetchDataSources,
   fetchProjectDetail,
   fetchProjectDataSourceFields,
+  fetchProjectOwners,
   fetchProjects,
   updateProject,
   type AnnotationResultOptionPayload,
+  type ApplicationUserOption,
   type DataSourceField,
   type DataSourceOption,
   type ProjectDetail,
@@ -53,6 +56,8 @@ const loading = ref(false)
 const dataSources = ref<DataSourceOption[]>([])
 const sourceFields = ref<DataSourceField[]>([])
 const fieldsLoading = ref(false)
+const projectOwners = ref<ApplicationUserOption[]>([])
+const ownersLoading = ref(false)
 
 const filters = reactive<{
   projectName?: string
@@ -76,6 +81,8 @@ const projectModalMode = ref<'create' | 'edit'>('create')
 const projectSubmitting = ref(false)
 const editingProjectId = ref<number | null>(null)
 const rowSeed = ref(20)
+const draggedDisplayFieldName = ref<string | null>(null)
+const displayFieldDropTargetName = ref<string | null>(null)
 
 const projectForm = reactive({
   projectName: '',
@@ -109,19 +116,23 @@ const projectNameOptions = computed(() => {
 })
 
 const ownerNameOptions = computed(() => {
-  const names = [
-    ...new Set(
-      [
-        ...filterOptionRows.value.map((item) => item.owner_name),
-        '张三',
-        '李四',
-        '王五',
-        '赵六',
-        '王运营',
-      ].filter(Boolean),
-    ),
-  ]
+  const names = [...new Set(rows.value.map((item) => item.owner_name).filter(Boolean))]
   return names.map((item) => ({ label: item, value: item }))
+})
+
+const ownerSelectOptions = computed(() => {
+  const options = projectOwners.value.map((item) => ({
+    label: ownerOptionLabel(item),
+    value: item.external_uid,
+  }))
+  const currentOwnerId = projectForm.ownerId.trim()
+  if (currentOwnerId && !options.some((item) => item.value === currentOwnerId)) {
+    options.push({
+      label: projectForm.ownerName.trim() || currentOwnerId,
+      value: currentOwnerId,
+    })
+  }
+  return options
 })
 
 const createdByOptions = computed(() => {
@@ -146,7 +157,7 @@ const canChangeProjectStatus = computed(() => hasButton('button.information.proj
 const canDeleteProject = computed(() => hasButton('button.information.project.delete'))
 
 onMounted(async () => {
-  const tasks = [loadRows(), loadFilterOptions()]
+  const tasks = [loadRows(), loadFilterOptions(), loadProjectOwners()]
   if (canCreateProject.value || canEditProject.value) {
     tasks.push(loadDataSources())
   }
@@ -155,6 +166,15 @@ onMounted(async () => {
 
 async function loadDataSources() {
   dataSources.value = await fetchDataSources()
+}
+
+async function loadProjectOwners() {
+  ownersLoading.value = true
+  try {
+    projectOwners.value = await fetchProjectOwners()
+  } finally {
+    ownersLoading.value = false
+  }
 }
 
 async function loadRows() {
@@ -232,6 +252,9 @@ async function openCreateProject() {
   if (dataSources.value.length === 0) {
     await loadDataSources()
   }
+  if (projectOwners.value.length === 0) {
+    await loadProjectOwners()
+  }
   projectModalOpen.value = true
 }
 
@@ -243,12 +266,15 @@ async function openEditProject(record: ProjectListItem) {
   projectModalMode.value = 'edit'
   projectSubmitting.value = true
   try {
+    if (projectOwners.value.length === 0) {
+      await loadProjectOwners()
+    }
     const item = await fetchProjectDetail(record.id)
     resetProjectForm()
     editingProjectId.value = item.id
     Object.assign(projectForm, {
       projectName: item.project_name,
-      ownerId: item.owner_id,
+      ownerId: item.owner_id || item.owner_name,
       ownerName: item.owner_name,
       dateRange: [dayjs(item.start_date), dayjs(item.end_date)],
       description: item.description,
@@ -298,6 +324,18 @@ async function handleSourceChange(sourceTable: string | undefined) {
   await loadFieldsForSource(sourceTable)
 }
 
+function handleOwnerChange(ownerId: string | undefined) {
+  projectForm.ownerId = ownerId ?? ''
+  if (!ownerId) {
+    projectForm.ownerName = ''
+    return
+  }
+  const owner = projectOwners.value.find((item) => item.external_uid === ownerId)
+  if (owner) {
+    projectForm.ownerName = owner.display_name
+  }
+}
+
 async function loadFieldsForSource(
   sourceTable: string | undefined,
   selectedRows: ProjectDisplayField[] = [],
@@ -310,7 +348,7 @@ async function loadFieldsForSource(
   try {
     sourceFields.value = await loadFields(sourceTable)
     const selectedMap = new Map(selectedRows.map((item) => [item.source_field_name, item]))
-    projectForm.displayFieldRows = sourceFields.value.map((item) => {
+    const nextRows = sourceFields.value.map((item) => {
       const selected = selectedMap.get(item.source_field_name)
       return {
         ...item,
@@ -318,9 +356,74 @@ async function loadFieldsForSource(
         display_alias: selected?.display_alias ?? item.default_label,
       }
     })
+    if (selectedRows.length === 0) {
+      projectForm.displayFieldRows = nextRows
+      return
+    }
+    const rowByName = new Map(nextRows.map((item) => [item.source_field_name, item]))
+    const selectedOrderedRows = selectedRows
+      .map((item) => rowByName.get(item.source_field_name))
+      .filter((item): item is EditableDisplayField => Boolean(item))
+    const selectedNames = new Set(selectedOrderedRows.map((item) => item.source_field_name))
+    const unselectedRows = nextRows.filter((item) => !selectedNames.has(item.source_field_name))
+    projectForm.displayFieldRows = [...selectedOrderedRows, ...unselectedRows]
   } finally {
     fieldsLoading.value = false
   }
+}
+
+function handleDisplayFieldDragStart(event: DragEvent, field: EditableDisplayField) {
+  if (!field.checked) {
+    event.preventDefault()
+    return
+  }
+  draggedDisplayFieldName.value = field.source_field_name
+  if (event.dataTransfer) {
+    event.dataTransfer.effectAllowed = 'move'
+    event.dataTransfer.setData('text/plain', field.source_field_name)
+  }
+}
+
+function handleDisplayFieldDragOver(event: DragEvent, field: EditableDisplayField) {
+  const sourceName = draggedDisplayFieldName.value || event.dataTransfer?.getData('text/plain')
+  if (!sourceName || sourceName === field.source_field_name) return
+  event.preventDefault()
+  displayFieldDropTargetName.value = field.source_field_name
+  if (event.dataTransfer) {
+    event.dataTransfer.dropEffect = 'move'
+  }
+}
+
+function handleDisplayFieldDragLeave(field: EditableDisplayField) {
+  if (displayFieldDropTargetName.value === field.source_field_name) {
+    displayFieldDropTargetName.value = null
+  }
+}
+
+function handleDisplayFieldDrop(event: DragEvent, field: EditableDisplayField) {
+  event.preventDefault()
+  const sourceName = draggedDisplayFieldName.value || event.dataTransfer?.getData('text/plain')
+  moveDisplayField(sourceName, field.source_field_name)
+  clearDisplayFieldDragState()
+}
+
+function handleDisplayFieldDragEnd() {
+  clearDisplayFieldDragState()
+}
+
+function clearDisplayFieldDragState() {
+  draggedDisplayFieldName.value = null
+  displayFieldDropTargetName.value = null
+}
+
+function moveDisplayField(sourceName: string | null | undefined, targetName: string) {
+  if (!sourceName || sourceName === targetName) return
+  const rows = projectForm.displayFieldRows
+  const sourceIndex = rows.findIndex((item) => item.source_field_name === sourceName)
+  const targetIndex = rows.findIndex((item) => item.source_field_name === targetName)
+  if (sourceIndex < 0 || targetIndex < 0) return
+  const [moved] = rows.splice(sourceIndex, 1)
+  rows.splice(targetIndex, 0, moved)
 }
 
 function addAnnotationRow() {
@@ -372,7 +475,9 @@ async function submitProject() {
 
 function buildSavePayload(): ProjectSavePayload | null {
   const projectName = projectForm.projectName.trim()
-  const ownerName = projectForm.ownerName.trim()
+  const selectedOwner = projectOwners.value.find((item) => item.external_uid === projectForm.ownerId)
+  const ownerId = (selectedOwner?.external_uid ?? projectForm.ownerId).trim()
+  const ownerName = (selectedOwner?.display_name ?? projectForm.ownerName).trim()
   if (!projectName) {
     message.warning('请输入项目名称')
     return null
@@ -427,7 +532,7 @@ function buildSavePayload(): ProjectSavePayload | null {
 
   return {
     project_name: projectName,
-    owner_id: projectForm.ownerId.trim(),
+    owner_id: ownerId,
     owner_name: ownerName,
     start_date: projectForm.dateRange[0].format('YYYY-MM-DD'),
     end_date: projectForm.dateRange[1].format('YYYY-MM-DD'),
@@ -536,6 +641,13 @@ function editCurrentDetail() {
 
 function displayFieldTitle(item: { display_alias?: string; item_alias?: string; source_field_name: string }) {
   return item.display_alias || item.item_alias || item.source_field_name
+}
+
+function ownerOptionLabel(item: ApplicationUserOption) {
+  const departments = Array.isArray(item.department_name) ? item.department_name : []
+  const department = departments.filter(Boolean).join(' / ')
+  const detail = [department, item.title].filter(Boolean).join(' · ')
+  return detail ? `${item.display_name}（${detail}）` : item.display_name
 }
 </script>
 
@@ -694,12 +806,14 @@ function displayFieldTitle(item: { display_alias?: string; item_alias?: string; 
             <label class="modal-field required">
               <span>项目负责人</span>
               <a-select
-                v-model:value="projectForm.ownerName"
+                v-model:value="projectForm.ownerId"
                 allow-clear
                 show-search
+                :loading="ownersLoading"
                 option-filter-prop="label"
                 placeholder="请选择项目负责人"
-                :options="ownerNameOptions"
+                :options="ownerSelectOptions"
+                @change="handleOwnerChange"
               />
             </label>
           </div>
@@ -773,7 +887,24 @@ function displayFieldTitle(item: { display_alias?: string; item_alias?: string; 
                         v-for="field in projectForm.displayFieldRows"
                         :key="field.source_field_name"
                         class="field-picker-row"
+                        :class="{
+                          'is-checked': field.checked,
+                          'is-dragging': draggedDisplayFieldName === field.source_field_name,
+                          'is-drag-over': displayFieldDropTargetName === field.source_field_name,
+                        }"
+                        @dragover="handleDisplayFieldDragOver($event, field)"
+                        @dragleave="handleDisplayFieldDragLeave(field)"
+                        @drop="handleDisplayFieldDrop($event, field)"
                       >
+                        <span
+                          class="field-drag-handle"
+                          :draggable="field.checked"
+                          title="拖动调整展示顺序"
+                          @dragstart="handleDisplayFieldDragStart($event, field)"
+                          @dragend="handleDisplayFieldDragEnd"
+                        >
+                          <HolderOutlined />
+                        </span>
                         <a-checkbox v-model:checked="field.checked" />
                         <div class="field-tech-name">
                           <strong>{{ field.source_field_name }}</strong>
@@ -918,14 +1049,16 @@ function displayFieldTitle(item: { display_alias?: string; item_alias?: string; 
               </div>
             </div>
 
-            <div class="project-detail-section">
-              <div class="project-detail-section-title">项目描述</div>
-              <p class="project-detail-text">{{ detail.description || '-' }}</p>
-            </div>
+            <div class="project-detail-description-grid">
+              <div class="project-detail-section">
+                <div class="project-detail-section-title">项目描述</div>
+                <p class="project-detail-text">{{ detail.description || '-' }}</p>
+              </div>
 
-            <div class="project-detail-section">
-              <div class="project-detail-section-title">数据源描述</div>
-              <p class="project-detail-text">{{ detail.data_source.description || '-' }}</p>
+              <div class="project-detail-section">
+                <div class="project-detail-section-title">数据源描述</div>
+                <p class="project-detail-text">{{ detail.data_source.description || '-' }}</p>
+              </div>
             </div>
 
             <div class="project-detail-config-grid">
@@ -945,32 +1078,37 @@ function displayFieldTitle(item: { display_alias?: string; item_alias?: string; 
               </div>
 
               <div class="project-detail-config-panel">
-                <div class="project-detail-section-title">标注项</div>
-                <div class="project-detail-chip-list">
-                  <a-tag
-                    v-for="item in detail.annotation_items"
-                    :key="item.id"
-                    class="project-detail-chip"
-                  >
-                    {{ displayFieldTitle(item) }}
-                    <span>{{ item.source_field_name }}</span>
-                  </a-tag>
-                  <span v-if="detail.annotation_items.length === 0" class="project-detail-empty">-</span>
-                </div>
-              </div>
-            </div>
+                <div class="project-detail-section-title">标注配置</div>
+                <div class="project-detail-annotation-grid">
+                  <div class="project-detail-subsection">
+                    <div class="project-detail-subtitle">标注项</div>
+                    <div class="project-detail-chip-list">
+                      <a-tag
+                        v-for="item in detail.annotation_items"
+                        :key="item.id"
+                        class="project-detail-chip"
+                      >
+                        {{ displayFieldTitle(item) }}
+                        <span>{{ item.source_field_name }}</span>
+                      </a-tag>
+                      <span v-if="detail.annotation_items.length === 0" class="project-detail-empty">-</span>
+                    </div>
+                  </div>
 
-            <div class="project-detail-section">
-              <div class="project-detail-section-title">标注结果</div>
-              <div class="project-detail-result-list">
-                <a-tag
-                  v-for="item in detail.result_options"
-                  :key="item.id"
-                  class="project-detail-result"
-                >
-                  {{ item.result_name }}
-                </a-tag>
-                <span v-if="detail.result_options.length === 0" class="project-detail-empty">-</span>
+                  <div class="project-detail-subsection">
+                    <div class="project-detail-subtitle">标注结果</div>
+                    <div class="project-detail-result-list">
+                      <a-tag
+                        v-for="item in detail.result_options"
+                        :key="item.id"
+                        class="project-detail-result"
+                      >
+                        {{ item.result_name }}
+                      </a-tag>
+                      <span v-if="detail.result_options.length === 0" class="project-detail-empty">-</span>
+                    </div>
+                  </div>
+                </div>
               </div>
             </div>
           </div>

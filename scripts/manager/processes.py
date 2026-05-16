@@ -98,6 +98,12 @@ def _read_process_metadata(runtime_dir: Path, name: str) -> dict:
         except json.JSONDecodeError:
             return {}
         return data if isinstance(data, dict) else {}
+    legacy_runtime = read_runtime(runtime_dir / "dev")
+    legacy_processes = legacy_runtime.get("processes")
+    if isinstance(legacy_processes, dict):
+        metadata = legacy_processes.get(name)
+        if isinstance(metadata, dict):
+            return metadata
     return {}
 
 
@@ -107,12 +113,18 @@ def _update_process_metadata(runtime_dir: Path, name: str, metadata: dict) -> No
     if not isinstance(processes, dict):
         processes = {}
     processes[name] = metadata
+    root = runtime_dir.parent
     runtime.pop("updated_at_epoch", None)
     runtime.pop("log_dir", None)
+    runtime.pop("env_path", None)
     runtime.update(
         {
-            "mode": runtime_dir.name,
-            "env_path": str(runtime_dir / "env"),
+            "mode": runtime.get("mode", "dev"),
+            "run_kind": runtime.get("run_kind", "local"),
+            "backend_env_path": str(root / "backend" / ".generated" / "env"),
+            "frontend_env_path": str(root / "frontend" / ".generated" / "env"),
+            "docker_env_path": str(root / "docker" / ".generated" / "env"),
+            "runtime_path": str(_runtime_path(runtime_dir)),
             "run_id": metadata.get("run_id") or runtime.get("run_id"),
             "processes": processes,
             "runtime_updated_at_epoch": time.time(),
@@ -142,6 +154,17 @@ def _remove_process_metadata(runtime_dir: Path, name: str) -> None:
     legacy_path = _legacy_metadata_path(runtime_dir, name)
     if legacy_path.exists():
         legacy_path.unlink()
+    legacy_pid_path = runtime_dir / "dev" / f"{name}.pid"
+    if legacy_pid_path.exists():
+        legacy_pid_path.unlink()
+    legacy_runtime_dir = runtime_dir / "dev"
+    legacy_runtime = read_runtime(legacy_runtime_dir)
+    legacy_processes = legacy_runtime.get("processes")
+    if isinstance(legacy_processes, dict) and name in legacy_processes:
+        legacy_processes.pop(name, None)
+        legacy_runtime["processes"] = legacy_processes
+        legacy_runtime["runtime_updated_at_epoch"] = time.time()
+        _write_runtime(legacy_runtime_dir, legacy_runtime)
 
 
 def _read_process_pid(runtime_dir: Path, name: str) -> int | None:
@@ -149,7 +172,10 @@ def _read_process_pid(runtime_dir: Path, name: str) -> int | None:
     pid = metadata.get("pid")
     if isinstance(pid, int):
         return pid
-    return read_pid(runtime_dir / f"{name}.pid")
+    pid = read_pid(runtime_dir / f"{name}.pid")
+    if pid is not None:
+        return pid
+    return read_pid(runtime_dir / "dev" / f"{name}.pid")
 
 
 def _status_log_path(name: str, runtime_dir: Path, log_root: Path) -> Path:
@@ -229,8 +255,6 @@ def start_process(
     log_file = log_path.open("ab")
     env = {
         **spec.env,
-        "SCENE_MAP_RUN_ID": run_id,
-        "SCENE_MAP_PROCESS_NAME": spec.name,
         "SCENE_MAP_PROCESS_LOG": str(log_path),
         "SCENE_MAP_PROCESS_LOG_DIR": str(run_log_dir),
         "SCENE_MAP_PROCESS_LOG_PATTERN": str(log_pattern),

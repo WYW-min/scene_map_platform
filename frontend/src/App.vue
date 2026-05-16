@@ -32,7 +32,7 @@ const navItems = [
   {
     key: 'config',
     label: '信息配置',
-    path: '/information/projects',
+    path: '/information',
     match: '/information',
     menuCode: 'menu.information',
   },

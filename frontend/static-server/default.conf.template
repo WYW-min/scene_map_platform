@@ -1,0 +1,26 @@
+#
+# Frontend container static file server.
+#
+# This nginx is inside the frontend image and only serves files from the
+# built Vite dist directory. It is not the platform gateway and must not
+# proxy backend APIs. The ops gateway routes `/` to this container and
+# `/api` to the backend container.
+#
+server {
+  listen ${FRONTEND_STATIC_SERVER_PORT};
+  server_name _;
+  root /usr/share/nginx/html;
+  index index.html;
+
+  location = /api {
+    return 404;
+  }
+
+  location /api/ {
+    return 404;
+  }
+
+  location / {
+    try_files $uri $uri/ /index.html;
+  }
+}

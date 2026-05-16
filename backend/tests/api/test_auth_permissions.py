@@ -4,12 +4,10 @@ from fastapi.testclient import TestClient
 
 from app.core.session_store import session_store
 from app.main import app
-from app.services.scene_categories import scene_category_service
 
 
 def setup_function() -> None:
     session_store.clear()
-    scene_category_service.reset_local_data()
 
 
 def login_client(role_code: str) -> TestClient:
@@ -45,7 +43,7 @@ def test_login_options_and_session_snapshot() -> None:
 def test_business_api_requires_login() -> None:
     client = TestClient(app)
 
-    resp = client.get("/api/v1/scene-categories")
+    resp = client.get("/api/v1/projects")
 
     assert resp.status_code == 401
     assert resp.json()["code"] == "UNAUTHORIZED"
@@ -54,50 +52,26 @@ def test_business_api_requires_login() -> None:
 def test_general_role_is_rejected_by_write_api() -> None:
     client = login_client("general")
 
-    resp = client.post("/api/v1/scene-categories", json={})
+    resp = client.post("/api/v1/projects/999999/disable")
 
     assert resp.status_code == 403
     assert resp.json()["code"] == "FORBIDDEN"
 
 
-def test_operator_role_can_write_but_cannot_delete() -> None:
+def test_operator_role_can_change_status_but_cannot_delete() -> None:
     client = login_client("operator")
 
-    create_resp = client.post(
-        "/api/v1/scene-categories",
-        json={
-            "project_id": 1,
-            "level_1": {
-                "mode": "new",
-                "name": "营销服务",
-                "definition": "优惠活动和权益发放相关场景",
-            },
-            "level_2": {
-                "mode": "new",
-                "name": "权益咨询",
-                "definition": "会员权益、优惠券和活动资格咨询",
-            },
-            "level_3_name": "优惠券不可用",
-            "level_3_definition": "识别用户反馈优惠券无法使用的问题",
-            "keywords": ["优惠券", "不可用"],
-            "area": "中国大陆",
-            "remark": "权限自测新增",
-        },
-    )
-    assert create_resp.status_code == 200
+    status_resp = client.post("/api/v1/projects/999999/disable")
+    assert status_resp.status_code == 404
 
-    delete_resp = client.post(
-        f"/api/v1/scene-categories/level-3/{create_resp.json()['data']['level_3_id']}/delete"
-    )
+    delete_resp = client.post("/api/v1/projects/999999/delete")
     assert delete_resp.status_code == 403
     assert delete_resp.json()["code"] == "FORBIDDEN"
 
 
 def test_admin_role_can_delete() -> None:
     client = login_client("admin")
-    item = client.get("/api/v1/scene-categories").json()["data"]["items"][0]
 
-    resp = client.post(f"/api/v1/scene-categories/level-3/{item['level_3_id']}/delete")
+    resp = client.post("/api/v1/projects/999999/delete")
 
-    assert resp.status_code == 200
-    assert resp.json()["data"]["deleted"] is True
+    assert resp.status_code == 404

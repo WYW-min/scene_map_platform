@@ -3,11 +3,14 @@ from __future__ import annotations
 from time import time
 from urllib.parse import quote
 
-from app.adapters.auth.base import AuthHealthStatus, AuthLoginOption, AuthLoginResult
+from app.adapters.auth.base import AuthHealthStatus, AuthLoginOption, AuthLoginResult, AuthProvider
+from app.adapters.auth.normalizer import normalize_application_user_resources
+from app.adapters.auth.resource_catalog import API_RESOURCES
 from app.core.exceptions import SceneMapError
 from app.core.session_store import SessionSnapshot
 
 SESSION_TTL_SECONDS = 10 * 60 * 60
+MOCK_RESOURCE_TIMESTAMP = "2026-05-14T00:00:00+08:00"
 
 ROLE_GENERAL = "general"
 ROLE_OPERATOR = "operator"
@@ -52,6 +55,27 @@ USERS = {
     },
 }
 
+APPLICATION_USERS = [
+    {
+        **USERS[ROLE_GENERAL],
+        "title": "通用角色",
+        "department_name": ["场景地图平台", "通用用户组"],
+        "email": "mock_general@example.com",
+    },
+    {
+        **USERS[ROLE_OPERATOR],
+        "title": "运营人员",
+        "department_name": ["场景地图平台", "运营组"],
+        "email": "mock_operator@example.com",
+    },
+    {
+        **USERS[ROLE_ADMIN],
+        "title": "管理员",
+        "department_name": ["场景地图平台", "管理员组"],
+        "email": "mock_admin@example.com",
+    },
+]
+
 ROLES = {
     ROLE_GENERAL: {
         "id": 1,
@@ -83,7 +107,7 @@ MENU_RESOURCES = {
         "code": "menu.information",
         "menu_id": 100,
         "name": "信息配置",
-        "route": "/information/projects",
+        "route": "/information",
         "parent_id": 0,
         "status": True,
         "application_name": "scene_map_platform",
@@ -146,6 +170,13 @@ MENU_RESOURCES = {
 }
 
 BUTTON_RESOURCES = {
+    "project_view": {
+        "id": 1000,
+        "uid": "button.information.project.view",
+        "code": "button.information.project.view",
+        "name": "查看项目信息",
+        "application_menu_id": 101,
+    },
     "project_create": {
         "id": 1001,
         "uid": "button.information.project.create",
@@ -239,223 +270,104 @@ BUTTON_RESOURCES = {
     },
 }
 
-API_RESOURCES = {
-    "project_list": {
-        "uid": "api.project.list",
-        "code": "api.project.list",
-        "method": "GET",
-        "route": "/api/v1/projects",
-        "name": "项目列表",
-    },
-    "project_options": {
-        "uid": "api.project.options",
-        "code": "api.project.options",
-        "method": "GET",
-        "route": "/api/v1/projects/options",
-        "name": "项目选项",
-    },
-    "project_detail": {
-        "uid": "api.project.detail",
-        "code": "api.project.detail",
-        "method": "GET",
-        "route": "/api/v1/projects/{project_id}",
-        "name": "项目详情",
-    },
-    "project_data_sources": {
-        "uid": "api.project.data_sources",
-        "code": "api.project.data_sources",
-        "method": "GET",
-        "route": "/api/v1/projects/data-sources",
-        "name": "依赖数据源列表",
-    },
-    "project_data_source_fields": {
-        "uid": "api.project.data_source_fields",
-        "code": "api.project.data_source_fields",
-        "method": "GET",
-        "route": "/api/v1/projects/data-source-fields",
-        "name": "数据源字段列表查询",
-    },
-    "project_source_fields": {
-        "uid": "api.project.source_fields",
-        "code": "api.project.source_fields",
-        "method": "GET",
-        "route": "/api/v1/projects/{project_id}/data-source/fields",
-        "name": "项目数据源字段快照查询",
-    },
-    "project_create": {
-        "uid": "api.project.create",
-        "code": "api.project.create",
-        "method": "POST",
-        "route": "/api/v1/projects",
-        "name": "新增项目",
-    },
-    "project_update": {
-        "uid": "api.project.update",
-        "code": "api.project.update",
-        "method": "PATCH",
-        "route": "/api/v1/projects/{project_id}",
-        "name": "编辑项目",
-    },
-    "project_enable": {
-        "uid": "api.project.enable",
-        "code": "api.project.enable",
-        "method": "POST",
-        "route": "/api/v1/projects/{project_id}/enable",
-        "name": "启用项目",
-    },
-    "project_disable": {
-        "uid": "api.project.disable",
-        "code": "api.project.disable",
-        "method": "POST",
-        "route": "/api/v1/projects/{project_id}/disable",
-        "name": "停用项目",
-    },
-    "project_delete": {
-        "uid": "api.project.delete",
-        "code": "api.project.delete",
-        "method": "POST",
-        "route": "/api/v1/projects/{project_id}/delete",
-        "name": "删除项目",
-    },
-    "scene_list": {
-        "uid": "api.scene.list",
-        "code": "api.scene.list",
-        "method": "GET",
-        "route": "/api/v1/scene-categories",
-        "name": "场景分类列表",
-    },
-    "scene_level_1": {
-        "uid": "api.scene.level_1",
-        "code": "api.scene.level_1",
-        "method": "GET",
-        "route": "/api/v1/scene-categories/level-1",
-        "name": "一级分类候选",
-    },
-    "scene_level_2": {
-        "uid": "api.scene.level_2",
-        "code": "api.scene.level_2",
-        "method": "GET",
-        "route": "/api/v1/scene-categories/level-1/{level_1_id}/level-2",
-        "name": "二级分类候选",
-    },
-    "scene_create": {
-        "uid": "api.scene.create",
-        "code": "api.scene.create",
-        "method": "POST",
-        "route": "/api/v1/scene-categories",
-        "name": "新增场景分类",
-    },
-    "scene_update": {
-        "uid": "api.scene.update",
-        "code": "api.scene.update",
-        "method": "PATCH",
-        "route": "/api/v1/scene-categories/level-3/{level_3_id}",
-        "name": "编辑场景分类",
-    },
-    "scene_delete": {
-        "uid": "api.scene.delete",
-        "code": "api.scene.delete",
-        "method": "POST",
-        "route": "/api/v1/scene-categories/level-3/{level_3_id}/delete",
-        "name": "删除场景分类",
-    },
-    "scene_import_template": {
-        "uid": "api.scene.import_template",
-        "code": "api.scene.import_template",
-        "method": "GET",
-        "route": "/api/v1/scene-categories/import-template",
-        "name": "下载场景分类导入模板",
-    },
-    "scene_import_validate": {
-        "uid": "api.scene.import_validate",
-        "code": "api.scene.import_validate",
-        "method": "POST",
-        "route": "/api/v1/scene-categories/import/validate",
-        "name": "校验场景分类导入",
-    },
-    "scene_import_commit": {
-        "uid": "api.scene.import_commit",
-        "code": "api.scene.import_commit",
-        "method": "POST",
-        "route": "/api/v1/scene-categories/import/commit",
-        "name": "写入场景分类导入",
-    },
-}
-
-VIEW_API_KEYS = {
-    "project_list",
-    "project_options",
-    "project_detail",
-    "scene_list",
-}
-
-OPERATOR_API_KEYS = VIEW_API_KEYS | {
-    "project_data_sources",
-    "project_data_source_fields",
-    "project_source_fields",
-    "project_create",
-    "project_update",
-    "project_enable",
-    "project_disable",
-    "scene_level_1",
-    "scene_level_2",
-    "scene_create",
-    "scene_update",
-    "scene_import_template",
-    "scene_import_validate",
-    "scene_import_commit",
-}
-
-ADMIN_API_KEYS = OPERATOR_API_KEYS | {
-    "project_delete",
-    "scene_delete",
+BUTTON_API_KEYS = {
+    "project_view": [
+        "project_list",
+        "project_options",
+        "project_detail",
+    ],
+    "project_create": [
+        "project_data_sources",
+        "project_data_source_fields",
+        "project_create",
+    ],
+    "project_edit": [
+        "project_detail",
+        "project_data_sources",
+        "project_source_fields",
+        "project_update",
+    ],
+    "project_status": [
+        "project_enable",
+        "project_disable",
+    ],
+    "project_delete": [
+        "project_delete",
+    ],
 }
 
 ROLE_RESOURCE_KEYS = {
     ROLE_GENERAL: {
-        "menus": ["information", "projects", "scenes", "standard_library", "analysis"],
-        "buttons": [],
-        "apis": sorted(VIEW_API_KEYS),
+        "menus": ["information", "projects"],
+        "buttons": ["project_view"],
     },
     ROLE_OPERATOR: {
-        "menus": [
-            "information",
-            "projects",
-            "scenes",
-            "standard_library",
-            "annotation",
-            "analysis",
-        ],
+        "menus": ["information", "projects"],
         "buttons": [
+            "project_view",
             "project_create",
             "project_edit",
             "project_status",
-            "scene_create",
-            "scene_import",
-            "scene_edit",
-            "rule_create",
-            "rule_import",
-            "rule_edit",
-            "rule_status",
         ],
-        "apis": sorted(OPERATOR_API_KEYS),
     },
     ROLE_ADMIN: {
-        "menus": [
-            "information",
-            "projects",
-            "scenes",
-            "standard_library",
-            "annotation",
-            "analysis",
+        "menus": ["information", "projects"],
+        "buttons": [
+            "project_view",
+            "project_create",
+            "project_edit",
+            "project_status",
+            "project_delete",
         ],
-        "buttons": sorted(BUTTON_RESOURCES),
-        "apis": sorted(ADMIN_API_KEYS),
     },
 }
 
 
-class MockAuthProvider:
+def _unique_ordered(items: list[str]) -> list[str]:
+    seen: set[str] = set()
+    result: list[str] = []
+    for item in items:
+        if item in seen:
+            continue
+        seen.add(item)
+        result.append(item)
+    return result
+
+
+def _api_keys_for_buttons(button_keys: list[str]) -> list[str]:
+    api_keys: list[str] = []
+    for button_key in button_keys:
+        api_keys.extend(BUTTON_API_KEYS.get(button_key, []))
+    return _unique_ordered(api_keys)
+
+
+ROLE_API_KEYS = {
+    role_code: _api_keys_for_buttons(resources["buttons"])
+    for role_code, resources in ROLE_RESOURCE_KEYS.items()
+}
+
+
+def _raw_iam_api_resource(api_key: str) -> dict:
+    item = API_RESOURCES[api_key]
+    return {
+        "uid": f"IAM-{item['code']}",
+        "method": item["method"],
+        "route": item["route"],
+    }
+
+
+def _raw_iam_button_resource(button_key: str) -> dict:
+    item = BUTTON_RESOURCES[button_key]
+    return {
+        "created_at": MOCK_RESOURCE_TIMESTAMP,
+        "updated_at": MOCK_RESOURCE_TIMESTAMP,
+        "description": item["name"],
+        "status": True,
+        **item,
+    }
+
+
+class MockAuthProvider(AuthProvider):
     provider_name = "mock"
 
     def list_login_options(self) -> list[AuthLoginOption]:
@@ -473,22 +385,59 @@ class MockAuthProvider:
         return AuthLoginResult(session=self.complete_login(code=role_code, state=state, redirect_uri=redirect_uri))
 
     def complete_login(self, *, code: str, state: str | None, redirect_uri: str) -> SessionSnapshot:
+        token_data = self._exchange_authorization_code(code)
+        user = self._fetch_userinfo(token_data)
+        roles = self._fetch_user_roles(token_data)
+        menus = self._fetch_user_menus(token_data)
+        buttons = self._fetch_user_buttons(token_data)
+        apis = self._fetch_user_apis(token_data)
+        return self.build_session(
+            token_data=token_data,
+            user=user,
+            roles=roles,
+            menus=menus,
+            buttons=buttons,
+            apis=apis,
+        )
+
+    def _exchange_authorization_code(self, code: str) -> dict:
         role_code = code.strip()
         if role_code not in ROLES:
             raise SceneMapError("AUTH_LOGIN_FAILED", "未知的模拟登录角色", status_code=400)
-        resources = ROLE_RESOURCE_KEYS[role_code]
-        return SessionSnapshot(
-            authenticated=True,
-            user={**USERS[role_code], "role_code": role_code},
-            roles=[ROLES[role_code]],
-            menus=[MENU_RESOURCES[key] for key in resources["menus"]],
-            buttons=[BUTTON_RESOURCES[key] for key in resources["buttons"]],
-            apis=[API_RESOURCES[key] for key in resources["apis"]],
-            provider=self.provider_name,
-            access_token=f"mock-access-token-{role_code}",
-            refresh_token=f"mock-refresh-token-{role_code}",
-            expires_at_epoch=int(time()) + SESSION_TTL_SECONDS,
-        )
+        expires_at_epoch = int(time()) + SESSION_TTL_SECONDS
+        return {
+            "role_code": role_code,
+            "access_token": f"mock-access-token-{role_code}",
+            "refresh_token": f"mock-refresh-token-{role_code}",
+            "expires_in": SESSION_TTL_SECONDS,
+            "expires_at_epoch": expires_at_epoch,
+        }
+
+    def _resources_for_token(self, token_data: dict) -> dict:
+        return ROLE_RESOURCE_KEYS[str(token_data["role_code"])]
+
+    def _fetch_userinfo(self, token_data: dict) -> dict:
+        role_code = str(token_data["role_code"])
+        return {**USERS[role_code], "role_code": role_code}
+
+    def _fetch_user_roles(self, token_data: dict) -> list[dict]:
+        role_code = str(token_data["role_code"])
+        return [dict(ROLES[role_code])]
+
+    def _fetch_user_menus(self, token_data: dict) -> list[dict]:
+        resources = self._resources_for_token(token_data)
+        return [dict(MENU_RESOURCES[key]) for key in resources["menus"]]
+
+    def _fetch_user_buttons(self, token_data: dict) -> list[dict]:
+        resources = self._resources_for_token(token_data)
+        return [_raw_iam_button_resource(key) for key in resources["buttons"]]
+
+    def _fetch_user_apis(self, token_data: dict) -> list[dict]:
+        raw_apis = [
+            _raw_iam_api_resource(key)
+            for key in ROLE_API_KEYS[str(token_data["role_code"])]
+        ]
+        return raw_apis
 
     def refresh_session(self, snapshot: SessionSnapshot) -> SessionSnapshot:
         role_code = str(snapshot.user.get("role_code") or ROLE_GENERAL)
@@ -506,3 +455,8 @@ class MockAuthProvider:
             latency_ms=0.0,
             detail={"source": "local mock permission snapshot"},
         )
+
+    def list_application_users(self, snapshot: SessionSnapshot) -> list[dict]:
+        if not snapshot.authenticated:
+            raise SceneMapError("UNAUTHORIZED", "登录已失效，请重新登录", status_code=401)
+        return normalize_application_user_resources(APPLICATION_USERS, provider=self.provider_name)

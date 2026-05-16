@@ -1,20 +1,23 @@
 from __future__ import annotations
 
-import re
 import time
 from typing import Any, Protocol
-from urllib.parse import urlparse
 
 import clickhouse_connect
 from clickhouse_connect.driver.exceptions import ClickHouseError
 
-from app.adapters.datasource.base import DataSourceHealthStatus
+from app.adapters.datasource.base import DataSourceHealthStatus, DataSourceProvider
+from app.adapters.datasource.normalizer import (
+    metadata_text,
+    normalize_clickhouse_type,
+    normalize_connection_parts,
+    split_source_identifier,
+)
 from app.core.config import settings
 from app.core.exceptions import SceneMapError
 from app.core.logging import logger
 
 
-_WRAPPED_TYPE_PATTERN = re.compile(r"^(?:nullable|lowcardinality)\((.*)\)$", re.IGNORECASE)
 _FORBIDDEN_MARKERS = (
     "401",
     "403",
@@ -44,62 +47,9 @@ class ClickHouseClient(Protocol):
         ...
 
 
-def _normalize_clickhouse_type(raw_type: str) -> str:
-    value = raw_type.strip()
-    while match := _WRAPPED_TYPE_PATTERN.match(value):
-        value = match.group(1).strip()
+class ClickHouseProvider(DataSourceProvider):
+    provider_name = "clickhouse"
 
-    lowered = value.lower()
-    if lowered.startswith(("string", "fixedstring", "uuid", "enum", "ipv4", "ipv6")):
-        return "string"
-    if lowered.startswith("datetime"):
-        return "datetime"
-    if lowered.startswith("date"):
-        return "date"
-    if lowered.startswith("decimal"):
-        return "decimal"
-    if lowered.startswith(("int", "uint")):
-        return "int"
-    if lowered.startswith("float"):
-        return "float"
-    if lowered.startswith("bool"):
-        return "bool"
-    if lowered.startswith("array"):
-        return "array"
-    return "string"
-
-
-def _split_source_identifier(source_identifier: str, default_database: str) -> tuple[str, str]:
-    value = source_identifier.strip()
-    if not value:
-        raise SceneMapError("INVALID_PARAM", "数据源标识不能为空")
-    if "." in value:
-        database, table = value.split(".", 1)
-        database = database.strip().strip("`")
-        table = table.strip().strip("`")
-    else:
-        database = default_database
-        table = value.strip("`")
-    if not database or not table:
-        raise SceneMapError("INVALID_PARAM", "数据源标识格式不正确")
-    return database, table
-
-
-def _normalize_connection_parts(host: str, scheme: str, port: int) -> tuple[str, str, int]:
-    parsed = urlparse(host)
-    if parsed.scheme in {"http", "https"}:
-        return parsed.scheme, parsed.hostname or host, parsed.port or port
-    return scheme, host.rstrip("/"), port
-
-
-def _metadata_text(value: Any, fallback: str = "") -> str:
-    if value is None:
-        return fallback
-    text = str(value).strip()
-    return text or fallback
-
-
-class ClickHouseProvider:
     def __init__(
         self,
         *,
@@ -112,7 +62,7 @@ class ClickHouseProvider:
         timeout: float | None = None,
         client: ClickHouseClient | None = None,
     ) -> None:
-        self.scheme, self.host, self.port = _normalize_connection_parts(
+        self.scheme, self.host, self.port = normalize_connection_parts(
             host or settings.clickhouse_host,
             scheme or settings.clickhouse_scheme,
             port or settings.clickhouse_port,
@@ -120,7 +70,7 @@ class ClickHouseProvider:
         self.database = database or settings.clickhouse_database
         self.username = username if username is not None else settings.scene_map_clickhouse_user
         self.password = password if password is not None else settings.scene_map_clickhouse_password
-        self.timeout = timeout or settings.clickhouse_timeout_seconds
+        self.timeout = timeout or settings.clickhouse_request_timeout_seconds
         self.client = client
         self.log = logger.bind(
             component="clickhouse",
@@ -145,14 +95,14 @@ class ClickHouseProvider:
                 "source_type": "clickhouse",
                 "source_name": row["name"],
                 "source_table": row["name"],
-                "description": _metadata_text(row.get("comment")),
+                "description": metadata_text(row.get("comment")),
             }
             for row in rows
             if row.get("name")
         ]
 
     def list_fields(self, data_source: str) -> list[dict]:
-        database, table = _split_source_identifier(data_source, self.database)
+        database, table = split_source_identifier(data_source, self.database)
         rows = self._query_rows(
             """
             SELECT name, type, comment
@@ -170,8 +120,8 @@ class ClickHouseProvider:
         return [
             {
                 "source_field_name": row["name"],
-                "field_type": _normalize_clickhouse_type(row.get("type", "")),
-                "default_label": _metadata_text(row.get("comment"), row["name"]),
+                "field_type": normalize_clickhouse_type(row.get("type", "")),
+                "default_label": metadata_text(row.get("comment"), row["name"]),
             }
             for row in rows
             if row.get("name")
@@ -196,8 +146,7 @@ class ClickHouseProvider:
             if owns_client and client is not None:
                 client.close()
 
-        return DataSourceHealthStatus(
-            provider="clickhouse",
+        return self.build_health_status(
             status=status,
             latency_ms=round((time.perf_counter() - start) * 1000, 2),
             message=message,

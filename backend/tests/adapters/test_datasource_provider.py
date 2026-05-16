@@ -7,6 +7,7 @@ from sqlalchemy.orm import Session
 from app.adapters.datasource import (
     ClickHouseProvider,
     DataSourceHealthStatus,
+    DataSourceProvider,
     StaticSampleProvider,
     get_data_source_provider,
 )
@@ -14,7 +15,9 @@ from app.core.config import settings
 from app.services.projects import ProjectService
 
 
-class FakeDataSourceProvider:
+class FakeDataSourceProvider(DataSourceProvider):
+    provider_name = "fake"
+
     def list_data_sources(self) -> list[dict]:
         return [
             {
@@ -35,8 +38,7 @@ class FakeDataSourceProvider:
         ]
 
     def health_check(self, timeout_seconds: float | None = None) -> DataSourceHealthStatus:
-        return DataSourceHealthStatus(
-            provider="fake",
+        return self.build_health_status(
             status="healthy",
             latency_ms=0.0,
         )

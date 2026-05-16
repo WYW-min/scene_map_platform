@@ -1,5 +1,5 @@
 export const menuResources = [
-  { code: 'menu.information', path: '/information/projects', label: '信息配置' },
+  { code: 'menu.information', path: '/information', label: '信息配置' },
   { code: 'menu.information.projects', path: '/information/projects', label: '项目信息' },
   { code: 'menu.information.scenes', path: '/information/scenes', label: '场景信息' },
   { code: 'menu.annotation', path: '/annotation', label: '数据标注' },
@@ -8,6 +8,7 @@ export const menuResources = [
 ]
 
 export const buttonResources = [
+  { code: 'button.information.project.view', label: '查看项目信息' },
   { code: 'button.information.project.create', label: '新增项目' },
   { code: 'button.information.project.edit', label: '编辑项目' },
   { code: 'button.information.project.status', label: '项目状态变更' },

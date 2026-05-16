@@ -17,7 +17,7 @@ center_router = APIRouter(tags=["auth"])
 
 def _safe_next(value: str | None) -> str:
     if not value or not value.startswith("/") or value.startswith("//"):
-        return "/information/projects"
+        return "/information"
     return value
 
 
@@ -54,7 +54,7 @@ def login_options() -> dict:
 
 
 @router.get("/login")
-def login(request: Request, role_code: str | None = None, next: str = "/information/projects"):
+def login(request: Request, role_code: str | None = None, next: str = "/information"):
     provider = get_auth_provider()
     next_path = _safe_next(next)
     result = provider.begin_login(

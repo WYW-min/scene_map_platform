@@ -1,7 +1,8 @@
 from __future__ import annotations
 
 from collections import Counter
-from datetime import datetime
+from dataclasses import dataclass
+from datetime import UTC, datetime
 
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -20,6 +21,7 @@ from app.models.projects import (
     ProjectDisplayField as ProjectDisplayFieldModel,
 )
 from app.repositories.projects import ProjectRepository
+from app.schemas.auth_users import ApplicationUserOption
 from app.schemas.projects import (
     AnnotationItem,
     AnnotationItemPayload,
@@ -37,6 +39,18 @@ from app.schemas.projects import (
     ProjectOption,
     ProjectUpdate,
 )
+from app.services.audit_logs import AuditLogService, AuditRequestContext
+
+
+def utc_now() -> datetime:
+    return datetime.now(UTC).replace(tzinfo=None)
+
+
+@dataclass(frozen=True)
+class ProjectActor:
+    user_id: str
+    display_name: str
+    role_codes: tuple[str, ...] = ()
 
 
 class ProjectService:
@@ -100,27 +114,45 @@ class ProjectService:
         project, data_source = self._require_project_with_data_source(project_id)
         return self._to_detail(project, data_source)
 
-    def create_project(self, payload: ProjectCreate) -> ProjectDetail:
+    def create_project(
+        self,
+        payload: ProjectCreate,
+        *,
+        actor: ProjectActor,
+        owner_candidates: list[ApplicationUserOption],
+        request_context: AuditRequestContext | None = None,
+    ) -> ProjectDetail:
         source_fields = self._validate_project_payload(payload)
+        owner = self._require_project_owner(payload, owner_candidates)
         if self.repo.get_project_by_name(payload.project_name):
             raise SceneMapError("DUPLICATE", "项目名称已存在，请使用其他名称")
         project = ProjectModel(
             project_code=make_project_code(),
             project_name=payload.project_name.strip(),
-            owner_id=payload.owner_id.strip(),
-            owner_name=payload.owner_name.strip(),
+            owner_id=owner.external_uid,
+            owner_name=owner.display_name,
             start_date=payload.start_date,
             end_date=payload.end_date,
             description=payload.description.strip(),
             status=ProjectStatus.ENABLED.value,
             is_deleted=False,
-            created_by="system",
-            updated_by="system",
+            created_by_id=actor.user_id,
+            created_by=actor.display_name,
+            updated_by_id=actor.user_id,
+            updated_by=actor.display_name,
         )
         try:
             self.repo.add_project(project)
             project.project_code = make_project_code(project.id)
             data_source = self._upsert_config(project, payload, source_fields)
+            self._record_project_audit(
+                project,
+                operation_code="project.create",
+                operation_name="新增项目",
+                operation_type="create",
+                actor=actor,
+                request_context=request_context,
+            )
             self.db.commit()
         except IntegrityError as exc:
             self.db.rollback()
@@ -128,25 +160,41 @@ class ProjectService:
         self.db.refresh(project)
         return self._to_detail(project, data_source)
 
-    def update_project(self, project_id: int, payload: ProjectUpdate) -> ProjectDetail:
+    def update_project(
+        self,
+        project_id: int,
+        payload: ProjectUpdate,
+        *,
+        actor: ProjectActor,
+        owner_candidates: list[ApplicationUserOption],
+        request_context: AuditRequestContext | None = None,
+    ) -> ProjectDetail:
         project = self.repo.get_project(project_id)
         if project is None:
             raise SceneMapError("NOT_FOUND", "项目不存在", status_code=404)
         existing_data_source = self.repo.get_data_source(project_id)
         source_fields = self._validate_project_payload(payload, existing_data_source)
+        owner = self._require_project_owner(payload, owner_candidates)
         duplicate = self.repo.get_project_by_name(payload.project_name)
         if duplicate and duplicate.id != project_id:
             raise SceneMapError("DUPLICATE", "项目名称已存在，请使用其他名称")
         project.project_name = payload.project_name.strip()
-        project.owner_id = payload.owner_id.strip()
-        project.owner_name = payload.owner_name.strip()
+        project.owner_id = owner.external_uid
+        project.owner_name = owner.display_name
         project.start_date = payload.start_date
         project.end_date = payload.end_date
         project.description = payload.description.strip()
-        project.updated_by = "system"
-        project.updated_at = datetime.utcnow()
+        self._touch_project(project, actor)
         try:
             data_source = self._upsert_config(project, payload, source_fields)
+            self._record_project_audit(
+                project,
+                operation_code="project.update",
+                operation_name="编辑项目",
+                operation_type="update",
+                actor=actor,
+                request_context=request_context,
+            )
             self.db.commit()
         except IntegrityError as exc:
             self.db.rollback()
@@ -154,25 +202,94 @@ class ProjectService:
         self.db.refresh(project)
         return self._to_detail(project, data_source)
 
-    def set_project_status(self, project_id: int, status: ProjectStatus) -> dict[str, str]:
+    def set_project_status(
+        self,
+        project_id: int,
+        status: ProjectStatus,
+        *,
+        actor: ProjectActor,
+        request_context: AuditRequestContext | None = None,
+    ) -> dict[str, str]:
         project = self.repo.get_project(project_id)
         if project is None:
             raise SceneMapError("NOT_FOUND", "项目不存在", status_code=404)
         project.status = status.value
-        project.updated_at = datetime.utcnow()
+        self._touch_project(project, actor)
+        operation_type = "enable" if status == ProjectStatus.ENABLED else "disable"
+        self._record_project_audit(
+            project,
+            operation_code=f"project.{operation_type}",
+            operation_name=f"{PROJECT_STATUS_LABELS[project.status]}项目",
+            operation_type=operation_type,
+            actor=actor,
+            request_context=request_context,
+        )
         self.db.commit()
         return {"status": project.status, "status_label": PROJECT_STATUS_LABELS[project.status]}
 
-    def delete_project(self, project_id: int) -> dict[str, bool]:
+    def delete_project(
+        self,
+        project_id: int,
+        *,
+        actor: ProjectActor,
+        request_context: AuditRequestContext | None = None,
+    ) -> dict[str, bool]:
         project = self.repo.get_project(project_id)
         if project is None:
             raise SceneMapError("NOT_FOUND", "项目不存在", status_code=404)
         if project.status != ProjectStatus.DISABLED.value:
             raise SceneMapError("INVALID_STATE", "仅停用项目允许删除")
         project.is_deleted = True
-        project.updated_at = datetime.utcnow()
+        self._touch_project(project, actor)
+        self._record_project_audit(
+            project,
+            operation_code="project.delete",
+            operation_name="删除项目",
+            operation_type="delete",
+            actor=actor,
+            request_context=request_context,
+        )
         self.db.commit()
         return {"deleted": True}
+
+    def _record_project_audit(
+        self,
+        project: ProjectModel,
+        *,
+        operation_code: str,
+        operation_name: str,
+        operation_type: str,
+        actor: ProjectActor,
+        request_context: AuditRequestContext | None,
+    ) -> None:
+        AuditLogService(self.db).record_project_operation(
+            project,
+            operation_code=operation_code,
+            operation_name=operation_name,
+            operation_type=operation_type,
+            actor_id=actor.user_id,
+            actor_name=actor.display_name,
+            actor_role_codes=actor.role_codes,
+            request_context=request_context,
+        )
+
+    def _require_project_owner(
+        self,
+        payload: ProjectCreate | ProjectUpdate,
+        owner_candidates: list[ApplicationUserOption],
+    ) -> ApplicationUserOption:
+        owner_id = payload.owner_id.strip()
+        if not owner_id:
+            raise SceneMapError("INVALID_PARAM", "请选择来自认证中心应用用户列表的项目负责人")
+        owner = next((item for item in owner_candidates if item.external_uid == owner_id), None)
+        if owner is None:
+            raise SceneMapError("INVALID_PARAM", "项目负责人不在当前应用用户列表内")
+        return owner
+
+    def _touch_project(self, project: ProjectModel, actor: ProjectActor) -> None:
+        project.updated_by_id = actor.user_id
+        project.updated_by = actor.display_name
+        project.updated_at = utc_now()
 
     def _require_project_with_data_source(self, project_id: int) -> tuple[ProjectModel, DataSourceModel]:
         project = self.repo.get_project(project_id)
@@ -230,7 +347,7 @@ class ProjectService:
             AnnotationResultOptionModel(
                 project_id=project.id,
                 result_name=item.result_name.strip(),
-                result_code=(item.result_code or make_result_code(item.result_name)).strip(),
+                result_code=(item.result_code or make_result_code()).strip(),
                 sort_order=index,
                 is_deleted=False,
             )
@@ -256,10 +373,11 @@ class ProjectService:
             raise SceneMapError("CONFIG_MISSING", "依赖数据源字段列表为空")
         self._validate_field_rows(payload.display_fields, known_fields, "任务列表展示字段")
         self._validate_field_rows(payload.annotation_items, known_fields, "标注项")
-        result_codes = [
-            (item.result_code or make_result_code(item.result_name)).strip()
-            for item in payload.result_options
-        ]
+        result_names = [item.result_name.strip() for item in payload.result_options]
+        duplicate_result_names = [name for name, count in Counter(result_names).items() if count > 1]
+        if duplicate_result_names:
+            raise SceneMapError("DUPLICATE", "标注结果不能重复")
+        result_codes = [item.result_code.strip() for item in payload.result_options if item.result_code]
         duplicate_results = [code for code, count in Counter(result_codes).items() if count > 1]
         if duplicate_results:
             raise SceneMapError("DUPLICATE", "标注结果编码不能重复")
@@ -349,8 +467,10 @@ class ProjectService:
             display_field_count=len(self.repo.list_display_fields(project.id)),
             annotation_item_count=len(self.repo.list_annotation_items(project.id)),
             result_option_count=len(self.repo.list_result_options(project.id)),
+            created_by_id=project.created_by_id,
             created_by=project.created_by,
             created_at=project.created_at,
+            updated_by_id=project.updated_by_id,
             updated_by=project.updated_by,
             updated_at=project.updated_at,
         )

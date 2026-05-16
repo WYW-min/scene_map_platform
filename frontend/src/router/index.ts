@@ -5,14 +5,41 @@ import ModulePlaceholder from '../pages/ModulePlaceholder.vue'
 import ProjectInformationPage from '../pages/ProjectInformationPage.vue'
 import SceneInformationPage from '../pages/SceneInformationPage.vue'
 
+const DEFAULT_ENTRY_PATH = '/information'
+
+const informationRouteCandidates = [
+  { path: '/information/projects', menuCode: 'menu.information.projects' },
+  { path: '/information/scenes', menuCode: 'menu.information.scenes' },
+]
+
+const appRouteCandidates = [
+  ...informationRouteCandidates,
+  { path: '/annotation', menuCode: 'menu.annotation' },
+  { path: '/standard-library', menuCode: 'menu.standard_library' },
+  { path: '/analysis', menuCode: 'menu.analysis' },
+]
+
+function firstAllowedPath(candidates: typeof appRouteCandidates): string | undefined {
+  return candidates.find((item) => hasMenu(item.menuCode))?.path
+}
+
 export const router = createRouter({
   history: createWebHistory(),
   routes: [
-    { path: '/', redirect: '/information/projects' },
+    { path: '/', redirect: DEFAULT_ENTRY_PATH },
     {
       path: '/login',
       component: LoginPage,
       meta: { public: true },
+    },
+    {
+      path: '/information',
+      component: ModulePlaceholder,
+      meta: { menuCode: 'menu.information' },
+      props: {
+        title: '信息配置',
+        subtitle: '请选择信息配置子模块。',
+      },
     },
     {
       path: '/information/projects',
@@ -57,7 +84,7 @@ export const router = createRouter({
 function safeNextPath(value: unknown): string {
   return typeof value === 'string' && value.startsWith('/') && !value.startsWith('//')
     ? value
-    : '/information/projects'
+    : DEFAULT_ENTRY_PATH
 }
 
 router.beforeEach(async (to) => {
@@ -71,9 +98,15 @@ router.beforeEach(async (to) => {
   if (!snapshot.authenticated) {
     return { path: '/login', query: { next: to.fullPath } }
   }
+  if (to.path === '/information') {
+    const fallback = firstAllowedPath(informationRouteCandidates) ?? firstAllowedPath(appRouteCandidates)
+    if (fallback && fallback !== to.path) return fallback
+  }
   const menuCode = typeof to.meta.menuCode === 'string' ? to.meta.menuCode : undefined
   if (menuCode && !hasMenu(menuCode)) {
-    return '/information/projects'
+    const fallback = firstAllowedPath(appRouteCandidates)
+    if (fallback && fallback !== to.path) return fallback
+    return false
   }
   return true
 })

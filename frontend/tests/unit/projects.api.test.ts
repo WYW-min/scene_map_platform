@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   createProject,
   fetchDataSourceFields,
+  fetchProjectOwners,
   fetchProjects,
   type ProjectList,
   type ProjectSavePayload,
@@ -30,7 +31,7 @@ describe('project api client', () => {
 
     await fetchProjects({
       projectName: '场景地图',
-      ownerName: '王运营',
+      ownerName: '运营人员用户',
       createdBy: 'system',
       status: 'enabled',
       page: 2,
@@ -41,7 +42,7 @@ describe('project api client', () => {
     const decodedUrl = decodeURIComponent(String(url))
     expect(decodedUrl).toContain('/api/v1/projects?')
     expect(decodedUrl).toContain('project_name=场景地图')
-    expect(decodedUrl).toContain('owner_name=王运营')
+    expect(decodedUrl).toContain('owner_name=运营人员用户')
     expect(decodedUrl).toContain('created_by=system')
     expect(decodedUrl).toContain('status=enabled')
     expect(decodedUrl).toContain('page=2')
@@ -59,12 +60,20 @@ describe('project api client', () => {
     )
   })
 
+  it('requests project owner options from auth users endpoint', async () => {
+    const fetchMock = mockFetch([])
+
+    await fetchProjectOwners()
+
+    expect(fetchMock.mock.calls[0][0]).toBe('/api/v1/projects/owners')
+  })
+
   it('posts project payload to create endpoint', async () => {
     const fetchMock = mockFetch({ id: 1 })
     const payload: ProjectSavePayload = {
       project_name: '自测项目',
       owner_id: '',
-      owner_name: '王运营',
+      owner_name: '运营人员用户',
       start_date: '2026-05-01',
       end_date: '2026-12-31',
       description: '',

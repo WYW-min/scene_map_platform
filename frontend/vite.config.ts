@@ -1,13 +1,17 @@
 import { defineConfig } from 'vitest/config'
 import vue from '@vitejs/plugin-vue'
 
+import { loadLocalDevServerEnv } from './config/devServerEnv'
+
+const localDevServerEnv = loadLocalDevServerEnv()
+
 export default defineConfig({
   plugins: [vue()],
   server: {
     host: '0.0.0.0',
-    port: 5173,
+    port: localDevServerEnv.frontendPort,
     proxy: {
-      '/api': 'http://127.0.0.1:8000',
+      '/api': localDevServerEnv.backendProxyTarget,
     },
   },
   test: {

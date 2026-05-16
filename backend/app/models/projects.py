@@ -2,16 +2,17 @@ from __future__ import annotations
 
 from datetime import date, datetime
 
-from sqlalchemy import Boolean, Date, DateTime, ForeignKey, Index, Integer, String, Text, UniqueConstraint
+from sqlalchemy import Boolean, Computed, Date, DateTime, ForeignKey, Index, Integer, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db import Base
+from app.models.time import utc_now
 
 
 class Project(Base):
     __tablename__ = "scene_map_project"
     __table_args__ = (
-        UniqueConstraint("project_name", name="uq_scene_map_project_name"),
+        UniqueConstraint("active_project_name", name="uq_scene_map_project_active_name"),
         Index("ix_scene_map_project_status_owner", "status", "owner_name"),
         {"comment": "项目信息主表"},
     )
@@ -19,6 +20,12 @@ class Project(Base):
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True, comment="主键ID")
     project_code: Mapped[str] = mapped_column(String(64), nullable=False, unique=True, comment="项目编码")
     project_name: Mapped[str] = mapped_column(String(80), nullable=False, comment="项目名称")
+    active_project_name: Mapped[str | None] = mapped_column(
+        String(80),
+        Computed("case when `is_deleted` = 0 then `project_name` else null end", persisted=True),
+        nullable=True,
+        comment="未删除项目名称，用于活动项目唯一约束",
+    )
     owner_id: Mapped[str] = mapped_column(String(128), default="", nullable=False, comment="项目负责人ID")
     owner_name: Mapped[str] = mapped_column(String(80), nullable=False, comment="项目负责人姓名")
     start_date: Mapped[date] = mapped_column(Date, nullable=False, comment="项目开始日期")
@@ -31,13 +38,25 @@ class Project(Base):
         comment="项目业务状态：enabled=启用，disabled=停用；删除由 is_deleted 表示",
     )
     is_deleted: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False, comment="软删除标识")
+    created_by_id: Mapped[str] = mapped_column(
+        String(128),
+        default="",
+        nullable=False,
+        comment="创建人外部用户唯一标识",
+    )
     created_by: Mapped[str] = mapped_column(String(80), default="system", nullable=False, comment="创建人")
     created_at: Mapped[datetime] = mapped_column(
-        DateTime, default=datetime.utcnow, nullable=False, comment="创建时间"
+        DateTime, default=utc_now, nullable=False, comment="创建时间"
+    )
+    updated_by_id: Mapped[str] = mapped_column(
+        String(128),
+        default="",
+        nullable=False,
+        comment="更新人外部用户唯一标识",
     )
     updated_by: Mapped[str] = mapped_column(String(80), default="system", nullable=False, comment="更新人")
     updated_at: Mapped[datetime] = mapped_column(
-        DateTime, default=datetime.utcnow, onupdate=datetime.utcnow, nullable=False, comment="更新时间"
+        DateTime, default=utc_now, onupdate=utc_now, nullable=False, comment="更新时间"
     )
 
 
@@ -59,10 +78,10 @@ class DataSource(Base):
     description: Mapped[str] = mapped_column(Text, default="", nullable=False, comment="数据源表描述")
     is_deleted: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False, comment="软删除标识")
     created_at: Mapped[datetime] = mapped_column(
-        DateTime, default=datetime.utcnow, nullable=False, comment="创建时间"
+        DateTime, default=utc_now, nullable=False, comment="创建时间"
     )
     updated_at: Mapped[datetime] = mapped_column(
-        DateTime, default=datetime.utcnow, onupdate=datetime.utcnow, nullable=False, comment="更新时间"
+        DateTime, default=utc_now, onupdate=utc_now, nullable=False, comment="更新时间"
     )
 
 
@@ -94,10 +113,10 @@ class ProjectDisplayField(Base):
     sort_order: Mapped[int] = mapped_column(Integer, default=1, nullable=False, comment="排序号")
     is_deleted: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False, comment="软删除标识")
     created_at: Mapped[datetime] = mapped_column(
-        DateTime, default=datetime.utcnow, nullable=False, comment="创建时间"
+        DateTime, default=utc_now, nullable=False, comment="创建时间"
     )
     updated_at: Mapped[datetime] = mapped_column(
-        DateTime, default=datetime.utcnow, onupdate=datetime.utcnow, nullable=False, comment="更新时间"
+        DateTime, default=utc_now, onupdate=utc_now, nullable=False, comment="更新时间"
     )
 
 
@@ -129,10 +148,10 @@ class AnnotationItem(Base):
     sort_order: Mapped[int] = mapped_column(Integer, default=1, nullable=False, comment="排序号")
     is_deleted: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False, comment="软删除标识")
     created_at: Mapped[datetime] = mapped_column(
-        DateTime, default=datetime.utcnow, nullable=False, comment="创建时间"
+        DateTime, default=utc_now, nullable=False, comment="创建时间"
     )
     updated_at: Mapped[datetime] = mapped_column(
-        DateTime, default=datetime.utcnow, onupdate=datetime.utcnow, nullable=False, comment="更新时间"
+        DateTime, default=utc_now, onupdate=utc_now, nullable=False, comment="更新时间"
     )
 
 
@@ -143,6 +162,11 @@ class AnnotationResultOption(Base):
             "project_id",
             "result_code",
             name="uq_scene_map_project_annotation_result_option_project_code",
+        ),
+        UniqueConstraint(
+            "project_id",
+            "result_name",
+            name="uq_scene_map_project_annotation_result_option_project_name",
         ),
         Index("ix_scene_map_project_annotation_result_option_project_sort", "project_id", "sort_order"),
         {"comment": "项目标注结果选项配置表"},
@@ -157,10 +181,10 @@ class AnnotationResultOption(Base):
     sort_order: Mapped[int] = mapped_column(Integer, default=1, nullable=False, comment="排序号")
     is_deleted: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False, comment="软删除标识")
     created_at: Mapped[datetime] = mapped_column(
-        DateTime, default=datetime.utcnow, nullable=False, comment="创建时间"
+        DateTime, default=utc_now, nullable=False, comment="创建时间"
     )
     updated_at: Mapped[datetime] = mapped_column(
-        DateTime, default=datetime.utcnow, onupdate=datetime.utcnow, nullable=False, comment="更新时间"
+        DateTime, default=utc_now, onupdate=utc_now, nullable=False, comment="更新时间"
     )
 
 
@@ -197,8 +221,8 @@ class DataSourceFieldSnapshot(Base):
     sort_order: Mapped[int] = mapped_column(Integer, default=1, nullable=False, comment="外部字段顺序")
     is_deleted: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False, comment="软删除标识")
     created_at: Mapped[datetime] = mapped_column(
-        DateTime, default=datetime.utcnow, nullable=False, comment="创建时间"
+        DateTime, default=utc_now, nullable=False, comment="创建时间"
     )
     updated_at: Mapped[datetime] = mapped_column(
-        DateTime, default=datetime.utcnow, onupdate=datetime.utcnow, nullable=False, comment="更新时间"
+        DateTime, default=utc_now, onupdate=utc_now, nullable=False, comment="更新时间"
     )

@@ -35,6 +35,7 @@ def configure_logging() -> None:
     if _configured:
         return
 
+    debug_logging = settings.scene_map_log_level.upper() == "DEBUG"
     logger.remove()
     logger.add(
         sys.stderr,
@@ -43,8 +44,8 @@ def configure_logging() -> None:
             "{time:YYYY-MM-DD HH:mm:ss.SSS} | {level:<8} | "
             "{name}:{function}:{line} | {message} | {extra}"
         ),
-        backtrace=settings.scene_map_mode == "dev",
-        diagnose=settings.scene_map_mode == "dev",
+        backtrace=debug_logging,
+        diagnose=debug_logging,
         enqueue=False,
     )
     logging.basicConfig(handlers=[InterceptHandler()], level=0, force=True)

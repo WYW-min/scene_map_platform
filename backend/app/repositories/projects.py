@@ -63,7 +63,9 @@ class ProjectRepository:
         )
 
     def get_project_by_name(self, project_name: str) -> Project | None:
-        return self.db.scalar(select(Project).where(Project.project_name == project_name))
+        return self.db.scalar(
+            select(Project).where(Project.project_name == project_name, Project.is_deleted.is_(False))
+        )
 
     def add_project(self, project: Project) -> Project:
         self.db.add(project)

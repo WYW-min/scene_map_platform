@@ -16,6 +16,21 @@ export type DataSourceField = {
   default_label: string
 }
 
+export type ApplicationUserOption = {
+  provider: string
+  external_uid: string
+  username: string
+  display_name: string
+  title: string
+  department_name: string[]
+  avatar: string
+  email: string
+  phone: string
+  dingtalk_id: string
+  beisen_user_id: string
+  beisen_job_number: string
+}
+
 export type ProjectDataSourcePayload = {
   source_type: string
   source_name: string
@@ -72,8 +87,10 @@ export type ProjectListItem = {
   display_field_count: number
   annotation_item_count: number
   result_option_count: number
+  created_by_id: string
   created_by: string
   created_at: string
+  updated_by_id: string
   updated_by: string
   updated_at: string
 }
@@ -155,6 +172,11 @@ export async function fetchProjectDetail(projectId: number): Promise<ProjectDeta
 
 export async function fetchDataSources(): Promise<DataSourceOption[]> {
   const resp = await apiGet<DataSourceOption[]>('/api/v1/projects/data-sources')
+  return resp.data
+}
+
+export async function fetchProjectOwners(): Promise<ApplicationUserOption[]> {
+  const resp = await apiGet<ApplicationUserOption[]>('/api/v1/projects/owners')
   return resp.data
 }
 

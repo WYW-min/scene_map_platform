@@ -5,7 +5,7 @@ from datetime import date, datetime
 from pydantic import BaseModel, Field, field_validator, model_validator
 
 from app.domains.enums import PROJECT_STATUS_LABELS
-from app.domains.projects import DataSourceType, make_result_code
+from app.domains.projects import DataSourceType
 
 
 class DataSourceOption(BaseModel):
@@ -49,13 +49,9 @@ class AnnotationResultOptionPayload(BaseModel):
 
     @field_validator("result_code")
     @classmethod
-    def normalize_result_code(cls, value: str | None, info) -> str | None:
-        if value and value.strip():
-            return make_result_code(value)
-        result_name = info.data.get("result_name")
-        if result_name:
-            return make_result_code(str(result_name))
-        return value
+    def normalize_result_code(cls, value: str | None) -> str | None:
+        normalized = str(value or "").strip()
+        return normalized or None
 
 
 class ProjectBasePayload(BaseModel):
@@ -132,8 +128,10 @@ class ProjectListItem(BaseModel):
     display_field_count: int
     annotation_item_count: int
     result_option_count: int
+    created_by_id: str
     created_by: str
     created_at: datetime
+    updated_by_id: str
     updated_by: str
     updated_at: datetime
 

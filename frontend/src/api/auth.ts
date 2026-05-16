@@ -30,6 +30,6 @@ export async function logout(): Promise<SessionSnapshot> {
 export function loginUrl(roleCode: string, nextPath: string): string {
   const params = new URLSearchParams()
   params.set('role_code', roleCode)
-  params.set('next', nextPath || '/information/projects')
+  params.set('next', nextPath || '/information')
   return `/api/auth/login?${params.toString()}`
 }

@@ -13,14 +13,20 @@
     "**/.ruff_cache": true,
     "**/.venv": true,
     "**/node_modules": true,
-    ".generated": true,
-    "logs": true
+    "**/.generated": true,
+    "frontend/dist": true,
+    "frontend/test-results": true,
+    "logs": true,
+    "playwright-report": true,
+    "test-results": true
   },
   "search.exclude": {
     "**/dist": true,
     "**/node_modules": true,
     "**/.venv": true,
-    ".generated": true,
-    "logs": true
+    "**/.generated": true,
+    "logs": true,
+    "playwright-report": true,
+    "test-results": true
   }
 }

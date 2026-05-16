@@ -2,7 +2,8 @@ from __future__ import annotations
 
 from fastapi.testclient import TestClient
 
-from app.core.session_store import session_store
+from app.core.config import settings
+from app.core.session_store import SessionSnapshot, session_store
 from app.main import app
 from app.services.scene_categories import scene_category_service
 
@@ -14,11 +15,56 @@ def setup_function() -> None:
 
 def logged_in_client(role_code: str = "admin") -> TestClient:
     client = TestClient(app)
-    client.get(
-        "/api/auth/login",
-        params={"role_code": role_code, "next": "/information/scenes"},
-        follow_redirects=False,
+    session_id = session_store.create(
+        SessionSnapshot(
+            authenticated=True,
+            user={
+                "user_id": f"scene-test-{role_code}",
+                "uid": f"scene-test-{role_code}",
+                "name": f"scene_test_{role_code}",
+                "display_name": "场景信息测试用户",
+                "role_code": role_code,
+            },
+            roles=[{"code": role_code, "name": "管理员"}],
+            menus=[
+                {"code": "menu.information", "uid": "menu.information"},
+                {"code": "menu.information.scenes", "uid": "menu.information.scenes"},
+            ],
+            buttons=[
+                {
+                    "code": "button.information.scene.create",
+                    "uid": "button.information.scene.create",
+                },
+                {
+                    "code": "button.information.scene.import",
+                    "uid": "button.information.scene.import",
+                },
+                {
+                    "code": "button.information.scene.edit",
+                    "uid": "button.information.scene.edit",
+                },
+                {
+                    "code": "button.information.scene.delete",
+                    "uid": "button.information.scene.delete",
+                },
+            ],
+            apis=[
+                {"code": "api.scene.list", "uid": "api.scene.list"},
+                {"code": "api.scene.level_1", "uid": "api.scene.level_1"},
+                {"code": "api.scene.level_2", "uid": "api.scene.level_2"},
+                {"code": "api.scene.create", "uid": "api.scene.create"},
+                {"code": "api.scene.update", "uid": "api.scene.update"},
+                {"code": "api.scene.delete", "uid": "api.scene.delete"},
+                {
+                    "code": "api.scene.import_validate",
+                    "uid": "api.scene.import_validate",
+                },
+                {"code": "api.scene.import_commit", "uid": "api.scene.import_commit"},
+            ],
+            provider="test",
+        )
     )
+    client.cookies.set(settings.session_cookie_name, session_id)
     return client
 
 

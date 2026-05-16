@@ -44,6 +44,5 @@ describe('LoginPage', () => {
     expect(wrapper.text()).toContain('通用角色')
     expect(wrapper.text()).toContain('运营人员')
     expect(wrapper.text()).toContain('管理员')
-    // expect(wrapper.text()).toContain('认证适配器：mock')
   })
 })

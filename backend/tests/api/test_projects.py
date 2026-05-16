@@ -5,11 +5,12 @@ from uuid import uuid4
 from fastapi.testclient import TestClient
 from sqlalchemy import delete, select
 
-from app.adapters.datasource import DataSourceHealthStatus
+from app.adapters.datasource import DataSourceHealthStatus, DataSourceProvider
 from app.core.exceptions import SceneMapError
 from app.core.session_store import session_store
 from app.db import SessionLocal
 from app.main import app
+from app.models.logs import AuditOperationLog
 from app.models.projects import (
     AnnotationItem,
     AnnotationResultOption,
@@ -18,10 +19,13 @@ from app.models.projects import (
     Project,
     ProjectDisplayField,
 )
+from app.models.auth import AuthUserSnapshot
 from app.services.projects import ProjectService
 
 
-class FailingDataSourceProvider:
+class FailingDataSourceProvider(DataSourceProvider):
+    provider_name = "failing"
+
     def list_data_sources(self) -> list[dict]:
         return []
 
@@ -29,7 +33,7 @@ class FailingDataSourceProvider:
         raise SceneMapError("DATASOURCE_NOT_FOUND", "数据源不存在或无权限访问", status_code=404)
 
     def health_check(self, timeout_seconds: float | None = None) -> DataSourceHealthStatus:
-        return DataSourceHealthStatus(provider="failing", status="unhealthy", latency_ms=0.0)
+        return self.build_health_status(status="unhealthy", latency_ms=0.0)
 
 
 def cleanup_projects(prefix: str = "自测项目-") -> None:
@@ -37,6 +41,7 @@ def cleanup_projects(prefix: str = "自测项目-") -> None:
         project_ids = list(
             db.scalars(select(Project.id).where(Project.project_name.like(f"{prefix}%"))).all()
         )
+        db.execute(delete(AuditOperationLog).where(AuditOperationLog.target_name.like(f"{prefix}%")))
         if project_ids:
             db.execute(
                 delete(DataSourceFieldSnapshot).where(
@@ -54,6 +59,7 @@ def cleanup_projects(prefix: str = "自测项目-") -> None:
             )
             db.execute(delete(DataSource).where(DataSource.project_id.in_(project_ids)))
             db.execute(delete(Project).where(Project.id.in_(project_ids)))
+        db.execute(delete(AuthUserSnapshot).where(AuthUserSnapshot.provider == "mock"))
         db.commit()
 
 
@@ -80,8 +86,8 @@ def logged_in_client(role_code: str = "admin") -> TestClient:
 def make_payload(name: str) -> dict:
     return {
         "project_name": name,
-        "owner_id": "owner-001",
-        "owner_name": "王运营",
+        "owner_id": "mock-user-operator",
+        "owner_name": "运营人员用户",
         "start_date": "2026-05-01",
         "end_date": "2026-12-31",
         "description": "API 自测项目",
@@ -147,11 +153,14 @@ def test_project_create_detail_list_and_duplicate_guard() -> None:
     detail_resp = client.get(f"/api/v1/projects/{created['id']}")
     assert detail_resp.status_code == 200
     assert detail_resp.json()["data"]["project_code"].startswith("PRJ-")
-    assert detail_resp.json()["data"]["created_by"] == "system"
+    assert detail_resp.json()["data"]["owner_id"] == "mock-user-operator"
+    assert detail_resp.json()["data"]["owner_name"] == "运营人员用户"
+    assert detail_resp.json()["data"]["created_by_id"] == "mock-user-admin"
+    assert detail_resp.json()["data"]["created_by"] == "管理员用户"
 
     list_resp = client.get(
         "/api/v1/projects",
-        params={"project_name": project_name, "created_by": "system"},
+        params={"project_name": project_name, "created_by": "管理员用户"},
     )
     assert list_resp.status_code == 200
     assert list_resp.json()["data"]["total"] == 1
@@ -199,6 +208,8 @@ def test_project_update_status_delete_and_options() -> None:
     assert update_resp.status_code == 200
     updated = update_resp.json()["data"]
     assert updated["description"] == "更新后的描述"
+    assert updated["updated_by_id"] == "mock-user-admin"
+    assert updated["updated_by"] == "管理员用户"
     assert len(updated["display_fields"]) == 1
     assert len(updated["result_options"]) == 2
 
@@ -217,9 +228,36 @@ def test_project_update_status_delete_and_options() -> None:
         assert deleted_project is not None
         assert deleted_project.status == "disabled"
         assert deleted_project.is_deleted is True
+        audit_codes = list(
+            db.scalars(
+                select(AuditOperationLog.operation_code)
+                .where(AuditOperationLog.project_id == created["id"])
+                .order_by(AuditOperationLog.id.asc())
+            ).all()
+        )
+        assert audit_codes == [
+            "project.create",
+            "project.update",
+            "project.disable",
+            "project.delete",
+        ]
+        audit_actor_names = set(
+            db.scalars(
+                select(AuditOperationLog.actor_name).where(
+                    AuditOperationLog.project_id == created["id"]
+                )
+            ).all()
+        )
+        assert audit_actor_names == {"管理员用户"}
 
     missing_resp = client.get(f"/api/v1/projects/{created['id']}")
     assert missing_resp.status_code == 404
+
+    recreate_resp = client.post("/api/v1/projects", json=make_payload(project_name))
+    assert recreate_resp.status_code == 200
+    recreated = recreate_resp.json()["data"]
+    assert recreated["id"] != created["id"]
+    assert recreated["project_name"] == project_name
 
 
 def test_project_datasource_field_mock_and_validation() -> None:
@@ -242,3 +280,73 @@ def test_project_datasource_field_mock_and_validation() -> None:
     invalid_resp = client.post("/api/v1/projects", json=payload)
     assert invalid_resp.status_code == 400
     assert invalid_resp.json()["code"] == "INVALID_PARAM"
+
+    invalid_owner_payload = make_payload(f"自测项目-{uuid4().hex[:8]}")
+    invalid_owner_payload["owner_id"] = "dangling-user"
+    invalid_owner_payload["owner_name"] = "悬空用户"
+    invalid_owner_resp = client.post("/api/v1/projects", json=invalid_owner_payload)
+    assert invalid_owner_resp.status_code == 400
+    assert invalid_owner_resp.json()["code"] == "INVALID_PARAM"
+
+
+def test_project_result_names_allow_signed_numeric_labels() -> None:
+    client = logged_in_client()
+    payload = make_payload(f"自测项目-{uuid4().hex[:8]}")
+    payload["result_options"] = [
+        {"result_name": "1", "sort_order": 1},
+        {"result_name": "0", "sort_order": 2},
+        {"result_name": "-1", "sort_order": 3},
+    ]
+
+    resp = client.post("/api/v1/projects", json=payload)
+
+    assert resp.status_code == 200
+    result_codes = [item["result_code"] for item in resp.json()["data"]["result_options"]]
+    assert len(set(result_codes)) == 3
+    assert all(item.startswith("result_") for item in result_codes)
+
+
+def test_project_result_names_must_be_unique_within_project() -> None:
+    client = logged_in_client()
+    payload = make_payload(f"自测项目-{uuid4().hex[:8]}")
+    payload["result_options"] = [
+        {"result_name": "通过", "sort_order": 1},
+        {"result_name": "通过", "sort_order": 2},
+    ]
+
+    resp = client.post("/api/v1/projects", json=payload)
+
+    assert resp.status_code == 400
+    assert resp.json()["code"] == "DUPLICATE"
+    assert resp.json()["message"] == "标注结果不能重复"
+
+
+def test_project_owner_options_come_from_auth_application_users() -> None:
+    client = logged_in_client()
+
+    resp = client.get("/api/v1/projects/owners")
+
+    assert resp.status_code == 200
+    users = resp.json()["data"]
+    assert [item["display_name"] for item in users] == [
+        "通用角色用户",
+        "运营人员用户",
+        "管理员用户",
+    ]
+    assert {item["external_uid"] for item in users} == {
+        "mock-user-general",
+        "mock-user-operator",
+        "mock-user-admin",
+    }
+    assert "张三" not in {item["display_name"] for item in users}
+    assert "李四" not in {item["display_name"] for item in users}
+    with SessionLocal() as db:
+        snapshots = list(
+            db.scalars(
+                select(AuthUserSnapshot).where(
+                    AuthUserSnapshot.provider == "mock",
+                    AuthUserSnapshot.is_active.is_(True),
+                )
+            ).all()
+        )
+    assert len(snapshots) == 3

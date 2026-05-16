@@ -10,8 +10,13 @@ const roles = ref<LoginRoleOption[]>([])
 const provider = ref('mock')
 
 const nextPath = computed(() => {
-  const raw = typeof route.query.next === 'string' ? route.query.next : '/information/projects'
-  return raw.startsWith('/') && !raw.startsWith('//') ? raw : '/information/projects'
+  const raw = typeof route.query.next === 'string' ? route.query.next : '/information'
+  return raw.startsWith('/') && !raw.startsWith('//') ? raw : '/information'
+})
+
+const subtitle = computed(() => {
+  if (provider.value === 'mock') return '选择模拟身份进入系统'
+  return '使用统一认证中心登录'
 })
 
 onMounted(async () => {
@@ -41,8 +46,8 @@ function startLogin(roleCode: string) {
       <div class="login-brand-row">
         <div class="login-brand-mark">场</div>
         <div>
-          <h1>场景地图</h1>
-          <p>选择模拟身份进入系统</p>
+          <h1>场景地图平台</h1>
+          <p>{{ subtitle }}</p>
         </div>
       </div>
 
@@ -76,7 +81,6 @@ function startLogin(roleCode: string) {
         统一认证登录
       </a-button>
 
-      <!-- <div class="login-provider">认证适配器：{{ provider }}</div> -->
     </div>
   </section>
 </template>

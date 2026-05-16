@@ -3,18 +3,21 @@ public_host = "10.10.13.107"
 
 [frontend]
 port = 5173
+container_port = 8080
+container_name = "scene-map-platform-frontend-dev"
 
 [backend]
 port = 8000
+container_name = "scene-map-platform-backend-dev"
 
 [nginx]
 port = 8080
-container_name = "scene-map-platform-nginx-dev"
+container_name = "scene-map-platform-gateway-dev"
 
 [mysql]
 host = "10.10.13.107"
 port = 3306
-database = "test_scene_map"
+database = "scene_map_dev"
 username_env = "SCENE_MAP_MYSQL_USER"
 password_env = "SCENE_MAP_MYSQL_PASSWORD"
 
@@ -27,8 +30,13 @@ interval_seconds = 60
 initial_delay_seconds = 5
 timeout_seconds = 3
 
+[app.runtime_instance]
+enabled = true
+heartbeat_interval_seconds = 30
+stale_after_seconds = 90
+
 [clickhouse]
-host = "10.100.11.59"
+host = "10.100.16.2"
 port = 8123
 database = "local_niimbot_olap"
 username_env = "SCENE_MAP_CLICKHOUSE_USER"
@@ -38,9 +46,6 @@ timeout_seconds = 5
 [auth]
 provider = "mock"
 base_url = "https://passport.jc-test.cn"
+timeout_seconds = 5
 client_id_env = "SCENE_MAP_AUTH_CLIENT_ID"
 client_secret_env = "SCENE_MAP_AUTH_CLIENT_SECRET"
-
-[session]
-store = "memory"
-cookie_name = "scene_map_session"

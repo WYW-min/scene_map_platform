@@ -11,9 +11,9 @@ def run(
     check: bool = True,
     env: Mapping[str, str] | None = None,
 ) -> subprocess.CompletedProcess[str]:
-    print(f"$ {' '.join(cmd)}")
+    print(f"$ {' '.join(cmd)}", flush=True)
     return subprocess.run(cmd, cwd=cwd, check=check, text=True, env=env)
 
 
 def info(message: str) -> None:
-    print(f"[scene-map] {message}")
+    print(f"[scene-map] {message}", flush=True)

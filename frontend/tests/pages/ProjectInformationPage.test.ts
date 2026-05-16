@@ -14,6 +14,7 @@ vi.mock('../../src/api/projects', () => ({
   fetchDataSources: vi.fn(),
   fetchProjectDetail: vi.fn(),
   fetchProjectDataSourceFields: vi.fn(),
+  fetchProjectOwners: vi.fn(),
   fetchProjects: vi.fn(),
   updateProject: vi.fn(),
 }))
@@ -37,8 +38,8 @@ const sampleProject: ProjectListItem = {
   id: 1,
   project_code: 'PRJ-20260513-000001',
   project_name: '场景地图项目',
-  owner_id: 'owner-1',
-  owner_name: '王运营',
+  owner_id: 'mock-user-operator',
+  owner_name: '运营人员用户',
   start_date: '2026-05-01',
   end_date: '2026-12-31',
   description: '项目描述',
@@ -49,9 +50,11 @@ const sampleProject: ProjectListItem = {
   display_field_count: 2,
   annotation_item_count: 1,
   result_option_count: 3,
-  created_by: 'system',
+  created_by_id: 'mock-user-admin',
+  created_by: '管理员用户',
   created_at: '2026-05-13T10:00:00',
-  updated_by: 'system',
+  updated_by_id: 'mock-user-admin',
+  updated_by: '管理员用户',
   updated_at: '2026-05-13T10:00:00',
 }
 
@@ -92,7 +95,11 @@ const stubs = {
     emits: ['click'],
     template: '<button type="button" @click="$emit(\'click\')"><slot name="icon" /><slot /></button>',
   },
-  'a-checkbox': { template: '<input type="checkbox" />' },
+  'a-checkbox': {
+    props: ['checked'],
+    emits: ['update:checked'],
+    template: '<input type="checkbox" :checked="checked" @change="$emit(\'update:checked\', $event.target.checked)" />',
+  },
   'a-drawer': { props: ['open'], template: '<section v-if="open"><slot /></section>' },
   'a-empty': { props: ['description'], template: '<div>{{ description }}</div>' },
   'a-form': { template: '<form><slot /></form>' },
@@ -132,9 +139,22 @@ const stubs = {
   DeleteOutlined: { template: '<span />' },
   EditOutlined: { template: '<span />' },
   EyeOutlined: { template: '<span />' },
+  HolderOutlined: { template: '<span />' },
   PlusOutlined: { template: '<span />' },
   ReloadOutlined: { template: '<span />' },
   StopOutlined: { template: '<span />' },
+}
+
+function makeDataTransfer() {
+  const data: Record<string, string> = {}
+  return {
+    dropEffect: '',
+    effectAllowed: '',
+    getData: vi.fn((key: string) => data[key] ?? ''),
+    setData: vi.fn((key: string, value: string) => {
+      data[key] = value
+    }),
+  }
 }
 
 describe('ProjectInformationPage', () => {
@@ -161,6 +181,50 @@ describe('ProjectInformationPage', () => {
         source_name: 'ODS_print_records',
         source_table: 'ODS_print_records',
         description: 'ODS 打印记录明细',
+      },
+    ])
+    vi.mocked(projectApi.fetchProjectOwners).mockResolvedValue([
+      {
+        provider: 'mock',
+        external_uid: 'mock-user-general',
+        username: 'mock_general',
+        display_name: '通用角色用户',
+        title: '通用角色',
+        department_name: ['场景地图平台', '通用用户组'],
+        avatar: '',
+        email: 'mock_general@example.com',
+        phone: '',
+        dingtalk_id: '',
+        beisen_user_id: '',
+        beisen_job_number: '',
+      },
+      {
+        provider: 'mock',
+        external_uid: 'mock-user-operator',
+        username: 'mock_operator',
+        display_name: '运营人员用户',
+        title: '运营人员',
+        department_name: ['场景地图平台', '运营组'],
+        avatar: '',
+        email: 'mock_operator@example.com',
+        phone: '',
+        dingtalk_id: '',
+        beisen_user_id: '',
+        beisen_job_number: '',
+      },
+      {
+        provider: 'mock',
+        external_uid: 'mock-user-admin',
+        username: 'mock_admin',
+        display_name: '管理员用户',
+        title: '管理员',
+        department_name: ['场景地图平台', '管理员组'],
+        avatar: '',
+        email: 'mock_admin@example.com',
+        phone: '',
+        dingtalk_id: '',
+        beisen_user_id: '',
+        beisen_job_number: '',
       },
     ])
     vi.mocked(projectApi.fetchProjects).mockResolvedValue({
@@ -190,6 +254,7 @@ describe('ProjectInformationPage', () => {
     await flushPromises()
 
     expect(projectApi.fetchDataSources).toHaveBeenCalledOnce()
+    expect(projectApi.fetchProjectOwners).toHaveBeenCalledOnce()
     expect(projectApi.fetchProjects).toHaveBeenCalledWith({
       projectName: undefined,
       ownerName: undefined,
@@ -201,6 +266,7 @@ describe('ProjectInformationPage', () => {
     expect(wrapper.text()).toContain('场景地图项目')
     expect(wrapper.text()).toContain('项目负责人')
     expect(wrapper.text()).toContain('共 1 条')
+    expect(wrapper.text()).not.toContain('通用角色用户')
   })
 
   it('renders prototype search placeholders', async () => {
@@ -213,6 +279,21 @@ describe('ProjectInformationPage', () => {
     expect(wrapper.text()).toContain('请选择或搜索创建人')
   })
 
+  it('keeps owner filter options aligned with visible project rows', async () => {
+    vi.mocked(projectApi.fetchProjects).mockResolvedValue({
+      items: [],
+      total: 0,
+    })
+    const wrapper = mount(ProjectInformationPage, { global: { stubs } })
+
+    await flushPromises()
+
+    expect(wrapper.text()).toContain('暂无项目信息')
+    expect(wrapper.text()).not.toContain('通用角色用户')
+    expect(wrapper.text()).not.toContain('运营人员用户')
+    expect(wrapper.text()).not.toContain('管理员用户')
+  })
+
   it('opens project form from create action', async () => {
     const wrapper = mount(ProjectInformationPage, { global: { stubs } })
     await flushPromises()
@@ -223,6 +304,10 @@ describe('ProjectInformationPage', () => {
 
     expect(wrapper.text()).toContain('基础信息')
     expect(wrapper.text()).toContain('业务信息')
+    expect(wrapper.text()).toContain('通用角色用户')
+    expect(wrapper.text()).toContain('运营人员用户')
+    expect(wrapper.text()).not.toContain('张三')
+    expect(wrapper.text()).not.toContain('李四')
   })
 
   it('fills source description and field aliases from selected data source metadata', async () => {
@@ -246,6 +331,41 @@ describe('ProjectInformationPage', () => {
     expect(inputValues).toContain('设备 ID')
     expect(inputValues).toContain('行业预测结果')
     expect(wrapper.find('.field-tech-name span').exists()).toBe(false)
+  })
+
+  it('reorders selected display fields by drag and drop', async () => {
+    const wrapper = mount(ProjectInformationPage, { global: { stubs } })
+    await flushPromises()
+
+    const createButton = wrapper.findAll('button').find((button) => button.text().includes('新增项目'))
+    await createButton?.trigger('click')
+    await flushPromises()
+
+    const sourceButton = wrapper.findAll('button').find((button) => button.text() === 'ODS_print_records')
+    await sourceButton?.trigger('click')
+    await flushPromises()
+
+    const checkboxes = wrapper.findAll('.field-picker-row input[type="checkbox"]')
+    await checkboxes[0].setValue(true)
+    await checkboxes[1].setValue(true)
+
+    expect(wrapper.findAll('.field-tech-name strong').map((item) => item.text())).toEqual([
+      'device_id',
+      'pred_industry',
+    ])
+
+    const dataTransfer = makeDataTransfer()
+    const rows = wrapper.findAll('.field-picker-row')
+    const handles = wrapper.findAll('.field-drag-handle')
+    await handles[1].trigger('dragstart', { dataTransfer })
+    await rows[0].trigger('dragover', { dataTransfer })
+    await rows[0].trigger('drop', { dataTransfer })
+    await flushPromises()
+
+    expect(wrapper.findAll('.field-tech-name strong').map((item) => item.text())).toEqual([
+      'pred_industry',
+      'device_id',
+    ])
   })
 
   it('opens edit form with project data source field endpoint', async () => {

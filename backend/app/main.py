@@ -7,27 +7,30 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.requests import Request
 from fastapi.responses import JSONResponse
 
-from app.core.datasource_health import start_datasource_health_task, stop_datasource_health_task
 from app.core.config import settings
+from app.core.datasource_health import start_datasource_health_task, stop_datasource_health_task
 from app.core.exceptions import SceneMapError
 from app.core.logging import configure_logging, logger
 from app.core.responses import api_response
+from app.core.runtime_instance import start_runtime_instance_task, stop_runtime_instance_task
 from app.routers import auth, health, session
 from app.routers import v1
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    runtime_instance_task = await start_runtime_instance_task()
     health_task = await start_datasource_health_task()
     try:
         yield
     finally:
         await stop_datasource_health_task(health_task)
+        await stop_runtime_instance_task(runtime_instance_task)
 
 
 def create_app() -> FastAPI:
     configure_logging()
-    logger.bind(mode=settings.scene_map_mode).info("scene map api initializing")
+    logger.bind(service=settings.scene_map_process_name).info("scene map api initializing")
     app = FastAPI(
         title="Scene Map Platform API",
         version="0.1.0",
