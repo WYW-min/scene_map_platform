@@ -1,137 +1,291 @@
 from __future__ import annotations
 
-from fastapi.testclient import TestClient
+from io import BytesIO
+from uuid import uuid4
 
-from app.core.config import settings
-from app.core.session_store import SessionSnapshot, session_store
+from fastapi.testclient import TestClient
+from openpyxl import Workbook, load_workbook
+from sqlalchemy import delete, select
+
+from app.core.session_store import session_store
+from app.db import SessionLocal
 from app.main import app
-from app.services.scene_categories import scene_category_service
+from app.models.logs import AuditOperationLog
+from app.models.projects import (
+    AnnotationItem,
+    AnnotationResultOption,
+    DataSource,
+    DataSourceFieldSnapshot,
+    Project,
+    ProjectDisplayField,
+    SceneCategoryPrimary,
+    SceneCategorySecondary,
+    SceneCategoryTertiary,
+)
+from app.models.auth import AuthUserSnapshot
+from app.services.scene_categories import clear_scene_category_import_batches
+
+PROJECT_PREFIX = "场景自测项目-"
+IMPORT_TEMPLATE_HEADERS = [
+    "所属项目",
+    "一级分类名称",
+    "一级分类定义",
+    "二级分类名称",
+    "二级分类定义",
+    "三级分类名称",
+    "三级分类定义",
+    "关键词",
+    "作用区域",
+    "备注",
+]
+
+
+def cleanup_scene_projects() -> None:
+    with SessionLocal() as db:
+        project_ids = list(
+            db.scalars(select(Project.id).where(Project.project_name.like(f"{PROJECT_PREFIX}%"))).all()
+        )
+        if project_ids:
+            primary_ids = list(
+                db.scalars(select(SceneCategoryPrimary.id).where(SceneCategoryPrimary.project_id.in_(project_ids))).all()
+            )
+            secondary_ids: list[int] = []
+            if primary_ids:
+                secondary_ids = list(
+                    db.scalars(
+                        select(SceneCategorySecondary.id).where(
+                            SceneCategorySecondary.primary_category_id.in_(primary_ids)
+                        )
+                    ).all()
+                )
+            if secondary_ids:
+                db.execute(
+                    delete(SceneCategoryTertiary).where(
+                        SceneCategoryTertiary.secondary_category_id.in_(secondary_ids)
+                    )
+                )
+            if primary_ids:
+                db.execute(
+                    delete(SceneCategorySecondary).where(
+                        SceneCategorySecondary.primary_category_id.in_(primary_ids)
+                    )
+                )
+                db.execute(delete(SceneCategoryPrimary).where(SceneCategoryPrimary.id.in_(primary_ids)))
+            db.execute(delete(AuditOperationLog).where(AuditOperationLog.project_id.in_(project_ids)))
+            db.execute(
+                delete(AuditOperationLog).where(
+                    AuditOperationLog.module_code == "information.scene",
+                    AuditOperationLog.actor_id.like("mock-user-%"),
+                )
+            )
+            db.execute(delete(DataSourceFieldSnapshot).where(DataSourceFieldSnapshot.project_id.in_(project_ids)))
+            db.execute(delete(ProjectDisplayField).where(ProjectDisplayField.project_id.in_(project_ids)))
+            db.execute(delete(AnnotationItem).where(AnnotationItem.project_id.in_(project_ids)))
+            db.execute(delete(AnnotationResultOption).where(AnnotationResultOption.project_id.in_(project_ids)))
+            db.execute(delete(DataSource).where(DataSource.project_id.in_(project_ids)))
+            db.execute(delete(Project).where(Project.id.in_(project_ids)))
+        db.execute(delete(AuthUserSnapshot).where(AuthUserSnapshot.provider == "mock"))
+        db.commit()
 
 
 def setup_function() -> None:
     session_store.clear()
-    scene_category_service.reset_local_data()
+    clear_scene_category_import_batches()
+    cleanup_scene_projects()
+
+
+def teardown_function() -> None:
+    session_store.clear()
+    clear_scene_category_import_batches()
+    cleanup_scene_projects()
 
 
 def logged_in_client(role_code: str = "admin") -> TestClient:
     client = TestClient(app)
-    session_id = session_store.create(
-        SessionSnapshot(
-            authenticated=True,
-            user={
-                "user_id": f"scene-test-{role_code}",
-                "uid": f"scene-test-{role_code}",
-                "name": f"scene_test_{role_code}",
-                "display_name": "场景信息测试用户",
-                "role_code": role_code,
-            },
-            roles=[{"code": role_code, "name": "管理员"}],
-            menus=[
-                {"code": "menu.information", "uid": "menu.information"},
-                {"code": "menu.information.scenes", "uid": "menu.information.scenes"},
-            ],
-            buttons=[
-                {
-                    "code": "button.information.scene.create",
-                    "uid": "button.information.scene.create",
-                },
-                {
-                    "code": "button.information.scene.import",
-                    "uid": "button.information.scene.import",
-                },
-                {
-                    "code": "button.information.scene.edit",
-                    "uid": "button.information.scene.edit",
-                },
-                {
-                    "code": "button.information.scene.delete",
-                    "uid": "button.information.scene.delete",
-                },
-            ],
-            apis=[
-                {"code": "api.scene.list", "uid": "api.scene.list"},
-                {"code": "api.scene.level_1", "uid": "api.scene.level_1"},
-                {"code": "api.scene.level_2", "uid": "api.scene.level_2"},
-                {"code": "api.scene.create", "uid": "api.scene.create"},
-                {"code": "api.scene.update", "uid": "api.scene.update"},
-                {"code": "api.scene.delete", "uid": "api.scene.delete"},
-                {
-                    "code": "api.scene.import_validate",
-                    "uid": "api.scene.import_validate",
-                },
-                {"code": "api.scene.import_commit", "uid": "api.scene.import_commit"},
-            ],
-            provider="test",
-        )
+    resp = client.get(
+        "/api/auth/login",
+        params={"role_code": role_code, "next": "/information/scenes"},
+        follow_redirects=False,
     )
-    client.cookies.set(settings.session_cookie_name, session_id)
+    assert resp.status_code in {302, 307}
     return client
 
 
-def test_scene_category_list_and_candidates() -> None:
-    client = logged_in_client()
-
-    resp = client.get("/api/v1/scene-categories", params={"project_id": 1})
-
-    assert resp.status_code == 200
-    body = resp.json()
-    assert body["code"] == "OK"
-    assert body["data"]["total"] == 3
-    assert body["data"]["items"][0]["level_1_name"] == "交易服务"
-
-    level_1_resp = client.get("/api/v1/scene-categories/level-1", params={"project_id": 1})
-    assert level_1_resp.status_code == 200
-    level_1_items = level_1_resp.json()["data"]
-    assert {item["name"] for item in level_1_items} == {"交易服务", "账号服务"}
-
-    level_2_resp = client.get(
-        f"/api/v1/scene-categories/level-1/{level_1_items[0]['id']}/level-2"
-    )
-    assert level_2_resp.status_code == 200
-    assert level_2_resp.json()["data"]
-
-
-def test_create_scene_category_with_new_path_and_duplicate_guard() -> None:
-    client = logged_in_client()
-    payload = {
-        "project_id": 1,
-        "level_1": {
-            "mode": "new",
-            "name": "营销服务",
-            "definition": "优惠活动和权益发放相关场景",
+def make_project_payload(name: str) -> dict:
+    return {
+        "project_name": name,
+        "owner_id": "mock-user-operator",
+        "owner_name": "运营人员用户",
+        "start_date": "2026-05-01",
+        "end_date": "2026-12-31",
+        "description": "场景信息 API 自测项目",
+        "data_source": {
+            "source_type": "clickhouse",
+            "source_name": "ODS_print_records",
+            "source_table": "ODS_print_records",
+            "description": "字段由本地 mock 提供",
         },
-        "level_2": {
-            "mode": "new",
-            "name": "权益咨询",
-            "definition": "会员权益、优惠券和活动资格咨询",
-        },
-        "level_3_name": "优惠券不可用",
-        "level_3_definition": "识别用户反馈优惠券无法使用的问题",
-        "keywords": ["优惠券", "不可用"],
-        "area": "中国大陆",
-        "remark": "自测新增",
+        "display_fields": [
+            {
+                "source_field_name": "device_id",
+                "field_type": "string",
+                "display_alias": "设备 ID",
+                "sort_order": 1,
+            }
+        ],
+        "annotation_items": [
+            {
+                "source_field_name": "pred_industry",
+                "field_type": "string",
+                "item_alias": "行业预测结果",
+                "sort_order": 1,
+            }
+        ],
+        "result_options": [{"result_name": "通过", "result_code": "pass", "sort_order": 1}],
     }
 
-    create_resp = client.post("/api/v1/scene-categories", json=payload)
+
+def create_project(client: TestClient) -> dict:
+    project_name = f"{PROJECT_PREFIX}{uuid4().hex[:8]}"
+    resp = client.post("/api/v1/projects", json=make_project_payload(project_name))
+    assert resp.status_code == 200
+    return resp.json()["data"]
+
+
+def create_scene_category(
+    client: TestClient,
+    project_id: int,
+    *,
+    level_1_name: str = "交易服务",
+    level_2_name: str = "订单咨询",
+    level_3_name: str = "物流进度查询",
+) -> dict:
+    resp = client.post(
+        "/api/v1/scene-categories",
+        json={
+            "project_id": project_id,
+            "level_1": {
+                "mode": "new",
+                "name": level_1_name,
+                "definition": "围绕订单、支付、物流等交易链路的服务场景",
+            },
+            "level_2": {
+                "mode": "new",
+                "name": level_2_name,
+                "definition": "用户对订单状态和履约进度的咨询",
+            },
+            "level_3_name": level_3_name,
+            "level_3_definition": "识别用户查询物流节点、派送状态和预计送达时间的表达",
+            "keywords": ["物流", "派送"],
+            "area": "中国大陆",
+            "remark": "API 自测样例",
+        },
+    )
+    assert resp.status_code == 200
+    return resp.json()["data"]
+
+
+def build_import_workbook(rows: list[list[str]], headers: list[str] | None = None) -> bytes:
+    workbook = Workbook()
+    sheet = workbook.active
+    sheet.title = "场景分类导入"
+    sheet.append(headers or IMPORT_TEMPLATE_HEADERS)
+    for row in rows:
+        sheet.append(row)
+    buffer = BytesIO()
+    workbook.save(buffer)
+    return buffer.getvalue()
+
+
+def test_scene_category_list_candidates_and_filters() -> None:
+    client = logged_in_client()
+    project = create_project(client)
+    first = create_scene_category(client, project["id"])
+
+    level_1_resp = client.get("/api/v1/scene-categories/level-1", params={"project_id": project["id"]})
+    assert level_1_resp.status_code == 200
+    level_1_items = level_1_resp.json()["data"]
+    assert level_1_items == [
+        {
+            "id": first["level_1_id"],
+            "name": "交易服务",
+            "definition": "围绕订单、支付、物流等交易链路的服务场景",
+        }
+    ]
+
+    level_2_resp = client.get(f"/api/v1/scene-categories/level-1/{first['level_1_id']}/level-2")
+    assert level_2_resp.status_code == 200
+    assert level_2_resp.json()["data"][0]["name"] == "订单咨询"
+
+    list_resp = client.get(
+        "/api/v1/scene-categories",
+        params={
+            "project_id": project["id"],
+            "level_1_name": "交易",
+            "level_2_name": "订单",
+            "level_3_name": "物流",
+            "created_by": "管理员用户",
+            "area": "中国大陆",
+        },
+    )
+
+    assert list_resp.status_code == 200
+    body = list_resp.json()["data"]
+    assert body["total"] == 1
+    assert body["items"][0]["project_name"] == project["project_name"]
+    assert body["items"][0]["created_by_id"] == "mock-user-admin"
+    assert body["items"][0]["created_by"] == "管理员用户"
+
+
+def test_create_scene_category_with_existing_path_and_duplicate_guard() -> None:
+    client = logged_in_client()
+    project = create_project(client)
+    first = create_scene_category(client, project["id"])
+
+    create_resp = client.post(
+        "/api/v1/scene-categories",
+        json={
+            "project_id": project["id"],
+            "level_1": {"mode": "existing", "id": first["level_1_id"]},
+            "level_2": {"mode": "existing", "id": first["level_2_id"]},
+            "level_3_name": "发票开具",
+            "level_3_definition": "识别用户咨询发票抬头和开票状态的表达",
+            "keywords": "发票;开票",
+            "area": "中国大陆",
+            "remark": "选择已有路径新增",
+        },
+    )
 
     assert create_resp.status_code == 200
     created = create_resp.json()["data"]
-    assert created["level_1_name"] == "营销服务"
-    assert created["level_2_name"] == "权益咨询"
-    assert created["level_3_name"] == "优惠券不可用"
+    assert created["level_1_id"] == first["level_1_id"]
+    assert created["level_2_id"] == first["level_2_id"]
+    assert created["level_3_name"] == "发票开具"
 
-    duplicate_resp = client.post("/api/v1/scene-categories", json=payload)
+    duplicate_resp = client.post(
+        "/api/v1/scene-categories",
+        json={
+            "project_id": project["id"],
+            "level_1": {"mode": "existing", "id": first["level_1_id"]},
+            "level_2": {"mode": "existing", "id": first["level_2_id"]},
+            "level_3_name": "发票开具",
+            "level_3_definition": "重复三级分类",
+            "keywords": ["发票"],
+            "area": "中国大陆",
+            "remark": "",
+        },
+    )
     assert duplicate_resp.status_code == 400
     assert duplicate_resp.json()["code"] == "DUPLICATE"
 
 
 def test_edit_and_delete_level_3() -> None:
     client = logged_in_client()
-    first_item = client.get("/api/v1/scene-categories").json()["data"]["items"][0]
-    level_3_id = first_item["level_3_id"]
+    project = create_project(client)
+    first = create_scene_category(client, project["id"])
 
     edit_resp = client.patch(
-        f"/api/v1/scene-categories/level-3/{level_3_id}",
+        f"/api/v1/scene-categories/level-3/{first['level_3_id']}",
         json={
             "level_3_name": "物流进度主动查询",
             "level_3_definition": "更新后的三级分类定义",
@@ -143,27 +297,44 @@ def test_edit_and_delete_level_3() -> None:
 
     assert edit_resp.status_code == 200
     edited = edit_resp.json()["data"]
+    assert edited["level_1_name"] == "交易服务"
+    assert edited["level_2_name"] == "订单咨询"
     assert edited["level_3_name"] == "物流进度主动查询"
     assert edited["keywords"] == ["物流", "进度", "主动查询"]
+    assert edited["updated_by_id"] == "mock-user-admin"
 
-    delete_resp = client.post(f"/api/v1/scene-categories/level-3/{level_3_id}/delete")
+    delete_resp = client.post(f"/api/v1/scene-categories/level-3/{first['level_3_id']}/delete")
     assert delete_resp.status_code == 200
     assert delete_resp.json()["data"]["deleted"] is True
 
-    list_resp = client.get("/api/v1/scene-categories")
+    list_resp = client.get("/api/v1/scene-categories", params={"project_id": project["id"]})
     names = {item["level_3_name"] for item in list_resp.json()["data"]["items"]}
     assert "物流进度主动查询" not in names
+
+    with SessionLocal() as db:
+        audit_codes = list(
+            db.scalars(
+                select(AuditOperationLog.operation_code)
+                .where(AuditOperationLog.project_id == project["id"])
+                .order_by(AuditOperationLog.id.asc())
+            ).all()
+        )
+    assert "scene.create" in audit_codes
+    assert "scene.update" in audit_codes
+    assert "scene.delete" in audit_codes
 
 
 def test_import_validation_blocks_existing_level_3_without_writing() -> None:
     client = logged_in_client()
+    project = create_project(client)
+    create_scene_category(client, project["id"])
 
     resp = client.post(
         "/api/v1/scene-categories/import/validate",
         json={
             "rows": [
                 {
-                    "project_id": 1,
+                    "project_id": project["id"],
                     "level_1_name": "交易服务",
                     "level_1_definition": "这段定义不会覆盖",
                     "level_2_name": "订单咨询",
@@ -182,17 +353,245 @@ def test_import_validation_blocks_existing_level_3_without_writing() -> None:
     assert resp.status_code == 200
     assert body["code"] == "IMPORT_VALIDATION_ERROR"
     assert body["data"]["errors"][0]["field"] == "level_3_name"
+    assert body["data"]["warnings"]
     assert body["data"]["summary"]["valid"] == 0
 
     list_resp = client.get("/api/v1/scene-categories", params={"level_3_name": "重复三级分类"})
     assert list_resp.json()["data"]["total"] == 0
 
 
+def test_import_template_downloads_excel_with_business_headers() -> None:
+    client = logged_in_client()
+
+    resp = client.get("/api/v1/scene-categories/import-template")
+
+    assert resp.status_code == 200
+    assert resp.headers["content-type"] == "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+    assert "scene_categories_template.xlsx" in resp.headers["content-disposition"]
+    workbook = load_workbook(BytesIO(resp.content), read_only=True)
+    sheet = workbook["场景分类导入"]
+    headers = [sheet.cell(row=1, column=index).value for index in range(1, len(IMPORT_TEMPLATE_HEADERS) + 1)]
+    assert headers == IMPORT_TEMPLATE_HEADERS
+    assert "填写说明" in workbook.sheetnames
+
+
+def test_import_validate_and_commit_excel_file_create_categories() -> None:
+    client = logged_in_client()
+    project = create_project(client)
+    create_scene_category(client, project["id"])
+    workbook_bytes = build_import_workbook(
+        [
+            [
+                project["project_code"],
+                "交易服务",
+                "已有定义不会覆盖",
+                "订单咨询",
+                "已有定义不会覆盖",
+                "发票开具",
+                "识别用户咨询发票抬头、开票进度和发票下载的问题",
+                "发票;开票",
+                "中国大陆",
+                "导入新增",
+            ],
+            [
+                project["project_name"],
+                "交易服务",
+                "已有定义不会覆盖",
+                "异常售后",
+                "识别异常售后链路",
+                "虚假退货识别",
+                "识别疑似虚假退货行为",
+                "退货;异常",
+                "海外",
+                "导入新增",
+            ],
+        ]
+    )
+
+    validate_resp = client.post(
+        "/api/v1/scene-categories/import/validate",
+        files={
+            "file": (
+                "scene_categories.xlsx",
+                workbook_bytes,
+                "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            )
+        },
+    )
+    validate_body = validate_resp.json()
+
+    assert validate_resp.status_code == 200
+    assert validate_body["code"] == "OK"
+    assert validate_body["data"]["valid"] is True
+    assert validate_body["data"]["summary"] == {"total": 2, "valid": 2}
+    assert validate_body["data"]["warnings"][0]["field"] == "一级分类定义"
+
+    commit_resp = client.post(
+        "/api/v1/scene-categories/import/commit",
+        json={"import_batch_id": validate_body["data"]["import_batch_id"]},
+    )
+    assert commit_resp.status_code == 200
+    assert commit_resp.json()["data"]["created"] == 2
+
+    list_resp = client.get(
+        "/api/v1/scene-categories",
+        params={"project_id": project["id"], "level_3_name": "发票"},
+    )
+    assert list_resp.json()["data"]["total"] == 1
+
+
+def test_import_excel_validation_reports_template_and_row_errors() -> None:
+    client = logged_in_client()
+    project = create_project(client)
+    create_scene_category(client, project["id"])
+
+    missing_header_resp = client.post(
+        "/api/v1/scene-categories/import/validate",
+        files={
+            "file": (
+                "scene_categories.xlsx",
+                build_import_workbook([], headers=IMPORT_TEMPLATE_HEADERS[:-1]),
+                "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            )
+        },
+    )
+    assert missing_header_resp.status_code == 200
+    assert missing_header_resp.json()["code"] == "IMPORT_VALIDATION_ERROR"
+    assert missing_header_resp.json()["data"]["errors"][0]["field"] == "模板"
+
+    duplicate_path_resp = client.post(
+        "/api/v1/scene-categories/import/validate",
+        files={
+            "file": (
+                "scene_categories.xlsx",
+                build_import_workbook(
+                    [
+                        [
+                            str(project["id"]),
+                            "交易服务",
+                            "不会覆盖",
+                            "订单咨询",
+                            "不会覆盖",
+                            "物流进度查询",
+                            "重复三级分类",
+                            "物流",
+                            "中国大陆",
+                            "重复导入",
+                        ]
+                    ]
+                ),
+                "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            )
+        },
+    )
+    duplicate_body = duplicate_path_resp.json()
+    assert duplicate_path_resp.status_code == 200
+    assert duplicate_body["code"] == "IMPORT_VALIDATION_ERROR"
+    assert duplicate_body["data"]["errors"][0]["row_number"] == 2
+    assert duplicate_body["data"]["errors"][0]["field"] == "三级分类名称"
+    assert duplicate_body["data"]["summary"] == {"total": 1, "valid": 0}
+
+
+def test_import_excel_validation_summary_counts_row_level_valid_items() -> None:
+    client = logged_in_client()
+    project = create_project(client)
+    create_scene_category(client, project["id"], level_3_name="规格参数咨询")
+    create_scene_category(
+        client,
+        project["id"],
+        level_1_name="售后服务",
+        level_2_name="物流售后",
+        level_3_name="物流进度查询",
+    )
+
+    resp = client.post(
+        "/api/v1/scene-categories/import/validate",
+        files={
+            "file": (
+                "scene_categories.xlsx",
+                build_import_workbook(
+                    [
+                        [
+                            project["project_code"],
+                            "交易服务",
+                            "不会覆盖",
+                            "订单咨询",
+                            "不会覆盖",
+                            "规格参数咨询",
+                            "重复三级分类",
+                            "规格",
+                            "中国大陆",
+                            "重复导入",
+                        ],
+                        [
+                            project["project_code"],
+                            "售后服务",
+                            "不会覆盖",
+                            "物流售后",
+                            "不会覆盖",
+                            "物流进度查询",
+                            "重复三级分类",
+                            "物流",
+                            "中国大陆",
+                            "重复导入",
+                        ],
+                        [
+                            project["project_code"],
+                            "售前咨询",
+                            "售前场景",
+                            "产品咨询",
+                            "产品问题",
+                            "安装方式咨询",
+                            "安装步骤问题",
+                            "安装",
+                            "中国大陆",
+                            "可导入",
+                        ],
+                        [
+                            project["project_code"],
+                            "售后服务",
+                            "售后场景",
+                            "退换售后",
+                            "退换货问题",
+                            "退货流程咨询",
+                            "退货流程问题",
+                            "退货",
+                            "中国非大陆",
+                            "可导入",
+                        ],
+                        [
+                            project["project_code"],
+                            "售后服务",
+                            "售后场景",
+                            "退换售后",
+                            "退换货问题",
+                            "退款进度查询",
+                            "退款进度问题",
+                            "退款",
+                            "海外",
+                            "可导入",
+                        ],
+                    ]
+                ),
+                "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            )
+        },
+    )
+
+    body = resp.json()
+    assert resp.status_code == 200
+    assert body["code"] == "IMPORT_VALIDATION_ERROR"
+    assert body["data"]["summary"] == {"total": 5, "valid": 3}
+    assert len(body["data"]["errors"]) == 2
+
+
 def test_import_validate_and_commit_create_categories() -> None:
     client = logged_in_client()
+    project = create_project(client)
+    create_scene_category(client, project["id"])
     rows = [
         {
-            "project_id": 1,
+            "project_id": project["id"],
             "level_1_name": "交易服务",
             "level_1_definition": "已有定义不会覆盖",
             "level_2_name": "订单咨询",
@@ -204,8 +603,8 @@ def test_import_validate_and_commit_create_categories() -> None:
             "remark": "导入新增",
         },
         {
-            "project_id": 2,
-            "level_1_name": "风险识别",
+            "project_id": project["id"],
+            "level_1_name": "交易服务",
             "level_1_definition": "已有定义不会覆盖",
             "level_2_name": "异常售后",
             "level_2_definition": "识别异常售后链路",
@@ -233,5 +632,50 @@ def test_import_validate_and_commit_create_categories() -> None:
     assert commit_resp.status_code == 200
     assert commit_resp.json()["data"]["created"] == 2
 
-    list_resp = client.get("/api/v1/scene-categories", params={"level_3_name": "发票"})
+    list_resp = client.get(
+        "/api/v1/scene-categories",
+        params={"project_id": project["id"], "level_3_name": "发票"},
+    )
     assert list_resp.json()["data"]["total"] == 1
+
+    with SessionLocal() as db:
+        import_logs = list(
+            db.scalars(
+                select(AuditOperationLog).where(
+                    AuditOperationLog.operation_code == "scene.import",
+                    AuditOperationLog.actor_id == "mock-user-admin",
+                )
+            ).all()
+        )
+    assert import_logs
+
+
+def test_scene_permissions_follow_role_matrix() -> None:
+    admin = logged_in_client("admin")
+    project = create_project(admin)
+    scene = create_scene_category(admin, project["id"])
+
+    general = logged_in_client("general")
+    list_resp = general.get("/api/v1/scene-categories", params={"project_id": project["id"]})
+    assert list_resp.status_code == 200
+    create_resp = general.post(
+        "/api/v1/scene-categories",
+        json={
+            "project_id": project["id"],
+            "level_1": {"mode": "existing", "id": scene["level_1_id"]},
+            "level_2": {"mode": "existing", "id": scene["level_2_id"]},
+            "level_3_name": "通用角色越权新增",
+            "level_3_definition": "",
+            "keywords": [],
+            "area": "中国大陆",
+            "remark": "",
+        },
+    )
+    assert create_resp.status_code == 403
+
+    operator = logged_in_client("operator")
+    delete_resp = operator.post(f"/api/v1/scene-categories/level-3/{scene['level_3_id']}/delete")
+    assert delete_resp.status_code == 403
+
+    admin_delete_resp = admin.post(f"/api/v1/scene-categories/level-3/{scene['level_3_id']}/delete")
+    assert admin_delete_resp.status_code == 200

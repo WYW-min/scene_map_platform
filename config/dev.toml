@@ -1,51 +1,69 @@
-[app]
-public_host = "10.10.13.107"
+[config]
+provider = "local"
 
-[frontend]
+[config.nacos]
+server_addr = ""
+namespace = ""
+group = "DEFAULT_GROUP"
+data_id = "backend"
+timeout_seconds = 5
+username_env = "NACOS_USERNAME"
+password_env = "NACOS_PASSWORD"
+access_key_env = "NACOS_ACCESS_KEY"
+secret_key_env = "NACOS_SECRET_KEY"
+
+[local.gateway]
+port = 8080
+container_name = "scene-map-platform-gateway-dev"
+
+[local.backend]
+port = 8000
+container_name = "scene-map-platform-backend-dev"
+
+[local.frontend]
 port = 5173
 container_port = 8080
 container_name = "scene-map-platform-frontend-dev"
 
-[backend]
-port = 8000
-container_name = "scene-map-platform-backend-dev"
+[runtime.app]
+public_host = "10.10.13.107"
+log_level = "INFO"
 
-[nginx]
-port = 8080
-container_name = "scene-map-platform-gateway-dev"
-
-[mysql]
+[runtime.mysql]
 host = "10.10.13.107"
 port = 3306
 database = "scene_map_dev"
 username_env = "SCENE_MAP_MYSQL_USER"
 password_env = "SCENE_MAP_MYSQL_PASSWORD"
 
-[datasource]
+[runtime.datasource]
 provider = "clickhouse"
 
-[datasource.health_check]
+[runtime.dependency_health]
 enabled = true
 interval_seconds = 60
 initial_delay_seconds = 5
-timeout_seconds = 3
+failure_log_interval_seconds = 300
 
-[app.runtime_instance]
+[runtime.runtime_instance]
 enabled = true
 heartbeat_interval_seconds = 30
 stale_after_seconds = 90
 
-[clickhouse]
+[runtime.clickhouse]
 host = "10.100.16.2"
 port = 8123
 database = "local_niimbot_olap"
 username_env = "SCENE_MAP_CLICKHOUSE_USER"
 password_env = "SCENE_MAP_CLICKHOUSE_PASSWORD"
-timeout_seconds = 5
+request_timeout_seconds = 5
 
-[auth]
+[runtime.auth]
 provider = "mock"
 base_url = "https://passport.jc-test.cn"
 timeout_seconds = 5
 client_id_env = "SCENE_MAP_AUTH_CLIENT_ID"
 client_secret_env = "SCENE_MAP_AUTH_CLIENT_SECRET"
+
+[runtime.session]
+cookie_max_age_seconds = 36000

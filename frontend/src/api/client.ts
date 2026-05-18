@@ -20,6 +20,15 @@ export async function apiPost<T>(path: string, body?: unknown): Promise<ApiRespo
   return resp.json() as Promise<ApiResponse<T>>
 }
 
+export async function apiPostForm<T>(path: string, body: FormData): Promise<ApiResponse<T>> {
+  const resp = await fetch(path, {
+    method: 'POST',
+    credentials: 'include',
+    body,
+  })
+  return resp.json() as Promise<ApiResponse<T>>
+}
+
 export async function apiPatch<T>(path: string, body: unknown): Promise<ApiResponse<T>> {
   const resp = await fetch(path, {
     method: 'PATCH',

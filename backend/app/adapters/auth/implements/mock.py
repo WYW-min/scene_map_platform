@@ -3,7 +3,7 @@ from __future__ import annotations
 from time import time
 from urllib.parse import quote
 
-from app.adapters.auth.base import AuthHealthStatus, AuthLoginOption, AuthLoginResult, AuthProvider
+from app.adapters.auth.base import AuthLoginOption, AuthLoginResult, AuthProvider
 from app.adapters.auth.normalizer import normalize_application_user_resources
 from app.adapters.auth.resource_catalog import API_RESOURCES
 from app.core.exceptions import SceneMapError
@@ -205,6 +205,13 @@ BUTTON_RESOURCES = {
         "name": "删除项目",
         "application_menu_id": 101,
     },
+    "scene_view": {
+        "id": 1100,
+        "uid": "button.information.scene.view",
+        "code": "button.information.scene.view",
+        "name": "查看场景信息",
+        "application_menu_id": 102,
+    },
     "scene_create": {
         "id": 1101,
         "uid": "button.information.scene.create",
@@ -294,30 +301,59 @@ BUTTON_API_KEYS = {
     "project_delete": [
         "project_delete",
     ],
+    "scene_view": [
+        "project_options",
+        "scene_list",
+        "scene_level_1",
+        "scene_level_2",
+    ],
+    "scene_create": [
+        "scene_create",
+    ],
+    "scene_import": [
+        "scene_import_template",
+        "scene_import_validate",
+        "scene_import_commit",
+    ],
+    "scene_edit": [
+        "scene_update",
+    ],
+    "scene_delete": [
+        "scene_delete",
+    ],
 }
 
 ROLE_RESOURCE_KEYS = {
     ROLE_GENERAL: {
-        "menus": ["information", "projects"],
-        "buttons": ["project_view"],
+        "menus": ["information", "projects", "scenes"],
+        "buttons": ["project_view", "scene_view"],
     },
     ROLE_OPERATOR: {
-        "menus": ["information", "projects"],
+        "menus": ["information", "projects", "scenes"],
         "buttons": [
             "project_view",
             "project_create",
             "project_edit",
             "project_status",
+            "scene_view",
+            "scene_create",
+            "scene_import",
+            "scene_edit",
         ],
     },
     ROLE_ADMIN: {
-        "menus": ["information", "projects"],
+        "menus": ["information", "projects", "scenes"],
         "buttons": [
             "project_view",
             "project_create",
             "project_edit",
             "project_status",
             "project_delete",
+            "scene_view",
+            "scene_create",
+            "scene_import",
+            "scene_edit",
+            "scene_delete",
         ],
     },
 }
@@ -447,14 +483,6 @@ class MockAuthProvider(AuthProvider):
 
     def logout(self, snapshot: SessionSnapshot | None) -> None:
         return None
-
-    def health_check(self) -> AuthHealthStatus:
-        return AuthHealthStatus(
-            provider=self.provider_name,
-            status="healthy",
-            latency_ms=0.0,
-            detail={"source": "local mock permission snapshot"},
-        )
 
     def list_application_users(self, snapshot: SessionSnapshot) -> list[dict]:
         if not snapshot.authenticated:

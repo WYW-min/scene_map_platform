@@ -28,30 +28,10 @@ class DataSourceHealthStatus:
 class DataSourceProvider(ABC):
     provider_name: str
 
-    def build_health_status(
-        self,
-        *,
-        status: Literal["healthy", "unhealthy"],
-        latency_ms: float,
-        message: str = "",
-        details: dict[str, str | int | float | bool] | None = None,
-    ) -> DataSourceHealthStatus:
-        return DataSourceHealthStatus(
-            provider=self.provider_name,
-            status=status,
-            latency_ms=latency_ms,
-            message=message,
-            details=details or {},
-        )
-
     @abstractmethod
     def list_fields(self, data_source: str) -> list[dict]:
         ...
 
     @abstractmethod
     def list_data_sources(self) -> list[dict]:
-        ...
-
-    @abstractmethod
-    def health_check(self, timeout_seconds: float | None = None) -> DataSourceHealthStatus:
         ...

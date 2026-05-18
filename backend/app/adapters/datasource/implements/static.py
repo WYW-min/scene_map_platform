@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from app.adapters.datasource.base import DataSourceHealthStatus, DataSourceProvider
+from app.adapters.datasource.base import DataSourceProvider
 from app.adapters.datasource.resource_catalog import FIELD_CATALOG
 
 
@@ -20,11 +20,3 @@ class StaticSampleProvider(DataSourceProvider):
             }
             for name in FIELD_CATALOG
         ]
-
-    def health_check(self, timeout_seconds: float | None = None) -> DataSourceHealthStatus:
-        return self.build_health_status(
-            status="healthy",
-            latency_ms=0.0,
-            message="Static data source provider is ready.",
-            details={"catalog_size": len(FIELD_CATALOG)},
-        )

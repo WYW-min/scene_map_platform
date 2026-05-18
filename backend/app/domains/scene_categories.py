@@ -23,3 +23,7 @@ def split_keywords(value: str | list[str] | None) -> list[str]:
         return [item.strip() for item in value if item.strip()]
     normalized = value.replace("，", ",").replace("；", ",").replace(";", ",")
     return [item.strip() for item in normalized.split(",") if item.strip()]
+
+
+def join_keywords(value: str | list[str] | None) -> str:
+    return ";".join(split_keywords(value))

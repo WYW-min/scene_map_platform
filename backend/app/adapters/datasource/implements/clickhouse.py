@@ -146,7 +146,8 @@ class ClickHouseProvider(DataSourceProvider):
             if owns_client and client is not None:
                 client.close()
 
-        return self.build_health_status(
+        return DataSourceHealthStatus(
+            provider=self.provider_name,
             status=status,
             latency_ms=round((time.perf_counter() - start) * 1000, 2),
             message=message,

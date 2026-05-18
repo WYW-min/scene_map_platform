@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from abc import ABC, abstractmethod
 from collections.abc import Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from typing import Any
 
 from app.adapters.auth.normalizer import build_session_snapshot
@@ -20,14 +20,6 @@ class AuthLoginOption:
 class AuthLoginResult:
     redirect_url: str | None = None
     session: SessionSnapshot | None = None
-
-
-@dataclass(frozen=True)
-class AuthHealthStatus:
-    provider: str
-    status: str
-    latency_ms: float
-    detail: dict = field(default_factory=dict)
 
 
 class AuthProvider(ABC):
@@ -77,10 +69,6 @@ class AuthProvider(ABC):
 
     @abstractmethod
     def logout(self, snapshot: SessionSnapshot | None) -> None:
-        ...
-
-    @abstractmethod
-    def health_check(self) -> AuthHealthStatus:
         ...
 
     @abstractmethod

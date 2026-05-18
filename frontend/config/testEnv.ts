@@ -9,6 +9,7 @@ export const PLAYWRIGHT_LOCAL_TEST_ENV_KEYS = [
   'PW_FRONTEND_PORT',
   'PW_BACKEND_PORT',
   'PW_BACKEND_URL',
+  'APP_PUBLIC_BASE_URL',
   'SCENE_MAP_AUTH_PROVIDER',
   'SCENE_MAP_DATASOURCE_PROVIDER',
   'NO_PROXY',
@@ -51,12 +52,10 @@ export function loadPlaywrightLocalTestEnv(
   }
 }
 
-export function applyPlaywrightLocalExternalDependencyEnv(
+export function applyPlaywrightLocalTestEnv(
   env: NodeJS.ProcessEnv = process.env,
 ): void {
   env.SCENE_MAP_TEST_MODE = 'dev'
-  env.SCENE_MAP_AUTH_PROVIDER = 'unified'
-  env.SCENE_MAP_DATASOURCE_PROVIDER = 'clickhouse'
 }
 
 export function appendPlaywrightNoProxyEnv(
@@ -78,7 +77,7 @@ export function renderPlaywrightManagedEnv(rootDir: string): void {
         'import sys',
         'sys.path.insert(0, "scripts")',
         'from manager import config',
-        'config.render_env("dev")',
+        'config.render_env("dev", runtime_overrides=config.EXTERNAL_TEST_RUNTIME_OVERRIDES)',
       ].join('; '),
     ],
     {
@@ -97,9 +96,64 @@ export function loadPlaywrightLocalGeneratedEnv(
   rootDir: string,
   env: NodeJS.ProcessEnv = process.env,
 ): void {
-  loadEnvFile(path.join(rootDir, 'backend/.generated/env'), env)
+  loadEnvFile(path.join(rootDir, 'backend/.generated/bootstrap.env'), env)
   loadEnvFile(path.join(rootDir, 'frontend/.generated/env'), env)
   loadEnvFile(path.join(rootDir, 'backend/.env'), env)
+  loadBackendTomlForLocalTests(path.join(rootDir, 'backend/.generated/backend.toml'), env)
+}
+
+function loadBackendTomlForLocalTests(filePath: string, env: NodeJS.ProcessEnv): void {
+  if (!existsSync(filePath)) return
+  const content = readFileSync(filePath, 'utf-8')
+  const valueByPath = parseFlatTomlValues(content)
+  const mapping: Record<string, string> = {
+    'auth.provider': 'SCENE_MAP_AUTH_PROVIDER',
+    'app.public_base_url': 'APP_PUBLIC_BASE_URL',
+    'auth.base_url': 'SCENE_MAP_AUTH_BASE_URL',
+    'auth.client_id': 'SCENE_MAP_AUTH_CLIENT_ID',
+    'auth.client_secret': 'SCENE_MAP_AUTH_CLIENT_SECRET',
+    'auth.test.redirect_uri': 'SCENE_MAP_AUTH_TEST_REDIRECT_URI',
+    'auth.test.general_username': 'SCENE_MAP_AUTH_TEST_GENERAL_USERNAME',
+    'auth.test.general_password': 'SCENE_MAP_AUTH_TEST_GENERAL_PASSWORD',
+    'auth.test.operator_username': 'SCENE_MAP_AUTH_TEST_OPERATOR_USERNAME',
+    'auth.test.operator_password': 'SCENE_MAP_AUTH_TEST_OPERATOR_PASSWORD',
+    'auth.test.admin_username': 'SCENE_MAP_AUTH_TEST_ADMIN_USERNAME',
+    'auth.test.admin_password': 'SCENE_MAP_AUTH_TEST_ADMIN_PASSWORD',
+    'datasource.provider': 'SCENE_MAP_DATASOURCE_PROVIDER',
+  }
+  for (const [source, target] of Object.entries(mapping)) {
+    const value = valueByPath[source]
+    if (value !== undefined && env[target] === undefined) {
+      env[target] = value
+    }
+  }
+}
+
+function parseFlatTomlValues(content: string): Record<string, string> {
+  const values: Record<string, string> = {}
+  let section = ''
+  for (const rawLine of content.split(/\r?\n/)) {
+    const line = rawLine.trim()
+    if (!line || line.startsWith('#')) continue
+    const sectionMatch = line.match(/^\[([A-Za-z0-9_.-]+)]$/)
+    if (sectionMatch) {
+      section = sectionMatch[1]
+      continue
+    }
+    const index = line.indexOf('=')
+    if (index < 0) continue
+    const key = line.slice(0, index).trim()
+    const value = parseTomlScalar(line.slice(index + 1).trim())
+    values[section ? `${section}.${key}` : key] = value
+  }
+  return values
+}
+
+function parseTomlScalar(rawValue: string): string {
+  if (rawValue.startsWith('"') && rawValue.endsWith('"')) {
+    return JSON.parse(rawValue) as string
+  }
+  return rawValue
 }
 
 function loadEnvFile(filePath: string, env: NodeJS.ProcessEnv): void {

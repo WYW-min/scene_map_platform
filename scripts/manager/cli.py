@@ -15,14 +15,25 @@ def main() -> None:
         p = sub.add_parser(name)
         p.add_argument("target", nargs="?", default="all")
 
-    sub.add_parser("env-check")
+    p = sub.add_parser("config-check")
+    p.add_argument("-c", "--config", default=None)
+
+    p = sub.add_parser("env-check")
+    p.add_argument("-c", "--config", default=None)
+
     sub.add_parser("clear")
 
     p = sub.add_parser("start")
     p.add_argument("kind", nargs="?", default="local", choices=START_KINDS)
+    p.add_argument("-nog", "--no-generate", "--skip-generate", action="store_true")
+    p.add_argument("-c", "--config", default=None)
 
-    for name in ("stop", "status", "restart"):
+    for name in ("stop", "status"):
         sub.add_parser(name)
+
+    p = sub.add_parser("restart")
+    p.add_argument("-nog", "--no-generate", "--skip-generate", action="store_true")
+    p.add_argument("-c", "--config", default=None)
 
     p = sub.add_parser("test")
     p.add_argument("target", nargs="?", default="all")
@@ -44,18 +55,20 @@ def main() -> None:
     match args.command:
         case "install":
             services.install(args.target)
+        case "config-check":
+            services.config_check(config_path=args.config)
         case "env-check":
-            services.env_check()
+            services.env_check(config_path=args.config)
         case "clear":
             services.clear()
         case "start":
-            services.start(args.kind)
+            services.start(args.kind, generate=not args.no_generate, config_path=args.config)
         case "stop":
             services.stop()
         case "status":
             services.status()
         case "restart":
-            services.restart()
+            services.restart(generate=not args.no_generate, config_path=args.config)
         case "test":
             services.test(args.target, args.suite, args.selector, args.extra_args)
         case "health":

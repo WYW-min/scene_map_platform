@@ -26,6 +26,14 @@ def project_button_menu_ids(snapshot) -> set[int]:
     }
 
 
+def scene_button_menu_ids(snapshot) -> set[int]:
+    return {
+        item["application_menu_id"]
+        for item in snapshot.buttons
+        if item["code"].startswith("button.information.scene.")
+    }
+
+
 def test_mock_auth_provider_returns_three_fixed_roles() -> None:
     provider = MockAuthProvider()
 
@@ -39,11 +47,20 @@ def test_mock_auth_general_role_has_view_permissions_only() -> None:
 
     assert snapshot.authenticated is True
     assert snapshot.user["display_name"] == "通用角色用户"
-    assert menu_codes(snapshot) == {"menu.information", "menu.information.projects"}
+    assert menu_codes(snapshot) == {
+        "menu.information",
+        "menu.information.projects",
+        "menu.information.scenes",
+    }
     assert "api.project.list" in api_codes(snapshot)
     assert "api.project.detail" in api_codes(snapshot)
+    assert "api.scene.list" in api_codes(snapshot)
+    assert "api.scene.create" not in api_codes(snapshot)
     assert "api.project.create" not in api_codes(snapshot)
-    assert button_codes(snapshot) == {"button.information.project.view"}
+    assert button_codes(snapshot) == {
+        "button.information.project.view",
+        "button.information.scene.view",
+    }
 
 
 def test_mock_auth_operator_role_cannot_delete() -> None:
@@ -53,16 +70,23 @@ def test_mock_auth_operator_role_cannot_delete() -> None:
     assert "api.project.update" in api_codes(snapshot)
     assert "api.project.disable" in api_codes(snapshot)
     assert "api.project.delete" not in api_codes(snapshot)
+    assert "api.scene.create" in api_codes(snapshot)
+    assert "api.scene.update" in api_codes(snapshot)
+    assert "api.scene.delete" not in api_codes(snapshot)
     assert "button.information.project.view" in button_codes(snapshot)
     assert "button.information.project.create" in button_codes(snapshot)
     assert "button.information.project.delete" not in button_codes(snapshot)
+    assert "button.information.scene.create" in button_codes(snapshot)
+    assert "button.information.scene.delete" not in button_codes(snapshot)
 
 
 def test_mock_auth_admin_role_has_delete_permission() -> None:
     snapshot = MockAuthProvider().complete_login(code="admin", state=None, redirect_uri="")
 
     assert "api.project.delete" in api_codes(snapshot)
+    assert "api.scene.delete" in api_codes(snapshot)
     assert "button.information.project.delete" in button_codes(snapshot)
+    assert "button.information.scene.delete" in button_codes(snapshot)
 
 
 def test_mock_auth_application_users_use_mock_role_users() -> None:
@@ -90,6 +114,7 @@ def test_mock_auth_api_permissions_match_final_iam_api_list() -> None:
 
     assert "button.information.project.status" in button_codes(snapshot)
     assert {"api.project.enable", "api.project.disable"}.issubset(api_codes(snapshot))
+    assert {"api.scene.import_validate", "api.scene.import_commit"}.issubset(api_codes(snapshot))
 
 
 def test_mock_auth_buttons_keep_application_menu_id() -> None:
@@ -99,8 +124,14 @@ def test_mock_auth_buttons_keep_application_menu_id() -> None:
         for item in snapshot.menus
         if item["code"] == "menu.information.projects"
     )
+    scene_menu_id = next(
+        item["menu_id"]
+        for item in snapshot.menus
+        if item["code"] == "menu.information.scenes"
+    )
 
     assert project_button_menu_ids(snapshot) == {project_menu_id}
+    assert scene_button_menu_ids(snapshot) == {scene_menu_id}
     for item in snapshot.buttons:
         assert "description" in item
         assert item["status"] is True

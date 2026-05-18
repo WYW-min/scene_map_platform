@@ -20,6 +20,7 @@ frontend/*.tsbuildinfo
 frontend/test-results/
 
 logs/
+tmp/
 *.log
 playwright-report/
 test-results/

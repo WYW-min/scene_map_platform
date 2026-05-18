@@ -1,9 +1,13 @@
 from __future__ import annotations
 
+import asyncio
+
 from fastapi.testclient import TestClient
 
-from app.adapters.auth.base import AuthHealthStatus
-from app.adapters.datasource import DataSourceHealthStatus
+from app.core import dependency_health as dependency_health_task
+from app.core.config import Settings, _settings_input_from_provider_config
+from app.core.health import DependencyHealthRegistry, DependencyHealthResult
+from app.core.health import dependencies as dependency_health
 from app.main import app
 from app.routers import health
 
@@ -16,30 +20,34 @@ def test_health_check() -> None:
 
 
 def test_dependency_health_check(monkeypatch) -> None:
-    def fake_mysql_health() -> dict:
-        return {
-            "provider": "mysql",
-            "status": "healthy",
-            "latency_ms": 0.0,
-            "message": "ok",
-            "details": {},
-        }
-
-    async def fake_datasource_health() -> DataSourceHealthStatus:
-        return DataSourceHealthStatus(provider="clickhouse", status="healthy", latency_ms=1.0)
-
-    class FakeAuthProvider:
-        provider_name = "unified"
-
-        def health_check(self) -> AuthHealthStatus:
-            return AuthHealthStatus(provider="unified", status="healthy", latency_ms=1.0)
-
-    monkeypatch.setattr(health, "_mysql_health", fake_mysql_health)
-    monkeypatch.setattr(
-        "app.routers.health.run_datasource_health_check_once",
-        fake_datasource_health,
-    )
-    monkeypatch.setattr("app.routers.health.get_auth_provider", lambda: FakeAuthProvider())
+    registry = DependencyHealthRegistry()
+    registry.check_all = lambda: [
+        DependencyHealthResult(
+            name="config",
+            provider="local",
+            status="healthy",
+            latency_ms=1.0,
+        ),
+        DependencyHealthResult(
+            name="mysql",
+            provider="mysql",
+            status="healthy",
+            latency_ms=1.0,
+        ),
+        DependencyHealthResult(
+            name="datasource",
+            provider="clickhouse",
+            status="healthy",
+            latency_ms=1.0,
+        ),
+        DependencyHealthResult(
+            name="auth",
+            provider="unified",
+            status="healthy",
+            latency_ms=1.0,
+        ),
+    ]
+    monkeypatch.setattr(health, "build_dependency_health_registry", lambda: registry)
 
     client = TestClient(app)
     resp = client.get("/api/health/dependencies")
@@ -48,5 +56,99 @@ def test_dependency_health_check(monkeypatch) -> None:
     data = resp.json()["data"]
     assert data["status"] == "healthy"
     assert data["items"]["mysql"]["status"] == "healthy"
+    assert data["items"]["config"]["provider"] == "local"
     assert data["items"]["datasource"]["provider"] == "clickhouse"
-    assert data["items"]["auth_center"]["provider"] == "unified"
+    assert data["items"]["auth"]["provider"] == "unified"
+
+
+def test_settings_reads_dependency_health_section() -> None:
+    values = _settings_input_from_provider_config(
+        {
+            "datasource": {"provider": "static"},
+            "auth": {"provider": "mock"},
+            "dependency_health": {
+                "enabled": False,
+                "interval_seconds": 11,
+                "initial_delay_seconds": 2,
+                "failure_log_interval_seconds": 33,
+            },
+        }
+    )
+
+    settings = Settings.model_validate(values)
+
+    assert settings.dependency_health_check_enabled is False
+    assert settings.dependency_health_check_interval_seconds == 11
+    assert settings.dependency_health_check_initial_delay_seconds == 2
+    assert settings.dependency_health_failure_log_interval_seconds == 33
+
+
+def test_periodic_dependency_health_uses_dependency_registry(monkeypatch) -> None:
+    class Registry:
+        def check_all(self) -> list[DependencyHealthResult]:
+            return [
+                DependencyHealthResult(
+                    name="mysql",
+                    provider="mysql",
+                    status="healthy",
+                    latency_ms=1.0,
+                )
+            ]
+
+    monkeypatch.setattr(
+        dependency_health_task,
+        "build_dependency_health_registry",
+        lambda: Registry(),
+    )
+
+    results = asyncio.run(dependency_health_task.run_dependency_health_check_once())
+
+    assert [item.name for item in results] == ["mysql"]
+
+
+def test_dependency_registry_skips_local_mock_providers(monkeypatch) -> None:
+    class LocalConfig:
+        provider_name = "local"
+
+        def health_check(self) -> object:
+            raise AssertionError("local config should not be checked")
+
+    class StaticDatasource:
+        provider_name = "static"
+
+    class MockAuth:
+        provider_name = "mock"
+
+    monkeypatch.setattr(dependency_health, "get_config_provider", lambda: LocalConfig())
+    monkeypatch.setattr(dependency_health, "get_data_source_provider", lambda: StaticDatasource())
+    monkeypatch.setattr(dependency_health, "get_auth_provider", lambda: MockAuth())
+
+    registry = dependency_health.build_dependency_health_registry()
+
+    assert [item[0] for item in registry._items] == ["mysql"]
+
+
+def test_dependency_health_summary_lists_failed_dependencies() -> None:
+    summary = dependency_health.summarize_dependency_health_results(
+        [
+            DependencyHealthResult(
+                name="mysql",
+                provider="mysql",
+                status="healthy",
+                latency_ms=1.0,
+            ),
+            DependencyHealthResult(
+                name="auth",
+                provider="unified",
+                status="unhealthy",
+                latency_ms=2.0,
+            ),
+        ]
+    )
+
+    assert summary == {
+        "total_dependencies": 2,
+        "successful_dependencies": 1,
+        "failed_dependencies": ["auth(unified)"],
+        "failed_dependency_count": 1,
+    }

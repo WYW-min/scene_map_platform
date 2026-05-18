@@ -13,6 +13,7 @@ export const buttonResources = [
   { code: 'button.information.project.edit', label: '编辑项目' },
   { code: 'button.information.project.status', label: '项目状态变更' },
   { code: 'button.information.project.delete', label: '删除项目' },
+  { code: 'button.information.scene.view', label: '查看场景信息' },
   { code: 'button.information.scene.create', label: '新增场景分类' },
   { code: 'button.information.scene.import', label: '批量导入场景分类' },
   { code: 'button.information.scene.edit', label: '编辑场景分类' },

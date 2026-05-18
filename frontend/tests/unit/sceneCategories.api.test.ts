@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   fetchSceneCategories,
   validateSceneCategoryImport,
+  validateSceneCategoryImportFile,
   type ImportValidateResult,
   type SceneCategoryList,
 } from '../../src/api/sceneCategories'
@@ -31,6 +32,7 @@ describe('scene category api client', () => {
       projectId: 1,
       level1Name: '交易服务',
       level3Name: '物流',
+      createdBy: '管理员用户',
       area: '中国大陆',
     })
 
@@ -40,6 +42,7 @@ describe('scene category api client', () => {
     expect(decodedUrl).toContain('project_id=1')
     expect(decodedUrl).toContain('level_1_name=交易服务')
     expect(decodedUrl).toContain('level_3_name=物流')
+    expect(decodedUrl).toContain('created_by=管理员用户')
     expect(decodedUrl).toContain('area=中国大陆')
     expect(options).toEqual({ credentials: 'include' })
   })
@@ -75,5 +78,27 @@ describe('scene category api client', () => {
     expect(JSON.parse(String(options.body))).toMatchObject({
       rows: [{ project_id: 1, level_3_name: '发票开具' }],
     })
+  })
+
+  it('uploads excel import file as multipart form data', async () => {
+    const fetchMock = mockFetch<ImportValidateResult>({
+      valid: true,
+      import_batch_id: 'batch-1',
+      errors: [],
+      warnings: [],
+      summary: { total: 1, valid: 1 },
+    })
+    const file = new File(['xlsx'], 'scene_categories.xlsx', {
+      type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    })
+
+    await validateSceneCategoryImportFile(file)
+
+    const [url, options] = fetchMock.mock.calls[0]
+    expect(url).toBe('/api/v1/scene-categories/import/validate')
+    expect(options.method).toBe('POST')
+    expect(options.credentials).toBe('include')
+    expect(options.headers).toBeUndefined()
+    expect(options.body).toBeInstanceOf(FormData)
   })
 })

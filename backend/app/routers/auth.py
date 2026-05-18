@@ -7,6 +7,7 @@ from fastapi.responses import RedirectResponse
 
 from app.adapters.auth import get_auth_provider
 from app.core.config import settings
+from app.core.health import build_dependency_health_registry
 from app.core.permission_guard import current_session_from_request, require_current_session
 from app.core.responses import api_response
 from app.core.session_store import SessionSnapshot, session_store
@@ -101,4 +102,15 @@ def logout(request: Request, response: Response) -> dict:
 
 @center_router.get("/auth-center/check")
 def auth_center_check() -> dict:
-    return api_response(get_auth_provider().health_check().__dict__)
+    provider = get_auth_provider()
+    results = build_dependency_health_registry().check_all()
+    for item in results:
+        if item.name == "auth":
+            return api_response(item.to_public_dict())
+    return api_response(
+        {
+            "provider": provider.provider_name,
+            "status": "not_checked",
+            "message": "当前认证适配器未参与外部依赖健康检查。",
+        }
+    )

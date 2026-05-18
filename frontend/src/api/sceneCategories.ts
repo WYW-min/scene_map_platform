@@ -1,4 +1,4 @@
-import { apiGet, apiPatch, apiPost } from './client'
+import { apiGet, apiPatch, apiPost, apiPostForm } from './client'
 
 export const sceneAreas = ['中国大陆', '中国非大陆', '海外'] as const
 
@@ -7,6 +7,7 @@ export type SceneArea = (typeof sceneAreas)[number]
 export type ProjectOption = {
   id: number
   name: string
+  project_code: string
   owner_name: string
   status: string
 }
@@ -33,6 +34,12 @@ export type SceneCategoryItem = {
   keywords: string[]
   area: SceneArea
   remark: string
+  created_by_id: string
+  created_by: string
+  created_at: string
+  updated_by_id: string
+  updated_by: string
+  updated_at: string
 }
 
 export type SceneCategoryList = {
@@ -45,6 +52,7 @@ export type SceneCategoryFilters = {
   level1Name?: string
   level2Name?: string
   level3Name?: string
+  createdBy?: string
   area?: SceneArea
 }
 
@@ -119,6 +127,7 @@ export async function fetchSceneCategories(
   if (filters.level1Name) params.set('level_1_name', filters.level1Name)
   if (filters.level2Name) params.set('level_2_name', filters.level2Name)
   if (filters.level3Name) params.set('level_3_name', filters.level3Name)
+  if (filters.createdBy) params.set('created_by', filters.createdBy)
   if (filters.area) params.set('area', filters.area)
   const query = params.toString()
   const resp = await apiGet<SceneCategoryList>(`/api/v1/scene-categories${query ? `?${query}` : ''}`)
@@ -153,6 +162,12 @@ export async function deleteSceneCategory(level3Id: number) {
 
 export async function validateSceneCategoryImport(rows: ImportRow[]) {
   return apiPost<ImportValidateResult>('/api/v1/scene-categories/import/validate', { rows })
+}
+
+export async function validateSceneCategoryImportFile(file: File) {
+  const body = new FormData()
+  body.append('file', file)
+  return apiPostForm<ImportValidateResult>('/api/v1/scene-categories/import/validate', body)
 }
 
 export async function commitSceneCategoryImport(importBatchId: string) {

@@ -14,7 +14,7 @@ vi.mock('../../src/api/sceneCategories', () => ({
   createSceneCategory: vi.fn(),
   updateSceneCategory: vi.fn(),
   deleteSceneCategory: vi.fn(),
-  validateSceneCategoryImport: vi.fn(),
+  validateSceneCategoryImportFile: vi.fn(),
   commitSceneCategoryImport: vi.fn(),
 }))
 
@@ -34,6 +34,12 @@ const sampleRow: SceneCategoryItem = {
   keywords: ['物流', '派送'],
   area: '中国大陆',
   remark: '自测样例',
+  created_by_id: 'mock-user-admin',
+  created_by: '管理员用户',
+  created_at: '2026-05-18T10:00:00',
+  updated_by_id: 'mock-user-admin',
+  updated_by: '管理员用户',
+  updated_at: '2026-05-18T10:00:00',
 }
 
 const stubs = {
@@ -58,9 +64,9 @@ const stubs = {
     template: `
       <table>
         <tbody>
-          <tr v-for="record in dataSource" :key="record.level_3_id">
+          <tr v-for="(record, index) in dataSource" :key="record.level_3_id">
             <td v-for="column in columns" :key="column.key">
-              <slot name="bodyCell" :column="column" :record="record">
+              <slot name="bodyCell" :column="column" :record="record" :index="index">
                 {{ column.dataIndex ? record[column.dataIndex] : '' }}
               </slot>
             </td>
@@ -69,11 +75,10 @@ const stubs = {
       </table>
     `,
   },
-  'a-tag': { template: '<span><slot /></span>' },
   'a-textarea': { props: ['value'], template: '<textarea :value="value"></textarea>' },
+  'a-tooltip': { template: '<span><slot /></span>' },
   'a-upload': { template: '<div><slot /></div>' },
   PlusOutlined: { template: '<span />' },
-  ReloadOutlined: { template: '<span />' },
   UploadOutlined: { template: '<span />' },
 }
 
@@ -96,7 +101,13 @@ describe('SceneInformationPage', () => {
       },
     })
     vi.mocked(sceneApi.fetchProjectOptions).mockResolvedValue([
-      { id: 1, name: '客服语义场景地图', owner_name: '王运营', status: 'enabled' },
+      {
+        id: 1,
+        name: '客服语义场景地图',
+        project_code: 'PRJ-DEMO-2026-MAP-001',
+        owner_name: '王运营',
+        status: 'enabled',
+      },
     ])
     vi.mocked(sceneApi.fetchSceneCategories).mockResolvedValue({
       items: [sampleRow],
@@ -117,14 +128,15 @@ describe('SceneInformationPage', () => {
 
     expect(sceneApi.fetchProjectOptions).toHaveBeenCalledOnce()
     expect(sceneApi.fetchSceneCategories).toHaveBeenCalledWith({
-      projectId: undefined,
+      projectId: 1,
       level1Name: undefined,
       level2Name: undefined,
       level3Name: undefined,
+      createdBy: undefined,
       area: undefined,
     })
+    expect(wrapper.text()).toContain('当前项目')
     expect(wrapper.text()).toContain('物流进度查询')
-    expect(wrapper.text()).toContain('1 条三级分类')
   })
 
   it('loads level candidates when opening create wizard', async () => {
@@ -139,5 +151,6 @@ describe('SceneInformationPage', () => {
 
     expect(sceneApi.fetchLevel1Candidates).toHaveBeenCalledWith(1)
     expect(sceneApi.fetchLevel2Candidates).toHaveBeenCalledWith(1)
+    expect(wrapper.text()).toContain('交易链路')
   })
 })

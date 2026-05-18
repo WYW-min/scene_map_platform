@@ -154,7 +154,7 @@ def upgrade() -> None:
             '20260515_005',
             '20260515_004',
             '新增审计日志与运行实例日志',
-            '创建 audit_operation_log 业务操作审计日志表、sys_log_runtime_instance 系统运行实例表及 sys_log_runtime_instance_view 查询视图；运行实例表用于记录服务启动、停止、心跳和查询时 stale 推断，是否写入由 app.runtime_instance.enabled 配置控制。',
+            '创建 audit_operation_log 业务操作审计日志表、sys_log_runtime_instance 系统运行实例表及 sys_log_runtime_instance_view 查询视图；运行实例表用于记录服务启动、停止、心跳和查询时 stale 推断，是否写入由 runtime.runtime_instance.enabled 配置控制。',
             NOW()
         )
         """

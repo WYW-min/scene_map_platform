@@ -32,11 +32,11 @@ function authBaseUrl(): string {
 }
 
 function redirectUri(): string {
+  if (process.env.SCENE_MAP_AUTH_TEST_REDIRECT_URI) {
+    return process.env.SCENE_MAP_AUTH_TEST_REDIRECT_URI
+  }
   const publicBaseUrl = process.env.PW_BASE_URL || requiredEnv('APP_PUBLIC_BASE_URL')
-  return (
-    process.env.SCENE_MAP_AUTH_TEST_REDIRECT_URI ||
-    `${publicBaseUrl.replace(/\/+$/, '')}/api/auth/callback`
-  )
+  return `${publicBaseUrl.replace(/\/+$/, '')}/api/auth/callback`
 }
 
 function roleEnvName(roleCode: AuthRoleCode, suffix: 'USERNAME' | 'PASSWORD'): string {

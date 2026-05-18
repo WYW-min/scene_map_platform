@@ -6,7 +6,6 @@ from sqlalchemy.orm import Session
 
 from app.adapters.datasource import (
     ClickHouseProvider,
-    DataSourceHealthStatus,
     DataSourceProvider,
     StaticSampleProvider,
     get_data_source_provider,
@@ -36,12 +35,6 @@ class FakeDataSourceProvider(DataSourceProvider):
                 "default_label": "fake id",
             }
         ]
-
-    def health_check(self, timeout_seconds: float | None = None) -> DataSourceHealthStatus:
-        return self.build_health_status(
-            status="healthy",
-            latency_ms=0.0,
-        )
 
 
 def test_datasource_factory_uses_static_provider_by_config(monkeypatch) -> None:
@@ -74,9 +67,5 @@ def test_project_service_depends_on_provider_contract() -> None:
     assert fields[0].source_field_name == "fake_source_id"
 
 
-def test_static_provider_health_check_is_healthy() -> None:
-    result = StaticSampleProvider().health_check()
-
-    assert result.healthy
-    assert result.provider == "static"
-    assert result.details["catalog_size"] > 0
+def test_static_provider_does_not_expose_dependency_health_check() -> None:
+    assert not hasattr(StaticSampleProvider(), "health_check")

@@ -8,14 +8,20 @@ manager := "uv run python scripts/manage.py"
 install target="all":
     {{manager}} install {{target}}
 
-env-check:
-    {{manager}} env-check
+config-check *args:
+    {{manager}} config-check {{args}}
+
+check_config *args:
+    {{manager}} config-check {{args}}
+
+env-check *args:
+    {{manager}} env-check {{args}}
 
 clear:
     {{manager}} clear
 
-start kind="local":
-    {{manager}} start {{kind}}
+start kind="local" *args:
+    {{manager}} start {{kind}} {{args}}
 
 stop:
     {{manager}} stop
@@ -23,8 +29,8 @@ stop:
 status:
     {{manager}} status
 
-restart:
-    {{manager}} restart
+restart *args:
+    {{manager}} restart {{args}}
 
 test target="all" suite="" selector="" *args:
     {{manager}} test "$1" "$2" "$3" "${@:4}"

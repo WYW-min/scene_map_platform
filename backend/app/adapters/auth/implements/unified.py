@@ -1,12 +1,13 @@
 from __future__ import annotations
 
+from dataclasses import dataclass, field
 from time import perf_counter
 from typing import Any
 from urllib.parse import urlencode
 
 import httpx
 
-from app.adapters.auth.base import AuthHealthStatus, AuthLoginResult, AuthProvider
+from app.adapters.auth.base import AuthLoginResult, AuthProvider
 from app.adapters.auth.normalizer import (
     normalize_application_user_resources,
     unwrap_iam_response,
@@ -15,6 +16,14 @@ from app.core.config import settings
 from app.core.exceptions import SceneMapError
 from app.core.logging import logger
 from app.core.session_store import SessionSnapshot
+
+
+@dataclass(frozen=True)
+class AuthHealthStatus:
+    provider: str
+    status: str
+    latency_ms: float
+    detail: dict = field(default_factory=dict)
 
 
 class UnifiedAuthProvider(AuthProvider):
@@ -220,7 +229,9 @@ class UnifiedAuthProvider(AuthProvider):
         if self._client is not None:
             return self._client.request(method, path, **kwargs)
         with httpx.Client(
-            base_url=self.base_url, timeout=settings.auth_http_timeout_seconds
+            base_url=self.base_url,
+            timeout=settings.auth_http_timeout_seconds,
+            trust_env=False,
         ) as client:
             return client.request(method, path, **kwargs)
 

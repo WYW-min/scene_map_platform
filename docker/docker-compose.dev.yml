@@ -16,8 +16,6 @@ services:
       context: ../frontend
     image: scene-map-platform-frontend:dev
     container_name: scene-map-platform-frontend-dev
-    env_file:
-      - ../frontend/.generated/env
 
   backend:
     build:
@@ -25,4 +23,6 @@ services:
     image: scene-map-platform-backend:dev
     container_name: scene-map-platform-backend-dev
     env_file:
-      - ../backend/.generated/env
+      - ../backend/.generated/bootstrap.env
+    volumes:
+      - ../backend/.generated/backend.toml:/app/.generated/backend.toml:ro

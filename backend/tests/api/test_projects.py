@@ -5,7 +5,7 @@ from uuid import uuid4
 from fastapi.testclient import TestClient
 from sqlalchemy import delete, select
 
-from app.adapters.datasource import DataSourceHealthStatus, DataSourceProvider
+from app.adapters.datasource import DataSourceProvider
 from app.core.exceptions import SceneMapError
 from app.core.session_store import session_store
 from app.db import SessionLocal
@@ -18,6 +18,9 @@ from app.models.projects import (
     DataSourceFieldSnapshot,
     Project,
     ProjectDisplayField,
+    SceneCategoryPrimary,
+    SceneCategorySecondary,
+    SceneCategoryTertiary,
 )
 from app.models.auth import AuthUserSnapshot
 from app.services.projects import ProjectService
@@ -32,9 +35,6 @@ class FailingDataSourceProvider(DataSourceProvider):
     def list_fields(self, data_source: str) -> list[dict]:
         raise SceneMapError("DATASOURCE_NOT_FOUND", "数据源不存在或无权限访问", status_code=404)
 
-    def health_check(self, timeout_seconds: float | None = None) -> DataSourceHealthStatus:
-        return self.build_health_status(status="unhealthy", latency_ms=0.0)
-
 
 def cleanup_projects(prefix: str = "自测项目-") -> None:
     with SessionLocal() as db:
@@ -43,6 +43,31 @@ def cleanup_projects(prefix: str = "自测项目-") -> None:
         )
         db.execute(delete(AuditOperationLog).where(AuditOperationLog.target_name.like(f"{prefix}%")))
         if project_ids:
+            primary_ids = list(
+                db.scalars(select(SceneCategoryPrimary.id).where(SceneCategoryPrimary.project_id.in_(project_ids))).all()
+            )
+            secondary_ids = []
+            if primary_ids:
+                secondary_ids = list(
+                    db.scalars(
+                        select(SceneCategorySecondary.id).where(
+                            SceneCategorySecondary.primary_category_id.in_(primary_ids)
+                        )
+                    ).all()
+                )
+            if secondary_ids:
+                db.execute(
+                    delete(SceneCategoryTertiary).where(
+                        SceneCategoryTertiary.secondary_category_id.in_(secondary_ids)
+                    )
+                )
+            if primary_ids:
+                db.execute(
+                    delete(SceneCategorySecondary).where(
+                        SceneCategorySecondary.primary_category_id.in_(primary_ids)
+                    )
+                )
+                db.execute(delete(SceneCategoryPrimary).where(SceneCategoryPrimary.id.in_(primary_ids)))
             db.execute(
                 delete(DataSourceFieldSnapshot).where(
                     DataSourceFieldSnapshot.project_id.in_(project_ids)
@@ -319,6 +344,34 @@ def test_project_result_names_must_be_unique_within_project() -> None:
     assert resp.status_code == 400
     assert resp.json()["code"] == "DUPLICATE"
     assert resp.json()["message"] == "标注结果不能重复"
+
+
+def test_project_delete_is_blocked_when_scene_categories_exist() -> None:
+    client = logged_in_client()
+    project_name = f"自测项目-{uuid4().hex[:8]}"
+    project = client.post("/api/v1/projects", json=make_payload(project_name)).json()["data"]
+
+    scene_resp = client.post(
+        "/api/v1/scene-categories",
+        json={
+            "project_id": project["id"],
+            "level_1": {"mode": "new", "name": "删除保护一级", "definition": "引用保护"},
+            "level_2": {"mode": "new", "name": "删除保护二级", "definition": "引用保护"},
+            "level_3_name": "删除保护三级",
+            "level_3_definition": "用于验证存在场景分类时项目不可删除",
+            "keywords": ["删除保护"],
+            "area": "中国大陆",
+            "remark": "",
+        },
+    )
+    assert scene_resp.status_code == 200
+
+    client.post(f"/api/v1/projects/{project['id']}/disable")
+    delete_resp = client.post(f"/api/v1/projects/{project['id']}/delete")
+
+    assert delete_resp.status_code == 400
+    assert delete_resp.json()["code"] == "INVALID_STATE"
+    assert "场景分类引用" in delete_resp.json()["message"]
 
 
 def test_project_owner_options_come_from_auth_application_users() -> None:

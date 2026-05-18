@@ -151,6 +151,7 @@ class ProjectList(BaseModel):
 class ProjectOption(BaseModel):
     id: int
     name: str
+    project_code: str
     owner_name: str
     status: str
 

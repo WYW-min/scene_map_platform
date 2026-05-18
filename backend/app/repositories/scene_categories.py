@@ -1,127 +1,65 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from threading import RLock
 
+from sqlalchemy import Select, func, select
+from sqlalchemy.orm import Session
+
+from app.domains.enums import ProjectStatus
 from app.domains.scene_categories import normalize_name
-
-
-@dataclass(frozen=True)
-class ProjectRecord:
-    id: int
-    name: str
-    owner_name: str
-    status: str
-
-
-@dataclass
-class Level1Record:
-    id: int
-    project_id: int
-    name: str
-    definition: str
-    sort_order: int
-    deleted: bool = False
-
-
-@dataclass
-class Level2Record:
-    id: int
-    level_1_id: int
-    name: str
-    definition: str
-    sort_order: int
-    deleted: bool = False
-
-
-@dataclass
-class Level3Record:
-    id: int
-    level_2_id: int
-    name: str
-    definition: str
-    keywords: list[str]
-    area: str
-    remark: str
-    sort_order: int
-    deleted: bool = False
+from app.models.projects import (
+    Project,
+    SceneCategoryPrimary,
+    SceneCategorySecondary,
+    SceneCategoryTertiary,
+)
 
 
 @dataclass(frozen=True)
 class SceneCategoryFlatRecord:
-    project: ProjectRecord
-    level_1: Level1Record
-    level_2: Level2Record
-    level_3: Level3Record
+    project: Project
+    primary: SceneCategoryPrimary
+    secondary: SceneCategorySecondary
+    tertiary: SceneCategoryTertiary
 
 
-class LocalSceneCategoryRepository:
-    def __init__(self) -> None:
-        self._lock = RLock()
-        self.reset()
+class SceneCategoryRepository:
+    def __init__(self, db: Session) -> None:
+        self.db = db
 
-    def reset(self) -> None:
-        with self._lock:
-            self._projects: dict[int, ProjectRecord] = {}
-            self._level_1: dict[int, Level1Record] = {}
-            self._level_2: dict[int, Level2Record] = {}
-            self._level_3: dict[int, Level3Record] = {}
-            self._next_level_1_id = 1
-            self._next_level_2_id = 1
-            self._next_level_3_id = 1
-            self._seed()
-
-    def _seed(self) -> None:
-        self._projects = {
-            1: ProjectRecord(1, "客服语义场景地图", "王运营", "enabled"),
-            2: ProjectRecord(2, "商家风控场景地图", "李运营", "enabled"),
-            3: ProjectRecord(3, "售后体验场景地图", "赵运营", "disabled"),
-        }
-        service = self.create_level_1(1, "交易服务", "围绕订单、支付、物流等交易链路的服务场景")
-        order = self.create_level_2(service.id, "订单咨询", "用户对订单状态和履约进度的咨询")
-        self.create_level_3(
-            order.id,
-            "物流进度查询",
-            "识别用户查询物流节点、派送状态和预计送达时间的表达",
-            ["物流", "派送", "签收"],
-            "中国大陆",
-            "原型内置样例",
-        )
-        after_sales = self.create_level_2(service.id, "售后处理", "退换货、退款和补偿类处理场景")
-        self.create_level_3(
-            after_sales.id,
-            "退换货协商",
-            "识别用户围绕退货、换货和补偿方案的协商诉求",
-            ["退货", "换货", "退款"],
-            "中国大陆",
-            "原型内置样例",
-        )
-        account = self.create_level_1(1, "账号服务", "登录、认证和账号资料维护相关场景")
-        login = self.create_level_2(account.id, "登录与认证", "验证码、登录失败、身份核验等问题")
-        self.create_level_3(
-            login.id,
-            "验证码异常",
-            "识别验证码收不到、过期、校验失败等问题",
-            ["验证码", "登录", "认证"],
-            "中国非大陆",
-            "原型内置样例",
-        )
-        risk = self.create_level_1(2, "风险识别", "商家和交易风险识别相关场景")
-        abnormal_trade = self.create_level_2(risk.id, "异常交易", "识别异常订单、异常补贴和异常履约")
-        self.create_level_3(
-            abnormal_trade.id,
-            "薅羊毛识别",
-            "识别集中下单、异常优惠使用和疑似套利行为",
-            ["套利", "优惠", "异常订单"],
-            "海外",
-            "原型内置样例",
+    def list_projects(self) -> list[Project]:
+        return list(
+            self.db.scalars(
+                select(Project)
+                .where(
+                    Project.is_deleted.is_(False),
+                    Project.status == ProjectStatus.ENABLED.value,
+                )
+                .order_by(Project.id.desc())
+            ).all()
         )
 
-    def list_projects(self) -> list[ProjectRecord]:
-        return sorted(self._projects.values(), key=lambda item: item.id)
+    def get_project(self, project_id: int) -> Project | None:
+        return self.db.scalar(
+            select(Project).where(Project.id == project_id, Project.is_deleted.is_(False))
+        )
 
-    def get_project(self, project_id: int) -> ProjectRecord | None:
-        return self._projects.get(project_id)
+    def find_project_by_reference(self, reference: str) -> Project | None:
+        clean = reference.strip()
+        if not clean:
+            return None
+        if clean.isdigit():
+            project = self.get_project(int(clean))
+            if project is not None:
+                return project
+        return self.db.scalar(
+            select(Project)
+            .where(
+                Project.is_deleted.is_(False),
+                (Project.project_code == clean) | (Project.project_name == clean),
+            )
+            .order_by(Project.id.desc())
+        )
 
     def list_flat(
         self,
@@ -130,185 +68,285 @@ class LocalSceneCategoryRepository:
         level_1_name: str | None = None,
         level_2_name: str | None = None,
         level_3_name: str | None = None,
+        created_by: str | None = None,
         area: str | None = None,
     ) -> list[SceneCategoryFlatRecord]:
-        rows: list[SceneCategoryFlatRecord] = []
-        for level_3 in self._level_3.values():
-            if level_3.deleted:
-                continue
-            level_2 = self._level_2.get(level_3.level_2_id)
-            if level_2 is None or level_2.deleted:
-                continue
-            level_1 = self._level_1.get(level_2.level_1_id)
-            if level_1 is None or level_1.deleted:
-                continue
-            project = self._projects.get(level_1.project_id)
-            if project is None:
-                continue
-            if project_id is not None and project.id != project_id:
-                continue
-            if area and level_3.area != area:
-                continue
-            if level_1_name and normalize_name(level_1_name) not in normalize_name(level_1.name):
-                continue
-            if level_2_name and normalize_name(level_2_name) not in normalize_name(level_2.name):
-                continue
-            if level_3_name and normalize_name(level_3_name) not in normalize_name(level_3.name):
-                continue
-            rows.append(SceneCategoryFlatRecord(project, level_1, level_2, level_3))
-        return sorted(
-            rows,
-            key=lambda row: (
-                row.project.id,
-                row.level_1.sort_order,
-                row.level_2.sort_order,
-                row.level_3.sort_order,
-            ),
+        stmt: Select[tuple[Project, SceneCategoryPrimary, SceneCategorySecondary, SceneCategoryTertiary]] = (
+            select(Project, SceneCategoryPrimary, SceneCategorySecondary, SceneCategoryTertiary)
+            .join(SceneCategoryPrimary, SceneCategoryPrimary.project_id == Project.id)
+            .join(
+                SceneCategorySecondary,
+                SceneCategorySecondary.primary_category_id == SceneCategoryPrimary.id,
+            )
+            .join(
+                SceneCategoryTertiary,
+                SceneCategoryTertiary.secondary_category_id == SceneCategorySecondary.id,
+            )
+            .where(
+                Project.is_deleted.is_(False),
+                SceneCategoryPrimary.is_deleted.is_(False),
+                SceneCategorySecondary.is_deleted.is_(False),
+                SceneCategoryTertiary.is_deleted.is_(False),
+            )
+        )
+        if project_id is not None:
+            stmt = stmt.where(Project.id == project_id)
+        if area:
+            stmt = stmt.where(SceneCategoryTertiary.area == area)
+        if level_1_name:
+            stmt = stmt.where(SceneCategoryPrimary.category_name.like(f"%{level_1_name.strip()}%"))
+        if level_2_name:
+            stmt = stmt.where(SceneCategorySecondary.category_name.like(f"%{level_2_name.strip()}%"))
+        if level_3_name:
+            stmt = stmt.where(SceneCategoryTertiary.category_name.like(f"%{level_3_name.strip()}%"))
+        if created_by:
+            stmt = stmt.where(SceneCategoryTertiary.created_by.like(f"%{created_by.strip()}%"))
+        stmt = stmt.order_by(
+            Project.id.desc(),
+            SceneCategoryPrimary.sort_order.asc(),
+            SceneCategorySecondary.sort_order.asc(),
+            SceneCategoryTertiary.sort_order.asc(),
+            SceneCategoryTertiary.id.asc(),
+        )
+        return [SceneCategoryFlatRecord(*row) for row in self.db.execute(stmt).all()]
+
+    def list_level_1(self, project_id: int) -> list[SceneCategoryPrimary]:
+        return list(
+            self.db.scalars(
+                select(SceneCategoryPrimary)
+                .where(
+                    SceneCategoryPrimary.project_id == project_id,
+                    SceneCategoryPrimary.is_deleted.is_(False),
+                )
+                .order_by(SceneCategoryPrimary.sort_order.asc(), SceneCategoryPrimary.id.asc())
+            ).all()
         )
 
-    def list_level_1(self, project_id: int) -> list[Level1Record]:
-        return sorted(
-            [
-                item
-                for item in self._level_1.values()
-                if item.project_id == project_id and not item.deleted
-            ],
-            key=lambda item: item.sort_order,
+    def list_level_2(self, level_1_id: int) -> list[SceneCategorySecondary]:
+        return list(
+            self.db.scalars(
+                select(SceneCategorySecondary)
+                .where(
+                    SceneCategorySecondary.primary_category_id == level_1_id,
+                    SceneCategorySecondary.is_deleted.is_(False),
+                )
+                .order_by(SceneCategorySecondary.sort_order.asc(), SceneCategorySecondary.id.asc())
+            ).all()
         )
 
-    def list_level_2(self, level_1_id: int) -> list[Level2Record]:
-        return sorted(
-            [
-                item
-                for item in self._level_2.values()
-                if item.level_1_id == level_1_id and not item.deleted
-            ],
-            key=lambda item: item.sort_order,
+    def get_level_1(self, level_1_id: int) -> SceneCategoryPrimary | None:
+        return self.db.scalar(
+            select(SceneCategoryPrimary).where(
+                SceneCategoryPrimary.id == level_1_id,
+                SceneCategoryPrimary.is_deleted.is_(False),
+            )
         )
 
-    def get_level_1(self, level_1_id: int) -> Level1Record | None:
-        item = self._level_1.get(level_1_id)
-        return None if item is None or item.deleted else item
+    def get_level_2(self, level_2_id: int) -> SceneCategorySecondary | None:
+        return self.db.scalar(
+            select(SceneCategorySecondary).where(
+                SceneCategorySecondary.id == level_2_id,
+                SceneCategorySecondary.is_deleted.is_(False),
+            )
+        )
 
-    def get_level_2(self, level_2_id: int) -> Level2Record | None:
-        item = self._level_2.get(level_2_id)
-        return None if item is None or item.deleted else item
+    def get_level_3(self, level_3_id: int) -> SceneCategoryTertiary | None:
+        return self.db.scalar(
+            select(SceneCategoryTertiary).where(
+                SceneCategoryTertiary.id == level_3_id,
+                SceneCategoryTertiary.is_deleted.is_(False),
+            )
+        )
 
-    def get_level_3(self, level_3_id: int) -> Level3Record | None:
-        item = self._level_3.get(level_3_id)
-        return None if item is None or item.deleted else item
-
-    def find_level_1(self, project_id: int, name: str) -> Level1Record | None:
+    def find_level_1(self, project_id: int, name: str) -> SceneCategoryPrimary | None:
         normalized = normalize_name(name)
-        return next(
-            (
-                item
-                for item in self._level_1.values()
-                if item.project_id == project_id
-                and not item.deleted
-                and normalize_name(item.name) == normalized
-            ),
-            None,
-        )
+        for item in self.list_level_1(project_id):
+            if normalize_name(item.category_name) == normalized:
+                return item
+        return None
 
-    def find_level_2(self, level_1_id: int, name: str) -> Level2Record | None:
+    def find_level_2(self, level_1_id: int, name: str) -> SceneCategorySecondary | None:
         normalized = normalize_name(name)
-        return next(
-            (
-                item
-                for item in self._level_2.values()
-                if item.level_1_id == level_1_id
-                and not item.deleted
-                and normalize_name(item.name) == normalized
-            ),
-            None,
-        )
+        for item in self.list_level_2(level_1_id):
+            if normalize_name(item.category_name) == normalized:
+                return item
+        return None
 
-    def find_level_3(self, level_2_id: int, name: str) -> Level3Record | None:
+    def find_level_3(self, level_2_id: int, name: str) -> SceneCategoryTertiary | None:
         normalized = normalize_name(name)
-        return next(
-            (
-                item
-                for item in self._level_3.values()
-                if item.level_2_id == level_2_id
-                and not item.deleted
-                and normalize_name(item.name) == normalized
-            ),
-            None,
-        )
+        rows = self.db.scalars(
+            select(SceneCategoryTertiary).where(
+                SceneCategoryTertiary.secondary_category_id == level_2_id,
+                SceneCategoryTertiary.is_deleted.is_(False),
+            )
+        ).all()
+        for item in rows:
+            if normalize_name(item.category_name) == normalized:
+                return item
+        return None
 
-    def create_level_1(self, project_id: int, name: str, definition: str) -> Level1Record:
-        item = Level1Record(
-            id=self._next_level_1_id,
+    def create_level_1(
+        self,
+        *,
+        project_id: int,
+        name: str,
+        definition: str,
+        actor_id: str,
+        actor_name: str,
+    ) -> SceneCategoryPrimary:
+        item = SceneCategoryPrimary(
             project_id=project_id,
-            name=name.strip(),
-            definition=definition.strip(),
-            sort_order=len(self.list_level_1(project_id)) + 1,
+            category_name=name.strip(),
+            category_definition=definition.strip(),
+            sort_order=self._next_primary_sort_order(project_id),
+            is_deleted=False,
+            created_by_id=actor_id,
+            created_by=actor_name,
+            updated_by_id=actor_id,
+            updated_by=actor_name,
         )
-        self._level_1[item.id] = item
-        self._next_level_1_id += 1
+        self.db.add(item)
+        self.db.flush()
         return item
 
-    def create_level_2(self, level_1_id: int, name: str, definition: str) -> Level2Record:
-        item = Level2Record(
-            id=self._next_level_2_id,
-            level_1_id=level_1_id,
-            name=name.strip(),
-            definition=definition.strip(),
-            sort_order=len(self.list_level_2(level_1_id)) + 1,
+    def create_level_2(
+        self,
+        *,
+        level_1_id: int,
+        name: str,
+        definition: str,
+        actor_id: str,
+        actor_name: str,
+    ) -> SceneCategorySecondary:
+        item = SceneCategorySecondary(
+            primary_category_id=level_1_id,
+            category_name=name.strip(),
+            category_definition=definition.strip(),
+            sort_order=self._next_secondary_sort_order(level_1_id),
+            is_deleted=False,
+            created_by_id=actor_id,
+            created_by=actor_name,
+            updated_by_id=actor_id,
+            updated_by=actor_name,
         )
-        self._level_2[item.id] = item
-        self._next_level_2_id += 1
+        self.db.add(item)
+        self.db.flush()
         return item
 
     def create_level_3(
         self,
+        *,
         level_2_id: int,
         name: str,
         definition: str,
-        keywords: list[str],
+        keywords_text: str,
         area: str,
         remark: str,
-    ) -> Level3Record:
-        item = Level3Record(
-            id=self._next_level_3_id,
-            level_2_id=level_2_id,
-            name=name.strip(),
-            definition=definition.strip(),
-            keywords=keywords,
+        actor_id: str,
+        actor_name: str,
+    ) -> SceneCategoryTertiary:
+        item = SceneCategoryTertiary(
+            secondary_category_id=level_2_id,
+            category_name=name.strip(),
+            category_definition=definition.strip(),
+            keywords_text=keywords_text,
             area=area,
             remark=remark.strip(),
-            sort_order=sum(
-                1
-                for purpose in self._level_3.values()
-                if purpose.level_2_id == level_2_id and not purpose.deleted
-            )
-            + 1,
+            sort_order=self._next_tertiary_sort_order(level_2_id),
+            is_deleted=False,
+            created_by_id=actor_id,
+            created_by=actor_name,
+            updated_by_id=actor_id,
+            updated_by=actor_name,
         )
-        self._level_3[item.id] = item
-        self._next_level_3_id += 1
+        self.db.add(item)
+        self.db.flush()
         return item
 
     def update_level_3(
         self,
-        level_3_id: int,
+        level_3: SceneCategoryTertiary,
         *,
         name: str,
         definition: str,
-        keywords: list[str],
+        keywords_text: str,
         area: str,
         remark: str,
-    ) -> Level3Record:
-        item = self._level_3[level_3_id]
-        item.name = name.strip()
-        item.definition = definition.strip()
-        item.keywords = keywords
-        item.area = area
-        item.remark = remark.strip()
-        return item
+        actor_id: str,
+        actor_name: str,
+    ) -> SceneCategoryTertiary:
+        level_3.category_name = name.strip()
+        level_3.category_definition = definition.strip()
+        level_3.keywords_text = keywords_text
+        level_3.area = area
+        level_3.remark = remark.strip()
+        level_3.updated_by_id = actor_id
+        level_3.updated_by = actor_name
+        self.db.flush()
+        return level_3
 
-    def soft_delete_level_3(self, level_3_id: int) -> None:
-        self._level_3[level_3_id].deleted = True
+    def soft_delete_level_3(
+        self,
+        level_3: SceneCategoryTertiary,
+        *,
+        actor_id: str,
+        actor_name: str,
+    ) -> None:
+        level_3.is_deleted = True
+        level_3.updated_by_id = actor_id
+        level_3.updated_by = actor_name
+        self.db.flush()
 
+    def has_active_purpose_for_project(self, project_id: int) -> bool:
+        count = self.db.scalar(
+            select(func.count())
+            .select_from(SceneCategoryTertiary)
+            .join(
+                SceneCategorySecondary,
+                SceneCategoryTertiary.secondary_category_id == SceneCategorySecondary.id,
+            )
+            .join(
+                SceneCategoryPrimary,
+                SceneCategorySecondary.primary_category_id == SceneCategoryPrimary.id,
+            )
+            .where(
+                SceneCategoryPrimary.project_id == project_id,
+                SceneCategoryPrimary.is_deleted.is_(False),
+                SceneCategorySecondary.is_deleted.is_(False),
+                SceneCategoryTertiary.is_deleted.is_(False),
+            )
+        )
+        return bool(count)
 
-scene_category_repository = LocalSceneCategoryRepository()
+    def _next_primary_sort_order(self, project_id: int) -> int:
+        return int(
+            self.db.scalar(
+                select(func.count()).select_from(SceneCategoryPrimary).where(
+                    SceneCategoryPrimary.project_id == project_id,
+                    SceneCategoryPrimary.is_deleted.is_(False),
+                )
+            )
+            or 0
+        ) + 1
+
+    def _next_secondary_sort_order(self, level_1_id: int) -> int:
+        return int(
+            self.db.scalar(
+                select(func.count()).select_from(SceneCategorySecondary).where(
+                    SceneCategorySecondary.primary_category_id == level_1_id,
+                    SceneCategorySecondary.is_deleted.is_(False),
+                )
+            )
+            or 0
+        ) + 1
+
+    def _next_tertiary_sort_order(self, level_2_id: int) -> int:
+        return int(
+            self.db.scalar(
+                select(func.count()).select_from(SceneCategoryTertiary).where(
+                    SceneCategoryTertiary.secondary_category_id == level_2_id,
+                    SceneCategoryTertiary.is_deleted.is_(False),
+                )
+            )
+            or 0
+        ) + 1

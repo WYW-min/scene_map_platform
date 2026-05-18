@@ -38,6 +38,9 @@ def test_login_options_and_session_snapshot() -> None:
     assert session["user"]["display_name"] == "运营人员用户"
     assert session["roles"][0]["name"] == "运营人员"
     assert any(item["code"] == "button.information.project.create" for item in session["buttons"])
+    assert any(item["code"] == "menu.information.scenes" for item in session["menus"])
+    assert any(item["code"] == "button.information.scene.create" for item in session["buttons"])
+    assert any(item["code"] == "api.scene.create" for item in session["apis"])
 
 
 def test_business_api_requires_login() -> None:
@@ -57,6 +60,10 @@ def test_general_role_is_rejected_by_write_api() -> None:
     assert resp.status_code == 403
     assert resp.json()["code"] == "FORBIDDEN"
 
+    scene_resp = client.post("/api/v1/scene-categories", json={})
+    assert scene_resp.status_code == 403
+    assert scene_resp.json()["code"] == "FORBIDDEN"
+
 
 def test_operator_role_can_change_status_but_cannot_delete() -> None:
     client = login_client("operator")
@@ -68,6 +75,10 @@ def test_operator_role_can_change_status_but_cannot_delete() -> None:
     assert delete_resp.status_code == 403
     assert delete_resp.json()["code"] == "FORBIDDEN"
 
+    scene_delete_resp = client.post("/api/v1/scene-categories/level-3/999999/delete")
+    assert scene_delete_resp.status_code == 403
+    assert scene_delete_resp.json()["code"] == "FORBIDDEN"
+
 
 def test_admin_role_can_delete() -> None:
     client = login_client("admin")
@@ -75,3 +86,6 @@ def test_admin_role_can_delete() -> None:
     resp = client.post("/api/v1/projects/999999/delete")
 
     assert resp.status_code == 404
+
+    scene_resp = client.post("/api/v1/scene-categories/level-3/999999/delete")
+    assert scene_resp.status_code == 404

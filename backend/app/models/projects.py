@@ -226,3 +226,152 @@ class DataSourceFieldSnapshot(Base):
     updated_at: Mapped[datetime] = mapped_column(
         DateTime, default=utc_now, onupdate=utc_now, nullable=False, comment="更新时间"
     )
+
+
+class SceneCategoryPrimary(Base):
+    __tablename__ = "scene_map_project_scene_category_primary"
+    __table_args__ = (
+        UniqueConstraint(
+            "project_id",
+            "active_category_name",
+            name="uq_scene_map_project_scene_category_primary_project_name",
+        ),
+        Index("ix_scene_map_project_scene_category_primary_project_sort", "project_id", "sort_order"),
+        Index("ix_scene_map_project_scene_category_primary_project_created", "project_id", "created_at"),
+        {"comment": "场景分类树一级分类表"},
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True, comment="主键ID")
+    project_id: Mapped[int] = mapped_column(
+        ForeignKey("scene_map_project.id", ondelete="CASCADE"), nullable=False, comment="关联项目ID"
+    )
+    category_name: Mapped[str] = mapped_column(String(80), nullable=False, comment="一级分类名称")
+    active_category_name: Mapped[str | None] = mapped_column(
+        String(80),
+        Computed("case when `is_deleted` = 0 then `category_name` else null end", persisted=True),
+        nullable=True,
+        comment="未删除一级分类名称，用于同项目唯一约束",
+    )
+    category_definition: Mapped[str] = mapped_column(Text, default="", nullable=False, comment="一级分类定义")
+    sort_order: Mapped[int] = mapped_column(Integer, default=1, nullable=False, comment="排序号")
+    is_deleted: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False, comment="软删除标识")
+    created_by_id: Mapped[str] = mapped_column(
+        String(128),
+        default="",
+        nullable=False,
+        comment="创建人外部用户唯一标识",
+    )
+    created_by: Mapped[str] = mapped_column(String(80), default="system", nullable=False, comment="创建人")
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utc_now, nullable=False, comment="创建时间")
+    updated_by_id: Mapped[str] = mapped_column(
+        String(128),
+        default="",
+        nullable=False,
+        comment="更新人外部用户唯一标识",
+    )
+    updated_by: Mapped[str] = mapped_column(String(80), default="system", nullable=False, comment="更新人")
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime, default=utc_now, onupdate=utc_now, nullable=False, comment="更新时间"
+    )
+
+
+class SceneCategorySecondary(Base):
+    __tablename__ = "scene_map_project_scene_category_secondary"
+    __table_args__ = (
+        UniqueConstraint(
+            "primary_category_id",
+            "active_category_name",
+            name="uq_scene_map_project_scene_category_secondary_parent_name",
+        ),
+        Index("ix_scene_map_project_scene_category_secondary_parent_sort", "primary_category_id", "sort_order"),
+        Index("ix_scene_map_project_scene_category_secondary_parent_created", "primary_category_id", "created_at"),
+        {"comment": "场景分类树二级分类表"},
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True, comment="主键ID")
+    primary_category_id: Mapped[int] = mapped_column(
+        ForeignKey("scene_map_project_scene_category_primary.id", ondelete="CASCADE"),
+        nullable=False,
+        comment="关联一级分类ID",
+    )
+    category_name: Mapped[str] = mapped_column(String(80), nullable=False, comment="二级分类名称")
+    active_category_name: Mapped[str | None] = mapped_column(
+        String(80),
+        Computed("case when `is_deleted` = 0 then `category_name` else null end", persisted=True),
+        nullable=True,
+        comment="未删除二级分类名称，用于同一级分类唯一约束",
+    )
+    category_definition: Mapped[str] = mapped_column(Text, default="", nullable=False, comment="二级分类定义")
+    sort_order: Mapped[int] = mapped_column(Integer, default=1, nullable=False, comment="排序号")
+    is_deleted: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False, comment="软删除标识")
+    created_by_id: Mapped[str] = mapped_column(
+        String(128),
+        default="",
+        nullable=False,
+        comment="创建人外部用户唯一标识",
+    )
+    created_by: Mapped[str] = mapped_column(String(80), default="system", nullable=False, comment="创建人")
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utc_now, nullable=False, comment="创建时间")
+    updated_by_id: Mapped[str] = mapped_column(
+        String(128),
+        default="",
+        nullable=False,
+        comment="更新人外部用户唯一标识",
+    )
+    updated_by: Mapped[str] = mapped_column(String(80), default="system", nullable=False, comment="更新人")
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime, default=utc_now, onupdate=utc_now, nullable=False, comment="更新时间"
+    )
+
+
+class SceneCategoryTertiary(Base):
+    __tablename__ = "scene_map_project_scene_category_tertiary"
+    __table_args__ = (
+        UniqueConstraint(
+            "secondary_category_id",
+            "active_category_name",
+            name="uq_scene_map_project_scene_category_tertiary_parent_name",
+        ),
+        Index("ix_scene_map_project_scene_category_tertiary_parent_sort", "secondary_category_id", "sort_order"),
+        Index("ix_scene_map_project_scene_category_tertiary_area", "area"),
+        Index("ix_scene_map_project_scene_category_tertiary_created", "created_at"),
+        {"comment": "场景分类树三级分类表"},
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True, comment="主键ID")
+    secondary_category_id: Mapped[int] = mapped_column(
+        ForeignKey("scene_map_project_scene_category_secondary.id", ondelete="CASCADE"),
+        nullable=False,
+        comment="关联二级分类ID",
+    )
+    category_name: Mapped[str] = mapped_column(String(80), nullable=False, comment="三级分类名称")
+    active_category_name: Mapped[str | None] = mapped_column(
+        String(80),
+        Computed("case when `is_deleted` = 0 then `category_name` else null end", persisted=True),
+        nullable=True,
+        comment="未删除三级分类名称，用于同二级分类唯一约束",
+    )
+    category_definition: Mapped[str] = mapped_column(Text, default="", nullable=False, comment="三级分类定义")
+    keywords_text: Mapped[str] = mapped_column(Text, default="", nullable=False, comment="关键词，按分号分隔")
+    area: Mapped[str] = mapped_column(String(32), nullable=False, comment="作用区域")
+    remark: Mapped[str] = mapped_column(Text, default="", nullable=False, comment="备注")
+    sort_order: Mapped[int] = mapped_column(Integer, default=1, nullable=False, comment="排序号")
+    is_deleted: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False, comment="软删除标识")
+    created_by_id: Mapped[str] = mapped_column(
+        String(128),
+        default="",
+        nullable=False,
+        comment="创建人外部用户唯一标识",
+    )
+    created_by: Mapped[str] = mapped_column(String(80), default="system", nullable=False, comment="创建人")
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utc_now, nullable=False, comment="创建时间")
+    updated_by_id: Mapped[str] = mapped_column(
+        String(128),
+        default="",
+        nullable=False,
+        comment="更新人外部用户唯一标识",
+    )
+    updated_by: Mapped[str] = mapped_column(String(80), default="system", nullable=False, comment="更新人")
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime, default=utc_now, onupdate=utc_now, nullable=False, comment="更新时间"
+    )

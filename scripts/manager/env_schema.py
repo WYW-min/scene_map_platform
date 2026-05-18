@@ -7,8 +7,9 @@ from dataclasses import dataclass
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-SCHEMA_PATH = ROOT / "config" / "env.schema.toml"
+SCHEMA_PATH = ROOT / "config" / "bootstrap.env.schema.toml"
 BACKEND_SETTINGS_PATH = ROOT / "backend" / "app" / "core" / "config.py"
+BACKEND_CONFIG_ADAPTER_PATH = ROOT / "backend" / "app" / "adapters" / "config" / "__init__.py"
 MANAGER_CONFIG_PATH = ROOT / "scripts" / "manager" / "config.py"
 FRONTEND_STATIC_SERVER_TEMPLATE = (
     ROOT / "frontend" / "static-server" / "default.conf.template"
@@ -40,6 +41,7 @@ SCHEMA_META_KEYS = {
 LOCAL_MANAGER_ENV_NAMES = {
     "GATEWAY_PORT",
     "NGINX_PORT",
+    "BACKEND_LISTEN_PORT",
     "BACKEND_UPSTREAM",
     "FRONTEND_UPSTREAM",
     "VITE_BACKEND_PROXY_TARGET",
@@ -58,12 +60,56 @@ FRONTEND_NODE_LOCAL_ENV_NAMES = {
     "PW_BACKEND_PORT",
     "PW_BASE_URL",
     "PW_BACKEND_URL",
+    "APP_PUBLIC_BASE_URL",
     "PW_TEST_MODE",
     "SCENE_MAP_TEST_MODE",
     "SCENE_MAP_AUTH_PROVIDER",
+    "SCENE_MAP_AUTH_BASE_URL",
+    "SCENE_MAP_AUTH_CLIENT_ID",
+    "SCENE_MAP_AUTH_CLIENT_SECRET",
+    "SCENE_MAP_AUTH_TEST_REDIRECT_URI",
+    "SCENE_MAP_AUTH_TEST_GENERAL_USERNAME",
+    "SCENE_MAP_AUTH_TEST_GENERAL_PASSWORD",
+    "SCENE_MAP_AUTH_TEST_OPERATOR_USERNAME",
+    "SCENE_MAP_AUTH_TEST_OPERATOR_PASSWORD",
+    "SCENE_MAP_AUTH_TEST_ADMIN_USERNAME",
+    "SCENE_MAP_AUTH_TEST_ADMIN_PASSWORD",
     "SCENE_MAP_DATASOURCE_PROVIDER",
     "NO_PROXY",
     "no_proxy",
+}
+
+OPS_BACKEND_BOOTSTRAP_ENV_NAMES = {
+    "SCENE_MAP_CONFIG_PROVIDER",
+    "NACOS_SERVER_ADDR",
+    "NACOS_NAMESPACE",
+    "NACOS_GROUP",
+    "NACOS_DATA_ID",
+    "NACOS_USERNAME",
+    "NACOS_PASSWORD",
+    "NACOS_ACCESS_KEY",
+    "NACOS_SECRET_KEY",
+    "NACOS_TIMEOUT_SECONDS",
+}
+
+BACKEND_LOCAL_ENV_EXAMPLE_NAMES = {
+    "SCENE_MAP_MYSQL_USER",
+    "SCENE_MAP_MYSQL_PASSWORD",
+    "SCENE_MAP_CLICKHOUSE_USER",
+    "SCENE_MAP_CLICKHOUSE_PASSWORD",
+    "SCENE_MAP_AUTH_CLIENT_ID",
+    "SCENE_MAP_AUTH_CLIENT_SECRET",
+    "SCENE_MAP_AUTH_TEST_REDIRECT_URI",
+    "SCENE_MAP_AUTH_TEST_GENERAL_USERNAME",
+    "SCENE_MAP_AUTH_TEST_GENERAL_PASSWORD",
+    "SCENE_MAP_AUTH_TEST_OPERATOR_USERNAME",
+    "SCENE_MAP_AUTH_TEST_OPERATOR_PASSWORD",
+    "SCENE_MAP_AUTH_TEST_ADMIN_USERNAME",
+    "SCENE_MAP_AUTH_TEST_ADMIN_PASSWORD",
+    "NACOS_USERNAME",
+    "NACOS_PASSWORD",
+    "NACOS_ACCESS_KEY",
+    "NACOS_SECRET_KEY",
 }
 
 
@@ -129,8 +175,10 @@ def _example_value(item: EnvVar) -> str:
 
 
 def _render_env_example(target: str, items: list[EnvVar]) -> str:
+    if target == "backend":
+        return _render_backend_local_env_example(items)
     lines = [
-        f"# {target}/.env.example is generated from config/env.schema.toml.",
+        f"# {target}/.env.example is generated from config/bootstrap.env.schema.toml.",
         "# Do not put real secrets in this file.",
         "",
     ]
@@ -150,6 +198,43 @@ def _render_env_example(target: str, items: list[EnvVar]) -> str:
     return "\n".join(lines).rstrip() + "\n"
 
 
+def _render_backend_local_env_example(items: list[EnvVar]) -> str:
+    item_by_name = {item.name: item for item in items if item.target == "backend"}
+    ordered_names = [
+        "SCENE_MAP_MYSQL_USER",
+        "SCENE_MAP_MYSQL_PASSWORD",
+        "SCENE_MAP_CLICKHOUSE_USER",
+        "SCENE_MAP_CLICKHOUSE_PASSWORD",
+        "SCENE_MAP_AUTH_CLIENT_ID",
+        "SCENE_MAP_AUTH_CLIENT_SECRET",
+        "SCENE_MAP_AUTH_TEST_REDIRECT_URI",
+        "SCENE_MAP_AUTH_TEST_GENERAL_USERNAME",
+        "SCENE_MAP_AUTH_TEST_GENERAL_PASSWORD",
+        "SCENE_MAP_AUTH_TEST_OPERATOR_USERNAME",
+        "SCENE_MAP_AUTH_TEST_OPERATOR_PASSWORD",
+        "SCENE_MAP_AUTH_TEST_ADMIN_USERNAME",
+        "SCENE_MAP_AUTH_TEST_ADMIN_PASSWORD",
+        "NACOS_USERNAME",
+        "NACOS_PASSWORD",
+        "NACOS_ACCESS_KEY",
+        "NACOS_SECRET_KEY",
+    ]
+    lines = [
+        "# backend/.env.example is the example for backend/.env.",
+        "# backend/.env is only read by the local manager as a local secret source.",
+        "# Do not put topology or business config here; keep those in config/dev.toml or Nacos.",
+        "",
+    ]
+    for name in ordered_names:
+        item = item_by_name.get(name)
+        if item is None:
+            continue
+        lines.append(f"# {item.description}")
+        lines.append(f"{item.name}={_example_value(item)}")
+        lines.append("")
+    return "\n".join(lines).rstrip() + "\n"
+
+
 def _markdown_table(target: str, items: list[EnvVar]) -> list[str]:
     rows = [
         f"## {target}",
@@ -159,6 +244,8 @@ def _markdown_table(target: str, items: list[EnvVar]) -> list[str]:
     ]
     for item in items:
         if item.target != target or item.local_only:
+            continue
+        if target == "backend" and item.name not in OPS_BACKEND_BOOTSTRAP_ENV_NAMES:
             continue
         rows.append(
             "| "
@@ -184,12 +271,15 @@ def _render_ops_doc(items: list[EnvVar]) -> str:
         "# 运维环境变量清单",
         "",
         (
-            "本文由 `config/env.schema.toml` 生成，"
-            "用于测试/生产发布时录入环境变量。"
+            "本文由 `config/bootstrap.env.schema.toml` 生成，用于测试/生产发布时录入 "
+            "backend bootstrap 环境变量。完整后端运行配置写入 Nacos。"
         ),
         (
-            "正式发布只需要 backend、frontend 两个发布单元；"
-            "统一网关由运维平台配置。"
+            "测试/生产发布必须显式设置 `SCENE_MAP_CONFIG_PROVIDER=nacos`。"
+            "`local` 只用于本地 manager 脚手架。"
+        ),
+        (
+            "正式发布只需要 backend、frontend 两个发布单元；统一网关由运维平台配置。"
         ),
         "",
     ]
@@ -200,10 +290,9 @@ def _render_ops_doc(items: list[EnvVar]) -> str:
             "## 前端变量说明",
             "",
             (
-                "当前前端镜像只在容器内部静态文件服务启动时读取 "
-                "`FRONTEND_STATIC_SERVER_PORT`。业务 API 使用相对路径 `/api`，"
-                "由运维统一网关转发到 backend。frontend 镜像内部的 nginx "
-                "不是平台统一网关，不代理 `/api`。"
+                "当前前端镜像容器内部固定监听 `8080`，业务 API 使用相对路径 `/api`，"
+                "由运维统一网关转发到 backend。frontend 镜像内部的 nginx 不是平台统一网关，"
+                "不代理 `/api`。"
             ),
             "",
             (
@@ -252,7 +341,7 @@ def check_env_contract() -> EnvCheckResult:
             checked_items += result[1]
 
     if errors:
-        lines = ["env-check failed:"]
+        lines = ["config-check failed:"]
         lines.extend(f"- {error}" for error in errors)
         raise SystemExit("\n".join(lines))
 
@@ -264,12 +353,14 @@ def _validate_schema(raw: dict) -> list[str]:
     errors: list[str] = []
     for target in raw:
         if target not in SCHEMA_TARGETS:
-            errors.append(f"config/env.schema.toml has unsupported top-level section `{target}`")
+            errors.append(
+                f"config/bootstrap.env.schema.toml has unsupported top-level section `{target}`"
+            )
 
     for target in SCHEMA_TARGETS:
         section = raw.get(target)
         if not isinstance(section, dict):
-            errors.append(f"config/env.schema.toml missing section `{target}`")
+            errors.append(f"config/bootstrap.env.schema.toml missing section `{target}`")
             continue
         for name, meta in section.items():
             if not ENV_NAME_PATTERN.fullmatch(name):
@@ -385,21 +476,75 @@ def _literal_aliases(node: ast.expr) -> tuple[str, ...]:
     return ()
 
 
+def _provider_settings_input_keys() -> tuple[set[str], list[str]]:
+    tree = ast.parse(BACKEND_SETTINGS_PATH.read_text(encoding="utf-8"))
+    for node in tree.body:
+        if not isinstance(node, ast.FunctionDef) or node.name != "_settings_input_from_provider_config":
+            continue
+        for child in ast.walk(node):
+            if not isinstance(child, ast.Return) or not isinstance(child.value, ast.Dict):
+                continue
+            keys: set[str] = set()
+            errors: list[str] = []
+            for key in child.value.keys:
+                if isinstance(key, ast.Constant) and isinstance(key.value, str):
+                    keys.add(key.value)
+                    continue
+                errors.append(
+                    "_settings_input_from_provider_config must return a dict with literal string keys"
+                )
+            return keys, errors
+    return set(), ["_settings_input_from_provider_config was not found"]
+
+
+def _backend_config_adapter_env_names() -> set[str]:
+    tree = ast.parse(BACKEND_CONFIG_ADAPTER_PATH.read_text(encoding="utf-8"))
+    names: set[str] = set()
+    for node in ast.walk(tree):
+        if not isinstance(node, ast.Call) or _call_name(node.func) != "getenv":
+            continue
+        if not node.args:
+            continue
+        first = node.args[0]
+        if isinstance(first, ast.Constant) and isinstance(first.value, str):
+            names.add(first.value)
+    return names
+
+
 def _validate_backend_settings(items: list[EnvVar]) -> tuple[list[str], int]:
     errors: list[str] = []
     schema_backend = _schema_names(items, "backend")
     aliases, alias_errors = _backend_settings_aliases()
     errors.extend(alias_errors)
+    provider_keys, provider_errors = _provider_settings_input_keys()
+    errors.extend(provider_errors)
+    alias_names = {env_name for env_names in aliases.values() for env_name in env_names}
+
     for field_name, env_names in aliases.items():
         for env_name in env_names:
-            if env_name not in schema_backend:
-                errors.append(
-                    f"Settings.{field_name} uses `{env_name}`, "
-                    "but it is missing from backend schema"
-                )
             if not ENV_NAME_PATTERN.fullmatch(env_name):
                 errors.append(f"Settings.{field_name} alias `{env_name}` is not uppercase")
-    return errors, len(aliases)
+    for env_name in sorted(alias_names - provider_keys):
+        errors.append(
+            f"Settings alias `{env_name}` is not produced by "
+            "_settings_input_from_provider_config"
+        )
+    for env_name in sorted(provider_keys - alias_names):
+        errors.append(
+            f"_settings_input_from_provider_config returns `{env_name}`, "
+            "but Settings has no matching validation_alias"
+        )
+
+    bootstrap_names = _backend_config_adapter_env_names()
+    for env_name in sorted(bootstrap_names - schema_backend):
+        errors.append(
+            f"backend config adapter reads `{env_name}`, "
+            "but it is missing from backend bootstrap schema"
+        )
+    for env_name in sorted(bootstrap_names):
+        if not ENV_NAME_PATTERN.fullmatch(env_name):
+            errors.append(f"backend config adapter env `{env_name}` is not uppercase")
+    return errors, len(aliases) + len(provider_keys) + len(bootstrap_names)
 
 
 def _validate_manager_env_names(items: list[EnvVar]) -> tuple[list[str], int]:
@@ -472,6 +617,8 @@ def _validate_rendered_artifacts(
     for target in SCHEMA_TARGETS:
         path = ROOT / target / ".env.example"
         expected = _schema_names(items, target)
+        if target == "backend":
+            expected = expected & BACKEND_LOCAL_ENV_EXAMPLE_NAMES
         actual = _env_example_names(path)
         checks += len(actual)
         if actual != expected:
@@ -484,6 +631,8 @@ def _validate_rendered_artifacts(
         content = ops_doc.read_text(encoding="utf-8")
         for item in items:
             if not item.local_only and f"`{item.name}`" not in content:
+                if item.target == "backend" and item.name not in OPS_BACKEND_BOOTSTRAP_ENV_NAMES:
+                    continue
                 errors.append(f"{ops_doc.relative_to(ROOT)} missing `{item.name}`")
                 checks += 1
     return errors, checks

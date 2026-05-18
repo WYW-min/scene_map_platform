@@ -8,8 +8,9 @@ from fastapi.requests import Request
 from fastapi.responses import JSONResponse
 
 from app.core.config import settings
-from app.core.datasource_health import start_datasource_health_task, stop_datasource_health_task
+from app.core.dependency_health import start_dependency_health_task, stop_dependency_health_task
 from app.core.exceptions import SceneMapError
+from app.core.health import run_startup_dependency_checks
 from app.core.logging import configure_logging, logger
 from app.core.responses import api_response
 from app.core.runtime_instance import start_runtime_instance_task, stop_runtime_instance_task
@@ -19,13 +20,38 @@ from app.routers import v1
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    runtime_instance_task = await start_runtime_instance_task()
-    health_task = await start_datasource_health_task()
+    runtime_instance_task = None
+    health_task = None
+    startup_completed = False
     try:
+        logger.bind(service=settings.scene_map_process_name).info("service startup started")
+        try:
+            run_startup_dependency_checks()
+        except Exception:
+            logger.bind(service=settings.scene_map_process_name).exception(
+                "service startup failed; service startup aborted"
+            )
+            raise
+        runtime_instance_task = await start_runtime_instance_task()
+        health_task = await start_dependency_health_task()
+        startup_completed = True
+        logger.bind(service=settings.scene_map_process_name).success("service startup completed")
         yield
+        logger.bind(service=settings.scene_map_process_name).info("service shutdown requested")
+    except Exception:
+        if startup_completed:
+            logger.bind(service=settings.scene_map_process_name).exception("service lifecycle failed")
+        raise
     finally:
-        await stop_datasource_health_task(health_task)
-        await stop_runtime_instance_task(runtime_instance_task)
+        if startup_completed or runtime_instance_task is not None or health_task is not None:
+            logger.bind(service=settings.scene_map_process_name).info(
+                "service shutdown cleanup started"
+            )
+            await stop_dependency_health_task(health_task)
+            await stop_runtime_instance_task(runtime_instance_task)
+            logger.bind(service=settings.scene_map_process_name).success(
+                "service shutdown completed"
+            )
 
 
 def create_app() -> FastAPI:

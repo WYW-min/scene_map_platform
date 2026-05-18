@@ -8,5 +8,5 @@ def check_url(url: str, timeout: float = 3.0) -> bool:
     try:
         with urlopen(url, timeout=timeout) as resp:
             return 200 <= resp.status < 500
-    except URLError:
+    except (TimeoutError, URLError):
         return False

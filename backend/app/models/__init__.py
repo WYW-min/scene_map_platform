@@ -9,6 +9,9 @@ from app.models.projects import (
     DataSourceFieldSnapshot,
     Project,
     ProjectDisplayField,
+    SceneCategoryPrimary,
+    SceneCategorySecondary,
+    SceneCategoryTertiary,
 )
 from app.models.system import SysDictItem, SysDictType
 
@@ -21,6 +24,9 @@ __all__ = [
     "DataSourceFieldSnapshot",
     "Project",
     "ProjectDisplayField",
+    "SceneCategoryPrimary",
+    "SceneCategorySecondary",
+    "SceneCategoryTertiary",
     "SysDictItem",
     "SysDictType",
     "SysLogRuntimeInstance",

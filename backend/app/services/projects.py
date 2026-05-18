@@ -21,6 +21,7 @@ from app.models.projects import (
     ProjectDisplayField as ProjectDisplayFieldModel,
 )
 from app.repositories.projects import ProjectRepository
+from app.repositories.scene_categories import SceneCategoryRepository
 from app.schemas.auth_users import ApplicationUserOption
 from app.schemas.projects import (
     AnnotationItem,
@@ -106,7 +107,13 @@ class ProjectService:
 
     def list_project_options(self) -> list[ProjectOption]:
         return [
-            ProjectOption(id=item.id, name=item.project_name, owner_name=item.owner_name, status=item.status)
+            ProjectOption(
+                id=item.id,
+                name=item.project_name,
+                project_code=item.project_code,
+                owner_name=item.owner_name,
+                status=item.status,
+            )
             for item in self.repo.list_enabled_projects()
         ]
 
@@ -239,6 +246,8 @@ class ProjectService:
             raise SceneMapError("NOT_FOUND", "项目不存在", status_code=404)
         if project.status != ProjectStatus.DISABLED.value:
             raise SceneMapError("INVALID_STATE", "仅停用项目允许删除")
+        if SceneCategoryRepository(self.db).has_active_purpose_for_project(project_id):
+            raise SceneMapError("INVALID_STATE", "项目存在场景分类引用，不允许删除，只能停用")
         project.is_deleted = True
         self._touch_project(project, actor)
         self._record_project_audit(

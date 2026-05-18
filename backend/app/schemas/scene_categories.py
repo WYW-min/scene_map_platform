@@ -1,8 +1,9 @@
 from __future__ import annotations
 
+from datetime import datetime
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from app.domains.scene_categories import AREA_VALUES, split_keywords
 
@@ -10,6 +11,7 @@ from app.domains.scene_categories import AREA_VALUES, split_keywords
 class ProjectOption(BaseModel):
     id: int
     name: str
+    project_code: str
     owner_name: str
     status: str
 
@@ -34,7 +36,16 @@ class SceneCategoryCreate(BaseModel):
     @field_validator("keywords")
     @classmethod
     def normalize_keywords(cls, value: list[str] | str) -> list[str]:
-        return split_keywords(value)
+        keywords = split_keywords(value)
+        if not keywords:
+            raise ValueError("场景关键词不能为空")
+        return keywords
+
+    @model_validator(mode="after")
+    def validate_new_category_definitions(self) -> "SceneCategoryCreate":
+        if self.level_2.mode == "new" and not self.level_2.definition.strip():
+            raise ValueError("二级分类定义不能为空")
+        return self
 
 
 class SceneCategoryUpdate(BaseModel):
@@ -47,7 +58,10 @@ class SceneCategoryUpdate(BaseModel):
     @field_validator("keywords")
     @classmethod
     def normalize_keywords(cls, value: list[str] | str) -> list[str]:
-        return split_keywords(value)
+        keywords = split_keywords(value)
+        if not keywords:
+            raise ValueError("场景关键词不能为空")
+        return keywords
 
 
 class SceneCategoryItem(BaseModel):
@@ -68,6 +82,12 @@ class SceneCategoryItem(BaseModel):
     keywords: list[str]
     area: str
     remark: str
+    created_by_id: str
+    created_by: str
+    created_at: datetime
+    updated_by_id: str
+    updated_by: str
+    updated_at: datetime
 
 
 class SceneCategoryList(BaseModel):
@@ -104,6 +124,8 @@ class SceneCategoryImportRow(BaseModel):
     keywords: str | list[str] = ""
     area: str = AREA_VALUES[0]
     remark: str = ""
+    source_row_number: int | None = Field(default=None, exclude=True)
+    source_field_labels: dict[str, str] = Field(default_factory=dict, exclude=True)
 
     @field_validator("keywords")
     @classmethod

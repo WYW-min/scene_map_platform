@@ -25,6 +25,8 @@ IAM_PASSWORD_AES_KEY = b"vWPkwWNCgcYzmTtFyTywQEDzxeorRLep"
 OAUTH_SCOPE = "openid profile"
 PROJECT_MENU_CODE = "menu.information.projects"
 PROJECT_BUTTON_PREFIX = "button.information.project."
+SCENE_MENU_CODE = "menu.information.scenes"
+SCENE_BUTTON_PREFIX = "button.information.scene."
 
 
 @dataclass(frozen=True)
@@ -46,18 +48,43 @@ class AuthTestAccount:
 ROLE_CONTRACTS = (
     PermissionContract(
         role_code="general",
-        expected_buttons=frozenset({"button.information.project.view"}),
-        expected_apis=frozenset({"api.project.list", "api.project.detail"}),
+        expected_buttons=frozenset(
+            {
+                "button.information.project.view",
+                "button.information.scene.view",
+            }
+        ),
+        expected_apis=frozenset(
+            {
+                "api.project.list",
+                "api.project.options",
+                "api.project.detail",
+                "api.scene.list",
+                "api.scene.level_1",
+                "api.scene.level_2",
+            }
+        ),
         forbidden_buttons=frozenset(
             {
                 "button.information.project.create",
                 "button.information.project.edit",
                 "button.information.project.status",
                 "button.information.project.delete",
+                "button.information.scene.create",
+                "button.information.scene.import",
+                "button.information.scene.edit",
+                "button.information.scene.delete",
             }
         ),
         forbidden_apis=frozenset(
-            {"api.project.create", "api.project.update", "api.project.delete"}
+            {
+                "api.project.create",
+                "api.project.update",
+                "api.project.delete",
+                "api.scene.create",
+                "api.scene.update",
+                "api.scene.delete",
+            }
         ),
     ),
     PermissionContract(
@@ -68,6 +95,10 @@ ROLE_CONTRACTS = (
                 "button.information.project.create",
                 "button.information.project.edit",
                 "button.information.project.status",
+                "button.information.scene.view",
+                "button.information.scene.create",
+                "button.information.scene.import",
+                "button.information.scene.edit",
             }
         ),
         expected_apis=frozenset(
@@ -76,10 +107,20 @@ ROLE_CONTRACTS = (
                 "api.project.update",
                 "api.project.enable",
                 "api.project.disable",
+                "api.scene.list",
+                "api.scene.level_1",
+                "api.scene.level_2",
+                "api.scene.create",
+                "api.scene.update",
+                "api.scene.import_template",
+                "api.scene.import_validate",
+                "api.scene.import_commit",
             }
         ),
-        forbidden_buttons=frozenset({"button.information.project.delete"}),
-        forbidden_apis=frozenset({"api.project.delete"}),
+        forbidden_buttons=frozenset(
+            {"button.information.project.delete", "button.information.scene.delete"}
+        ),
+        forbidden_apis=frozenset({"api.project.delete", "api.scene.delete"}),
     ),
     PermissionContract(
         role_code="admin",
@@ -90,10 +131,28 @@ ROLE_CONTRACTS = (
                 "button.information.project.edit",
                 "button.information.project.status",
                 "button.information.project.delete",
+                "button.information.scene.view",
+                "button.information.scene.create",
+                "button.information.scene.import",
+                "button.information.scene.edit",
+                "button.information.scene.delete",
             }
         ),
         expected_apis=frozenset(
-            {"api.project.create", "api.project.update", "api.project.delete"}
+            {
+                "api.project.create",
+                "api.project.update",
+                "api.project.delete",
+                "api.scene.list",
+                "api.scene.level_1",
+                "api.scene.level_2",
+                "api.scene.create",
+                "api.scene.update",
+                "api.scene.delete",
+                "api.scene.import_template",
+                "api.scene.import_validate",
+                "api.scene.import_commit",
+            }
         ),
     ),
 )
@@ -213,7 +272,7 @@ def _resource_codes(items: list[dict]) -> set[str]:
     return {str(item.get("code")) for item in items if item.get("code")}
 
 
-def _assert_project_permissions(
+def _assert_information_permissions(
     snapshot: SessionSnapshot, contract: PermissionContract
 ) -> None:
     menu_codes = _resource_codes(snapshot.menus)
@@ -229,16 +288,38 @@ def _assert_project_permissions(
         for item in snapshot.buttons
         if str(item.get("code") or "").startswith(PROJECT_BUTTON_PREFIX)
     }
+    scene_menu_ids = {
+        item.get("id")
+        for item in snapshot.menus
+        if item.get("code") == SCENE_MENU_CODE
+    }
+    scene_button_menu_ids = {
+        item.get("application_menu_id")
+        for item in snapshot.buttons
+        if str(item.get("code") or "").startswith(SCENE_BUTTON_PREFIX)
+    }
 
     assert snapshot.user
-    assert {"menu.information", PROJECT_MENU_CODE} <= menu_codes
-    assert "menu.information.scenes" not in menu_codes
-    assert contract.expected_buttons <= button_codes
-    assert not (contract.forbidden_buttons & button_codes)
-    assert contract.expected_apis <= api_codes
-    assert not (contract.forbidden_apis & api_codes)
+    required_menus = {"menu.information", PROJECT_MENU_CODE, SCENE_MENU_CODE}
+    assert not (required_menus - menu_codes), (
+        f"认证中心缺少菜单权限: {sorted(required_menus - menu_codes)}"
+    )
+    assert not (contract.expected_buttons - button_codes), (
+        f"认证中心缺少按钮权限: {sorted(contract.expected_buttons - button_codes)}"
+    )
+    assert not (contract.forbidden_buttons & button_codes), (
+        f"认证中心返回了不应授权的按钮: {sorted(contract.forbidden_buttons & button_codes)}"
+    )
+    assert not (contract.expected_apis - api_codes), (
+        f"认证中心缺少接口权限: {sorted(contract.expected_apis - api_codes)}"
+    )
+    assert not (contract.forbidden_apis & api_codes), (
+        f"认证中心返回了不应授权的接口: {sorted(contract.forbidden_apis & api_codes)}"
+    )
     assert project_menu_ids
     assert project_button_menu_ids <= project_menu_ids
+    assert scene_menu_ids
+    assert scene_button_menu_ids <= scene_menu_ids
 
 
 @pytest.mark.parametrize(
@@ -251,4 +332,4 @@ def test_unified_auth_real_oauth_permission_contract(
 ) -> None:
     snapshot = _oauth_session(contract.role_code)
 
-    _assert_project_permissions(snapshot, contract)
+    _assert_information_permissions(snapshot, contract)

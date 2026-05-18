@@ -38,11 +38,6 @@ frontend: http://127.0.0.1:15173
 backend:  http://127.0.0.1:18080
 ```
 
-测试启动后端时会读取 `config/dev.toml`，并强制使用：
-
-```text
-SCENE_MAP_AUTH_PROVIDER=unified
-SCENE_MAP_DATASOURCE_PROVIDER=clickhouse
-```
+测试启动后端时会读取 `config/dev.toml`，并由 manager 渲染测试专用 `backend/.generated/backend.toml`，其中 `runtime.auth.provider=unified`、`runtime.datasource.provider=clickhouse`。
 
 该用例会写入项目信息测试数据，只允许作为提测前本地验证使用，不面向正式测试/生产环境执行。

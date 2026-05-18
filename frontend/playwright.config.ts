@@ -5,7 +5,7 @@ import { defineConfig, devices } from '@playwright/test'
 
 import {
   appendPlaywrightNoProxyEnv,
-  applyPlaywrightLocalExternalDependencyEnv,
+  applyPlaywrightLocalTestEnv,
   loadPlaywrightLocalGeneratedEnv,
   loadPlaywrightLocalTestEnv,
   renderPlaywrightManagedEnv,
@@ -17,7 +17,7 @@ const initialTestEnv = loadPlaywrightLocalTestEnv()
 
 renderPlaywrightManagedEnv(rootDir)
 loadPlaywrightLocalGeneratedEnv(rootDir)
-applyPlaywrightLocalExternalDependencyEnv()
+applyPlaywrightLocalTestEnv()
 appendPlaywrightNoProxyEnv()
 
 const testEnv = loadPlaywrightLocalTestEnv()
@@ -30,11 +30,10 @@ const managedWebServer = managedServer
         command:
           `bash -lc 'cd .. && ` +
           `uv run python -c "import sys; sys.path.insert(0, \\"scripts\\"); ` +
-          `from manager import config; config.render_env(\\"dev\\")" && ` +
-          `cd backend && set -a && source .generated/env && set +a && ` +
+          `from manager import config; ` +
+          `config.render_env(\\"dev\\", runtime_overrides=config.EXTERNAL_TEST_RUNTIME_OVERRIDES)" && ` +
+          `cd backend && set -a && source .generated/bootstrap.env && set +a && ` +
           `SCENE_MAP_TEST_MODE=dev ` +
-          `SCENE_MAP_AUTH_PROVIDER=unified ` +
-          `SCENE_MAP_DATASOURCE_PROVIDER=clickhouse ` +
           `uv run uvicorn app.main:app --host 127.0.0.1 --port ${backendPort}'`,
         url: `${backendURL}/api/health`,
         timeout: 120_000,
