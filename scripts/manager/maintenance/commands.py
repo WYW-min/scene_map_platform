@@ -9,6 +9,7 @@ from ..command import info, run
 from ..env_schema import check_env_contract
 from ..http_utils import check_url
 from ..runtime import stop
+from .ddl import DDL_DIR, export_db_ddl
 
 ROOT = Path(__file__).resolve().parents[3]
 GENERATED_DIR = ROOT / ".generated"
@@ -99,6 +100,13 @@ def _remove_python_caches() -> None:
         _remove_path(path)
 
 
+def _remove_generated_ddl_files() -> None:
+    if not DDL_DIR.exists():
+        return
+    for path in sorted(DDL_DIR.glob("*.sql")):
+        _remove_path(path)
+
+
 def install(target: str) -> None:
     if target in ("all", "backend"):
         run(["uv", "sync"], cwd=ROOT / "backend")
@@ -121,11 +129,11 @@ def config_check(config_path: str | Path | None = None) -> None:
         info(f"rendered {path.relative_to(ROOT)}")
     for path in result.rendered_paths:
         info(f"rendered {path.relative_to(ROOT)}")
-    info(f"config-check passed ({result.checked_items} items)")
+    info(f"check-config passed ({result.checked_items} items)")
 
 
 def env_check(config_path: str | Path | None = None) -> None:
-    info("env-check is an alias of config-check")
+    info("env-check is an alias of check-config")
     config_check(config_path=config_path)
 
 
@@ -134,6 +142,7 @@ def clear() -> None:
     stop()
     for path in CLEAR_PATHS:
         _remove_path(path)
+    _remove_generated_ddl_files()
     _remove_python_caches()
     info("clear completed")
 
@@ -145,9 +154,10 @@ def health() -> None:
     info(f"{url} -> {'ok' if ok else 'unreachable'}")
 
 
-def db_revision(message: str) -> None:
-    env = config.merged_env(CONFIG_MODE)
-    info(f"Using config/{CONFIG_MODE}.toml for alembic revision")
+def db_revision(message: str, config_path: str | Path | None = None) -> None:
+    resolved_config_path = config.resolve_config_path(config_path)
+    env = config.merged_env(CONFIG_MODE, config_path=resolved_config_path, update_runtime=False)
+    info(f"Using {_display_path(resolved_config_path)} for alembic revision")
     run(
         ["uv", "run", "alembic", "revision", "--autogenerate", "-m", message],
         cwd=ROOT / "backend",
@@ -155,13 +165,34 @@ def db_revision(message: str) -> None:
     )
 
 
-def db_upgrade() -> None:
-    env = config.merged_env(CONFIG_MODE)
-    info(f"Using config/{CONFIG_MODE}.toml for alembic upgrade")
+def db_upgrade(config_path: str | Path | None = None) -> None:
+    resolved_config_path = config.resolve_config_path(config_path)
+    env = config.merged_env(CONFIG_MODE, config_path=resolved_config_path, update_runtime=False)
+    info(f"Using {_display_path(resolved_config_path)} for alembic upgrade")
     run(["uv", "run", "alembic", "upgrade", "head"], cwd=ROOT / "backend", env=env)
 
 
-def db_downgrade(revision: str) -> None:
-    env = config.merged_env(CONFIG_MODE)
-    info(f"Using config/{CONFIG_MODE}.toml for alembic downgrade")
+def db_downgrade(revision: str, config_path: str | Path | None = None) -> None:
+    resolved_config_path = config.resolve_config_path(config_path)
+    env = config.merged_env(CONFIG_MODE, config_path=resolved_config_path, update_runtime=False)
+    info(f"Using {_display_path(resolved_config_path)} for alembic downgrade")
     run(["uv", "run", "alembic", "downgrade", revision], cwd=ROOT / "backend", env=env)
+
+
+def db_ddl(
+    mode: str = "init",
+    revisions: list[str] | None = None,
+    config_path: str | Path | None = None,
+    output_dir: str | Path | None = None,
+) -> None:
+    result = export_db_ddl(
+        mode=mode,
+        revisions=revisions or [],
+        config_path=config_path,
+        output_dir=output_dir,
+    )
+    info(
+        "db-ddl completed: "
+        f"mode={result.mode}, revision={result.revision_spec}, "
+        f"target={result.resolved_to_revision}"
+    )

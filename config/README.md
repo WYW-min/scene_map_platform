@@ -1,6 +1,6 @@
 # 配置说明
 
-`config/dev.toml` 是本地开发脚手架的唯一取值入口，按语义拆成三层：
+`config/dev.toml` 是本地开发脚手架的默认取值入口，按语义拆成三层：
 
 - `config.*`：后端配置适配器 bootstrap。`provider=local` 读取本地生成的 `backend.toml`；`provider=nacos` 从 Nacos 读取完整后端配置。
 - `local.*`：只服务本地 manager，包括本机端口、容器名、gateway 模拟和 Docker Compose 上游。
@@ -18,6 +18,7 @@
 配置边界必须保持清晰：
 
 - `config/dev.toml`：本地配置源，内部用 `config.*`、`local.*`、`runtime.*` 区分 bootstrap、本地脚手架和后端运行配置。
+- `config/nacos_dev.toml`：本地模拟正式 Nacos 读取路径的联调配置示例，只保存非敏感地址、命名空间、Group 和 Data ID；账号、密码、AK/SK 仍从 `backend/.env` 或当前 shell 环境读取。
 - `backend/.env`：只保存本机密钥，例如 `SCENE_MAP_MYSQL_PASSWORD`、`SCENE_MAP_CLICKHOUSE_PASSWORD`、`SCENE_MAP_AUTH_CLIENT_SECRET`、`NACOS_ACCESS_KEY`、`NACOS_SECRET_KEY`。
 - `config/bootstrap.env.schema.toml`：bootstrap、本地密钥和本地测试变量契约。它不描述完整后端运行配置；完整后端运行配置由 `backend.toml` / Nacos TOML 和 `Settings` 校验。
 - `backend/.generated/bootstrap.env`：由 manager 自动生成，告诉后端使用 local 或 nacos 配置适配器，以及适配器启动所需的最小变量。
@@ -42,15 +43,15 @@ bootstrap env -> ConfigProvider(local|nacos) -> backend config -> Settings 校�
 
 `runtime.auth.provider` 用于选择身份权限适配实现，当前支持 `mock` 和 `unified`。本地会写入 `backend.toml`；测试/生产应写入 Nacos 后端配置。
 
-`runtime.dependency_health` 用于配置运行期外部依赖定时健康检查。检查范围和启动期一致：MySQL 必查；config 只检查 `nacos`，auth 只检查 `unified`，datasource 只检查 `clickhouse`。`local`、`mock`、`static` 属于本地/模拟实现，不参与外部依赖健康检查。定时检查失败不会中断服务，首次失败或持续失败达到降噪间隔时记录 `warning`，恢复时记录 `success`。
+`runtime.dependency_health` 用于配置运行期外部依赖定时健康检查。检查范围和启动期一致：MySQL 必查；config 只检查 `nacos`，auth 只检查 `unified`，datasource 只检查 `clickhouse`。`local`、`mock`、`static` 属于本地/模拟实现，不参与外部依赖健康检查。`interval_seconds` 控制实际检查频率；`success_log_interval_seconds` 和 `failure_log_interval_seconds` 控制持续健康/持续失败日志的最小记录间隔，不要求是检查间隔的整数倍，实际日志会落在达到最小间隔后的下一轮检查完成时。状态从失败恢复健康时立即记录 `success`，从健康变为失败时立即记录 `warning`。
 
 本地需要模拟生产 Nacos 时，将 `config.provider` 改为 `nacos`，并填写 `[config.nacos]` 的地址、命名空间、Group、Data ID；敏感鉴权值仍放在 `backend/.env`。鉴权方式三选一且不能混用：不鉴权、`NACOS_USERNAME/NACOS_PASSWORD`、`NACOS_ACCESS_KEY/NACOS_SECRET_KEY`。如生产只使用阿里云 AK/SK 鉴权，则在基础 Nacos 地址、命名空间、Group、Data ID 外额外注入 `NACOS_ACCESS_KEY` 和 `NACOS_SECRET_KEY` 即可。
 
 `runtime.runtime_instance.enabled` 用于控制后端是否向 `sys_log_runtime_instance` 写入服务运行实例记录。该开关只影响运行实例表，不影响 `audit_operation_log` 业务操作审计日志。`heartbeat_interval_seconds` 控制心跳写入间隔，`stale_after_seconds` 控制视图推断 stale 的过期窗口。
 
-新增或调整 bootstrap、本地密钥或本地测试变量后，执行 `just config-check`。它会刷新 `backend/.env.example`、`frontend/.env.example`、`docs/运维环境变量清单.md`，并检查后端配置适配器 bootstrap 变量、`Settings` 与 provider 配置映射、manager 渲染变量、frontend 静态服务变量和本地 Node 侧测试变量是否仍然对齐。`just env-check` 仅作为旧命令别名保留。
+新增或调整 bootstrap、本地密钥或本地测试变量后，执行 `just check-config`。它会刷新 `backend/.env.example`、`frontend/.env.example`、`docs/运维环境变量清单.md`，并检查后端配置适配器 bootstrap 变量、`Settings` 与 provider 配置映射、manager 渲染变量、frontend 静态服务变量和本地 Node 侧测试变量是否仍然对齐。`just env-check` 仅作为旧命令别名保留。
 
-`just config-check`、`just start`、`just restart` 均支持 `--config <toml-path>` 指定本地原始配置文件；不传时默认读取 `./config/dev.toml`。使用自定义配置启动后，manager 会把配置路径写入 `.generated/runtime.json`，后续 `just stop` 和 `just status` 会按当前运行态记录的配置路径识别端口和容器名。
+`just check-config` 和 `just start` 不传 `--config` 时默认读取 `./config/dev.toml`；`just restart` 不传 `--config` 时默认读取当前运行态记录的 `run_config_path`。使用自定义配置启动后，manager 会把配置路径写入 `.generated/runtime.json`，后续 `just stop` 和 `just status` 会按当前运行态记录的配置路径识别端口和容器名。
 
 不需要运维注入但仍被代码统一引用的内部常量保留在 `Settings` 的 `ClassVar` 中，例如 ClickHouse 协议固定为 `http`、平台会话 Cookie 名固定为 `scene_map_session`、当前后端服务名固定为 `backend`。
 
@@ -59,7 +60,7 @@ bootstrap env -> ConfigProvider(local|nacos) -> backend config -> Settings 校�
 - `just start local`：热更新模式，backend 和 frontend 是本机进程，gateway 是 nginx 容器。
 - `just start docker`：容器化验证模式，backend、frontend、gateway 都是独立容器。
 
-`just start` 和 `just restart` 默认会从指定配置文件重新生成本地配置产物；追加 `-nog`、`--no-generate` 或 `--skip-generate` 时，会直接使用现有生成文件，适合验证手工修改后的生成产物。未显式传 `--config` 时，`--no-generate` 会沿用运行态记录的 `generated_config_path`。`just stop` 和 `just status` 不执行配置生成，只读取当前运行态。
+`just start` 默认使用 `./config/dev.toml` 重新生成本地配置产物并启动；`just restart` 默认使用运行态记录的 `run_config_path` 重新生成并重启。追加 `-nog`、`--no-generate` 或 `--skip-generate` 时，会直接使用现有生成文件，适合验证手工修改后的生成产物；此时配置来源沿用运行态记录的 `generated_config_path`。`-nog` 与 `--config` 互斥。`just stop` 和 `just status` 不执行配置生成，只读取当前运行态。
 
 本地 gateway 只用于开发时模拟运维统一网关的 `/` 和 `/api` 路由。热更新模式默认上游为：
 
@@ -84,6 +85,6 @@ bootstrap env -> ConfigProvider(local|nacos) -> backend config -> Settings 校�
 - `docker/nginx/gateway.conf.template`：仅本地开发脚手架使用的 gateway 容器配置，用来模拟运维统一网关。
 - `frontend/static-server/default.conf.template`：frontend 镜像内部静态文件服务配置，只服务 Vite 构建后的 `dist/`，不代理 `/api`，不是平台统一网关。
 
-测试/生产数据库迁移不通过根目录 manager 执行，应由发布流程在 backend 镜像或等价后端运行环境中注入 Nacos bootstrap 环境变量后执行 Alembic。完整部署变量清单见 `docs/运维环境变量清单.md`，部署边界说明见 `docs/部署环境变量说明.md`。
+测试/生产数据库建表与升级通过 DMS 执行 SQL，不直接在目标环境运行 Alembic。开发侧使用 `just db-ddl` 从 Alembic 迁移脚本导出 SQL，产物默认写入 `db/ddl/`。完整部署变量清单见 `docs/运维环境变量清单.md`，部署边界说明见 `docs/部署环境变量说明.md`。
 
 清理本地生成物时使用 `just clear`。该命令会先停止当前本地运行形态，再删除 `.generated/`、`backend/.generated/`、`frontend/.generated/`、`docker/.generated/`、`logs/`、前端构建产物、测试报告和缓存；不会删除 `backend/.env`、`node_modules`、`.venv`、`config/bootstrap.env.schema.toml` 或由 schema 生成的运维清单。

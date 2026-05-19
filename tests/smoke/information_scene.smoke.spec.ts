@@ -1,3 +1,5 @@
+import { writeFile } from 'node:fs/promises'
+
 import { expect, test } from '../playwright'
 import { loginByRealAuth } from '../support/iamAuth'
 
@@ -23,12 +25,15 @@ test('信息配置-场景信息真实链路最小冒烟', async ({ page }) => {
 
   await expect(page.getByRole('button', { name: /新增场景分类/ })).toBeVisible()
   await expect(page.getByRole('button', { name: /批量导入/ })).toBeVisible()
-  await expect(page.getByText('场景分类路径')).toBeVisible()
-  await expect(page.getByText(/^\d+ 条三级分类$/)).toBeVisible()
-  await expect(page.getByText('所属项目').first()).toBeVisible()
-  await expect(page.getByPlaceholder('一级分类')).toBeVisible()
-  await expect(page.getByPlaceholder('二级分类')).toBeVisible()
-  await expect(page.getByPlaceholder('三级分类')).toBeVisible()
+  await expect(page.getByText('场景分类列表')).toBeVisible()
+  await expect(page.getByText(/^共 \d+ 条三级分类$/)).toBeVisible()
+  await expect(page.getByText('当前项目').first()).toBeVisible()
+  await expect(page.getByText('请选择一级分类')).toBeVisible()
+  await expect(page.getByText('请选择二级分类')).toBeVisible()
+  await expect(page.getByText('请选择三级分类')).toBeVisible()
+  await expect(page.getByRole('columnheader', { name: '一级分类', exact: true })).toBeVisible()
+  await expect(page.getByRole('columnheader', { name: '二级分类', exact: true })).toBeVisible()
+  await expect(page.getByRole('columnheader', { name: '三级分类', exact: true })).toBeVisible()
 
   const listResponse = await page.request.get('/api/v1/scene-categories')
   const listBody = (await listResponse.json()) as ApiEnvelope<SceneCategoryList>
@@ -48,5 +53,26 @@ test('信息配置-场景信息真实链路最小冒烟', async ({ page }) => {
   await expect(dialog).toBeVisible()
   await expect(dialog.getByText('一级分类').first()).toBeVisible()
   await expect(dialog.getByText('二级分类').first()).toBeVisible()
-  await expect(dialog.getByText('三级分类').first()).toBeVisible()
+  await expect(dialog.getByText('三级与补充').first()).toBeVisible()
+})
+
+test('信息配置-场景信息批量导入上传校验冒烟', async ({ page }, testInfo) => {
+  await loginByRealAuth(page, 'admin', '/information/scenes')
+
+  await page.getByRole('button', { name: /批量导入/ }).click()
+  const importDialog = page.getByRole('dialog', { name: '批量导入' })
+  await expect(importDialog).toBeVisible()
+
+  const invalidImportFile = testInfo.outputPath('invalid_scene_categories.xlsx')
+  await writeFile(invalidImportFile, 'not a real xlsx file')
+  await importDialog.locator('input[type="file"]').setInputFiles(invalidImportFile)
+  await expect(importDialog.getByText('文件已上传，点击下一步开始校验')).toBeVisible()
+
+  await importDialog.getByRole('button', { name: '下一步' }).click()
+  await expect(importDialog.getByText('待校验')).toBeVisible()
+
+  await importDialog.getByRole('button', { name: '校验数据', exact: true }).click()
+  await expect(importDialog.getByText('校验失败')).toBeVisible()
+  await expect(importDialog.getByText('校验错误信息')).toBeVisible()
+  await expect(importDialog.getByText(/Excel 文件解析失败|File is not a zip file/)).toBeVisible()
 })

@@ -1,14 +1,8 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref } from 'vue'
 import dayjs from 'dayjs'
-import type { Dayjs } from 'dayjs'
 import { message, Modal } from 'ant-design-vue'
-import {
-  DeleteOutlined,
-  EditOutlined,
-  HolderOutlined,
-  PlusOutlined,
-} from '@ant-design/icons-vue'
+import { PlusOutlined } from '@ant-design/icons-vue'
 import {
   createProject,
   deleteProject,
@@ -31,23 +25,13 @@ import {
   type ProjectSavePayload,
 } from '../api/projects'
 import { hasButton } from '../session/sessionState'
-
-type EditableDisplayField = DataSourceField & {
-  checked: boolean
-  display_alias: string
-}
-
-type EditableAnnotationRow = {
-  row_id: number
-  source_field_name?: string
-  item_alias: string
-}
-
-type EditableResultRow = {
-  row_id: number
-  result_name: string
-  result_code?: string
-}
+import ProjectDetailModal from './project-information/ProjectDetailModal.vue'
+import ProjectFormModal from './project-information/ProjectFormModal.vue'
+import ProjectListPanel from './project-information/ProjectListPanel.vue'
+import type {
+  EditableDisplayField,
+  ProjectFormState,
+} from './project-information/types'
 
 const rows = ref<ProjectListItem[]>([])
 const filterOptionRows = ref<ProjectListItem[]>([])
@@ -84,19 +68,19 @@ const rowSeed = ref(20)
 const draggedDisplayFieldName = ref<string | null>(null)
 const displayFieldDropTargetName = ref<string | null>(null)
 
-const projectForm = reactive({
+const projectForm = reactive<ProjectFormState>({
   projectName: '',
   ownerId: '',
   ownerName: '',
-  dateRange: null as [Dayjs, Dayjs] | null,
+  dateRange: null,
   description: '',
   sourceType: 'clickhouse',
   sourceName: '',
-  sourceTable: undefined as string | undefined,
+  sourceTable: undefined,
   sourceDescription: '',
-  displayFieldRows: [] as EditableDisplayField[],
-  annotationRows: [] as EditableAnnotationRow[],
-  resultRows: [] as EditableResultRow[],
+  displayFieldRows: [],
+  annotationRows: [],
+  resultRows: [],
 })
 
 const detailOpen = ref(false)
@@ -150,7 +134,6 @@ const fieldSelectOptions = computed(() =>
   })),
 )
 
-const totalText = computed(() => `共 ${total.value} 条`)
 const canCreateProject = computed(() => hasButton('button.information.project.create'))
 const canEditProject = computed(() => hasButton('button.information.project.edit'))
 const canChangeProjectStatus = computed(() => hasButton('button.information.project.status'))
@@ -613,23 +596,17 @@ function hasDuplicates(values: string[]) {
   return new Set(values).size !== values.length
 }
 
-function getStatusColor(status: string) {
-  return status === 'enabled' ? 'success' : 'error'
-}
-
-function formatDateTime(value: string) {
-  const parsed = dayjs(value)
-  return parsed.isValid() ? parsed.format('YYYY-MM-DD HH:mm') : value
-}
-
-function formatCreateTime(value: string) {
-  const parsed = dayjs(value)
-  return parsed.isValid() ? parsed.format('YYYY-MM-DD HH:mm') : value
-}
-
 function closeDetail() {
   detailOpen.value = false
   detail.value = null
+}
+
+function handleDetailOpenChange(open: boolean) {
+  if (open) {
+    detailOpen.value = true
+    return
+  }
+  closeDetail()
 }
 
 function editCurrentDetail() {
@@ -637,10 +614,6 @@ function editCurrentDetail() {
   const record = detail.value
   closeDetail()
   void openEditProject(record)
-}
-
-function displayFieldTitle(item: { display_alias?: string; item_alias?: string; source_field_name: string }) {
-  return item.display_alias || item.item_alias || item.source_field_name
 }
 
 function ownerOptionLabel(item: ApplicationUserOption) {
@@ -699,428 +672,55 @@ function ownerOptionLabel(item: ApplicationUserOption) {
       </label>
     </div>
 
-    <div class="project-list-band">
-      <a-spin :spinning="loading">
-        <a-empty v-if="rows.length === 0" class="project-empty-state" description="暂无项目信息" />
-        <div v-else class="project-grid">
-          <article v-for="project in rows" :key="project.id" class="project-card">
-            <div class="project-card-accent" />
-            <div class="project-card-body">
-              <div class="project-card-head">
-                <button class="project-title-button" type="button" @click="viewProject(project)">
-                  {{ project.project_name }}
-                </button>
-                <a-tag :color="getStatusColor(project.status)">{{ project.status_label }}</a-tag>
-              </div>
-              <div class="project-code" :title="project.project_code">{{ project.project_code }}</div>
-              <div class="project-meta-stack">
-                <div class="project-meta-line">
-                  <span>项目负责人</span>
-                  <strong>{{ project.owner_name }}</strong>
-                </div>
-                <div class="project-meta-line">
-                  <span>项目时间范围</span>
-                  <strong>{{ project.start_date }} ~ {{ project.end_date }}</strong>
-                </div>
-                <div class="project-meta-line">
-                  <span>创建人</span>
-                  <strong>{{ project.created_by }}</strong>
-                </div>
-                <div class="project-meta-line">
-                  <span>创建时间</span>
-                  <strong>{{ formatCreateTime(project.created_at) }}</strong>
-                </div>
-                <div class="project-meta-line project-meta-desc">
-                  <span>项目描述</span>
-                  <strong>{{ project.description || '暂无描述' }}</strong>
-                </div>
-              </div>
-              <div class="project-card-actions">
-                <a-button type="link" size="small" @click="viewProject(project)">
-                  详情
-                </a-button>
-                <a-button v-if="canEditProject" type="link" size="small" @click="openEditProject(project)">
-                  编辑
-                </a-button>
-                <a-button
-                  v-if="canChangeProjectStatus"
-                  type="link"
-                  size="small"
-                  @click="toggleProjectStatus(project)"
-                >
-                  {{ project.status === 'enabled' ? '停用' : '启用' }}
-                </a-button>
-                <a-tooltip v-if="canDeleteProject" title="删除">
-                  <a-button
-                    aria-label="删除项目"
-                    danger
-                    size="small"
-                    type="text"
-                    @click="confirmDeleteProject(project)"
-                  >
-                    <template #icon><DeleteOutlined /></template>
-                  </a-button>
-                </a-tooltip>
-              </div>
-            </div>
-          </article>
-        </div>
-      </a-spin>
-      <div class="pagination-wrapper">
-        <span>{{ totalText }}</span>
-        <a-pagination
-          :current="pagination.current"
-          :page-size="pagination.pageSize"
-          :total="total"
-          :show-size-changer="false"
-          show-less-items
-          @change="handlePageChange"
-        />
-      </div>
-    </div>
+    <ProjectListPanel
+      :rows="rows"
+      :loading="loading"
+      :total="total"
+      :current="pagination.current"
+      :page-size="pagination.pageSize"
+      :can-edit-project="canEditProject"
+      :can-change-project-status="canChangeProjectStatus"
+      :can-delete-project="canDeleteProject"
+      @view="viewProject"
+      @edit="openEditProject"
+      @toggle-status="toggleProjectStatus"
+      @delete="confirmDeleteProject"
+      @page-change="handlePageChange"
+    />
 
-    <a-modal
+    <ProjectFormModal
       v-model:open="projectModalOpen"
-      :title="projectModalMode === 'create' ? '新增项目信息' : '编辑项目信息'"
-      :confirm-loading="projectSubmitting"
-      width="900px"
-      ok-text="保存"
-      cancel-text="取消"
+      :mode="projectModalMode"
+      :submitting="projectSubmitting"
+      :owners-loading="ownersLoading"
+      :fields-loading="fieldsLoading"
+      :project-form="projectForm"
+      :data-source-select-options="dataSourceSelectOptions"
+      :owner-select-options="ownerSelectOptions"
+      :field-select-options="fieldSelectOptions"
+      :dragged-display-field-name="draggedDisplayFieldName"
+      :display-field-drop-target-name="displayFieldDropTargetName"
       @ok="submitProject"
-    >
-      <a-form class="project-config-form" layout="vertical">
-        <div class="form-section">
-          <div class="form-section-title">基础信息</div>
-          <div class="modal-form-row two-col">
-            <label class="modal-field required">
-              <span>项目名称</span>
-              <a-input
-                v-model:value="projectForm.projectName"
-                :disabled="projectModalMode === 'edit'"
-                allow-clear
-                show-count
-                :maxlength="20"
-                placeholder="全局唯一，不超过20个字符"
-              />
-            </label>
-            <label class="modal-field required">
-              <span>项目负责人</span>
-              <a-select
-                v-model:value="projectForm.ownerId"
-                allow-clear
-                show-search
-                :loading="ownersLoading"
-                option-filter-prop="label"
-                placeholder="请选择项目负责人"
-                :options="ownerSelectOptions"
-                @change="handleOwnerChange"
-              />
-            </label>
-          </div>
-          <div class="modal-form-row">
-            <label class="modal-field required">
-              <span>项目时间范围</span>
-              <a-range-picker
-                v-model:value="projectForm.dateRange"
-                format="YYYY-MM-DD"
-                style="width: 100%"
-                :placeholder="['开始日期', '结束日期']"
-              />
-            </label>
-          </div>
-          <div class="modal-form-row">
-            <label class="modal-field textarea-field">
-              <span>项目描述</span>
-              <a-textarea
-                v-model:value="projectForm.description"
-                :rows="3"
-                show-count
-                :maxlength="200"
-                placeholder="简要描述项目内容"
-              />
-            </label>
-          </div>
-        </div>
+      @owner-change="handleOwnerChange"
+      @source-change="handleSourceChange"
+      @display-field-drag-start="handleDisplayFieldDragStart"
+      @display-field-drag-over="handleDisplayFieldDragOver"
+      @display-field-drag-leave="handleDisplayFieldDragLeave"
+      @display-field-drop="handleDisplayFieldDrop"
+      @display-field-drag-end="handleDisplayFieldDragEnd"
+      @add-annotation="addAnnotationRow"
+      @remove-annotation="removeAnnotationRow"
+      @add-result="addResultRow"
+      @remove-result="removeResultRow"
+    />
 
-        <div class="form-section">
-          <div class="form-section-title">业务信息</div>
-          <div class="modal-form-row two-col">
-            <label class="modal-field required">
-              <span>依赖数据源</span>
-              <a-select
-                v-model:value="projectForm.sourceTable"
-                allow-clear
-                show-search
-                option-filter-prop="label"
-                placeholder="请选择依赖数据源"
-                :options="dataSourceSelectOptions"
-                @change="handleSourceChange"
-              />
-            </label>
-            <label class="modal-field">
-              <span>数据源描述</span>
-              <a-input
-                v-model:value="projectForm.sourceDescription"
-                allow-clear
-                show-count
-                :maxlength="200"
-                placeholder="选填，简要说明数据源用途或范围"
-              />
-            </label>
-          </div>
-
-          <div v-if="!projectForm.sourceTable" class="empty-config-hint compact">
-            请选择依赖数据源，以配置任务列表字段与标注项。
-          </div>
-
-          <div v-else class="business-config-expanded">
-            <div class="modal-form-row config-row">
-              <div class="modal-field required">
-                <span>任务列表字段</span>
-                <div class="config-control">
-                  <div class="config-help">
-                    勾选需展示在任务列表中的字段，并可设置列表列展示别名（留空则用默认名）。
-                  </div>
-                  <a-spin :spinning="fieldsLoading">
-                    <div class="field-picker-list">
-                      <div
-                        v-for="field in projectForm.displayFieldRows"
-                        :key="field.source_field_name"
-                        class="field-picker-row"
-                        :class="{
-                          'is-checked': field.checked,
-                          'is-dragging': draggedDisplayFieldName === field.source_field_name,
-                          'is-drag-over': displayFieldDropTargetName === field.source_field_name,
-                        }"
-                        @dragover="handleDisplayFieldDragOver($event, field)"
-                        @dragleave="handleDisplayFieldDragLeave(field)"
-                        @drop="handleDisplayFieldDrop($event, field)"
-                      >
-                        <span
-                          class="field-drag-handle"
-                          :draggable="field.checked"
-                          title="拖动调整展示顺序"
-                          @dragstart="handleDisplayFieldDragStart($event, field)"
-                          @dragend="handleDisplayFieldDragEnd"
-                        >
-                          <HolderOutlined />
-                        </span>
-                        <a-checkbox v-model:checked="field.checked" />
-                        <div class="field-tech-name">
-                          <strong>{{ field.source_field_name }}</strong>
-                        </div>
-                        <a-input
-                          v-model:value="field.display_alias"
-                          class="field-alias-input"
-                          :disabled="!field.checked"
-                          maxlength="120"
-                          placeholder="列表展示名"
-                        />
-                      </div>
-                    </div>
-                  </a-spin>
-                </div>
-              </div>
-            </div>
-
-            <div class="modal-form-row config-row">
-              <div class="modal-field required">
-                <span>标注项</span>
-                <div class="config-control">
-                  <div class="config-help">
-                    每项选择一个数据源字段，并填写标注弹窗内的展示名称（选填则使用字段默认名）。
-                  </div>
-                  <div class="dynamic-list">
-                    <div v-for="row in projectForm.annotationRows" :key="row.row_id" class="dynamic-row">
-                      <a-select
-                        v-model:value="row.source_field_name"
-                        class="dynamic-select"
-                        allow-clear
-                        show-search
-                        option-filter-prop="label"
-                        placeholder="数据源字段"
-                        :options="fieldSelectOptions"
-                      />
-                      <a-input
-                        v-model:value="row.item_alias"
-                        class="dynamic-input"
-                        maxlength="120"
-                        placeholder="标注项展示名称（选填）"
-                      />
-                      <a-button
-                        aria-label="删除标注项"
-                        size="small"
-                        type="text"
-                        :disabled="projectForm.annotationRows.length <= 1"
-                        @click="removeAnnotationRow(row.row_id)"
-                      >
-                        <template #icon><DeleteOutlined /></template>
-                      </a-button>
-                    </div>
-                    <a-button type="dashed" block @click="addAnnotationRow">
-                      <template #icon><PlusOutlined /></template>
-                      增加标注项
-                    </a-button>
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            <div class="modal-form-row config-row">
-              <div class="modal-field required">
-                <span>标注结果</span>
-                <div class="config-control">
-                  <div class="dynamic-list">
-                    <div v-for="row in projectForm.resultRows" :key="row.row_id" class="dynamic-row compact">
-                      <a-input
-                        v-model:value="row.result_name"
-                        class="dynamic-input"
-                        maxlength="80"
-                        placeholder="标注结果"
-                      />
-                      <a-button
-                        aria-label="删除标注结果"
-                        size="small"
-                        type="text"
-                        :disabled="projectForm.resultRows.length <= 1"
-                        @click="removeResultRow(row.row_id)"
-                      >
-                        <template #icon><DeleteOutlined /></template>
-                      </a-button>
-                    </div>
-                    <a-button type="dashed" block @click="addResultRow">
-                      <template #icon><PlusOutlined /></template>
-                      增加标注结果项
-                    </a-button>
-                  </div>
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
-      </a-form>
-    </a-modal>
-
-    <a-modal
-      v-model:open="detailOpen"
-      title="项目详情"
-      width="1320px"
-      :footer="null"
-      @cancel="closeDetail"
-    >
-      <a-spin :spinning="detailLoading">
-        <template v-if="detail">
-          <div class="project-detail-modal-content">
-            <div class="project-detail-hero">
-              <div class="project-detail-mark">项</div>
-              <div class="project-detail-title-block">
-                <div class="project-detail-title-row">
-                  <h2>{{ detail.project_name }}</h2>
-                  <a-tag :color="getStatusColor(detail.status)">{{ detail.status_label }}</a-tag>
-                </div>
-                <p>{{ detail.project_code }}</p>
-              </div>
-            </div>
-
-            <div class="project-detail-summary">
-              <div class="project-detail-summary-item">
-                <span>项目负责人</span>
-                <strong>{{ detail.owner_name }}</strong>
-              </div>
-              <div class="project-detail-summary-item">
-                <span>项目时间范围</span>
-                <strong>{{ detail.start_date }} ~ {{ detail.end_date }}</strong>
-              </div>
-              <div class="project-detail-summary-item">
-                <span>依赖数据源</span>
-                <strong>{{ detail.data_source.source_table }}</strong>
-              </div>
-              <div class="project-detail-summary-item">
-                <span>创建人</span>
-                <strong>{{ detail.created_by }}</strong>
-              </div>
-              <div class="project-detail-summary-item">
-                <span>创建时间</span>
-                <strong>{{ formatDateTime(detail.created_at) }}</strong>
-              </div>
-              <div class="project-detail-summary-item">
-                <span>最近更新</span>
-                <strong>{{ detail.updated_by }} / {{ formatDateTime(detail.updated_at) }}</strong>
-              </div>
-            </div>
-
-            <div class="project-detail-description-grid">
-              <div class="project-detail-section">
-                <div class="project-detail-section-title">项目描述</div>
-                <p class="project-detail-text">{{ detail.description || '-' }}</p>
-              </div>
-
-              <div class="project-detail-section">
-                <div class="project-detail-section-title">数据源描述</div>
-                <p class="project-detail-text">{{ detail.data_source.description || '-' }}</p>
-              </div>
-            </div>
-
-            <div class="project-detail-config-grid">
-              <div class="project-detail-config-panel">
-                <div class="project-detail-section-title">任务列表字段</div>
-                <div class="project-detail-chip-list">
-                  <a-tag
-                    v-for="item in detail.display_fields"
-                    :key="item.id"
-                    class="project-detail-chip"
-                  >
-                    {{ displayFieldTitle(item) }}
-                    <span>{{ item.source_field_name }}</span>
-                  </a-tag>
-                  <span v-if="detail.display_fields.length === 0" class="project-detail-empty">-</span>
-                </div>
-              </div>
-
-              <div class="project-detail-config-panel">
-                <div class="project-detail-section-title">标注配置</div>
-                <div class="project-detail-annotation-grid">
-                  <div class="project-detail-subsection">
-                    <div class="project-detail-subtitle">标注项</div>
-                    <div class="project-detail-chip-list">
-                      <a-tag
-                        v-for="item in detail.annotation_items"
-                        :key="item.id"
-                        class="project-detail-chip"
-                      >
-                        {{ displayFieldTitle(item) }}
-                        <span>{{ item.source_field_name }}</span>
-                      </a-tag>
-                      <span v-if="detail.annotation_items.length === 0" class="project-detail-empty">-</span>
-                    </div>
-                  </div>
-
-                  <div class="project-detail-subsection">
-                    <div class="project-detail-subtitle">标注结果</div>
-                    <div class="project-detail-result-list">
-                      <a-tag
-                        v-for="item in detail.result_options"
-                        :key="item.id"
-                        class="project-detail-result"
-                      >
-                        {{ item.result_name }}
-                      </a-tag>
-                      <span v-if="detail.result_options.length === 0" class="project-detail-empty">-</span>
-                    </div>
-                  </div>
-                </div>
-              </div>
-            </div>
-          </div>
-          <div class="project-detail-footer">
-            <a-button v-if="canEditProject" type="primary" @click="editCurrentDetail">
-              <template #icon><EditOutlined /></template>
-              编辑
-            </a-button>
-            <a-button @click="closeDetail">关闭</a-button>
-          </div>
-        </template>
-      </a-spin>
-    </a-modal>
+    <ProjectDetailModal
+      :open="detailOpen"
+      :loading="detailLoading"
+      :detail="detail"
+      :can-edit-project="canEditProject"
+      @update:open="handleDetailOpenChange"
+      @edit="editCurrentDetail"
+    />
   </section>
 </template>

@@ -13,6 +13,7 @@ from app.core.logging import logger
 @dataclass
 class _DependencyHealthLogState:
     last_status: str | None = None
+    last_success_at: float = 0.0
     last_warning_at: float = 0.0
     consecutive_failures: int = 0
 
@@ -28,6 +29,7 @@ async def start_dependency_health_task() -> asyncio.Task | None:
     logger.bind(
         component="dependency_health",
         interval_seconds=settings.dependency_health_check_interval_seconds,
+        success_log_interval_seconds=settings.dependency_health_success_log_interval_seconds,
         failure_log_interval_seconds=settings.dependency_health_failure_log_interval_seconds,
     ).info("dependency health check scheduled")
     return task
@@ -67,8 +69,16 @@ def log_periodic_dependency_health_results(results: list[DependencyHealthResult]
         if result.healthy:
             if state.last_status == "unhealthy":
                 event.success("dependency health check recovered")
+                state.last_success_at = now
             elif state.last_status is None:
                 event.info("dependency health check healthy")
+                state.last_success_at = now
+            elif (
+                now - state.last_success_at
+                >= settings.dependency_health_success_log_interval_seconds
+            ):
+                event.info("dependency health check healthy")
+                state.last_success_at = now
             state.last_status = "healthy"
             state.consecutive_failures = 0
             state.last_warning_at = 0.0

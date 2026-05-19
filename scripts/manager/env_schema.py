@@ -341,7 +341,7 @@ def check_env_contract() -> EnvCheckResult:
             checked_items += result[1]
 
     if errors:
-        lines = ["config-check failed:"]
+        lines = ["check-config failed:"]
         lines.extend(f"- {error}" for error in errors)
         raise SystemExit("\n".join(lines))
 

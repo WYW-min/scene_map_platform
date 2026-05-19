@@ -39,6 +39,9 @@ class Settings(BaseModel):
     dependency_health_check_initial_delay_seconds: int = Field(
         default=5, validation_alias="DEPENDENCY_HEALTH_CHECK_INITIAL_DELAY_SECONDS"
     )
+    dependency_health_success_log_interval_seconds: int = Field(
+        default=1800, validation_alias="DEPENDENCY_HEALTH_SUCCESS_LOG_INTERVAL_SECONDS"
+    )
     dependency_health_failure_log_interval_seconds: int = Field(
         default=300, validation_alias="DEPENDENCY_HEALTH_FAILURE_LOG_INTERVAL_SECONDS"
     )
@@ -158,6 +161,9 @@ def _settings_input_from_provider_config(payload: dict) -> dict[str, object]:
         ),
         "DEPENDENCY_HEALTH_CHECK_INITIAL_DELAY_SECONDS": _nested_get(
             payload, "dependency_health.initial_delay_seconds", 5
+        ),
+        "DEPENDENCY_HEALTH_SUCCESS_LOG_INTERVAL_SECONDS": _nested_get(
+            payload, "dependency_health.success_log_interval_seconds", 1800
         ),
         "DEPENDENCY_HEALTH_FAILURE_LOG_INTERVAL_SECONDS": _nested_get(
             payload, "dependency_health.failure_log_interval_seconds", 300

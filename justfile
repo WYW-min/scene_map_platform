@@ -11,8 +11,11 @@ install target="all":
 config-check *args:
     {{manager}} config-check {{args}}
 
+check-config *args:
+    {{manager}} check-config {{args}}
+
 check_config *args:
-    {{manager}} config-check {{args}}
+    {{manager}} check-config {{args}}
 
 env-check *args:
     {{manager}} env-check {{args}}
@@ -29,6 +32,9 @@ stop:
 status:
     {{manager}} status
 
+logs *args:
+    {{manager}} logs {{args}}
+
 restart *args:
     {{manager}} restart {{args}}
 
@@ -38,11 +44,14 @@ test target="all" suite="" selector="" *args:
 health:
     {{manager}} health
 
-db-revision message:
-    {{manager}} db-revision "{{message}}"
+db-revision message *args:
+    {{manager}} db-revision "{{message}}" {{args}}
 
-db-upgrade:
-    {{manager}} db-upgrade
+db-upgrade *args:
+    {{manager}} db-upgrade {{args}}
 
-db-downgrade revision="-1":
-    {{manager}} db-downgrade {{revision}}
+db-downgrade *args:
+    {{manager}} db-downgrade {{args}}
+
+db-ddl *args:
+    {{manager}} db-ddl {{args}}

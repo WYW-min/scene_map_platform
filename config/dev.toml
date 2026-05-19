@@ -32,7 +32,7 @@ log_level = "INFO"
 [runtime.mysql]
 host = "10.10.13.107"
 port = 3306
-database = "scene_map_dev"
+database = "scene_map"
 username_env = "SCENE_MAP_MYSQL_USER"
 password_env = "SCENE_MAP_MYSQL_PASSWORD"
 
@@ -40,9 +40,15 @@ password_env = "SCENE_MAP_MYSQL_PASSWORD"
 provider = "clickhouse"
 
 [runtime.dependency_health]
+# enabled: 是否启用运行期外部依赖定时健康检查；启动期集中检查不受该开关影响。
 enabled = true
+# interval_seconds: 实际检查间隔。日志间隔不要求是该值的整数倍，会在下一次检查完成时判断是否达到最小记录间隔。
 interval_seconds = 60
+# initial_delay_seconds: 后端启动完成后，延迟多久开始第一轮运行期定时检查。
 initial_delay_seconds = 5
+# success_log_interval_seconds: 依赖持续健康时，成功日志的最小记录间隔；状态从失败恢复为健康时会立即记录 success。
+success_log_interval_seconds = 1800
+# failure_log_interval_seconds: 依赖持续失败时，失败日志的最小记录间隔；状态从健康变为失败时会立即记录 warning。
 failure_log_interval_seconds = 300
 
 [runtime.runtime_instance]

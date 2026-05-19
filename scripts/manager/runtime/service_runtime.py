@@ -25,6 +25,7 @@ LOG_DIR = ROOT / "logs"
 PROCESS_TARGETS = ("backend", "frontend")
 SERVICE_TARGETS = ("backend", "frontend", "nginx")
 RUN_KINDS = {"local", "docker"}
+LOG_TARGETS = {"backend", "frontend", "gateway"}
 
 
 def _runtime_dir() -> Path:
@@ -44,6 +45,13 @@ def _display_path(path: Path) -> str:
         return str(path.relative_to(ROOT))
     except ValueError:
         return str(path)
+
+
+def _run_log_command(cmd: list[str]) -> None:
+    try:
+        run(cmd, cwd=ROOT, check=False)
+    except KeyboardInterrupt:
+        print("", flush=True)
 
 
 def _env_file_values(env_path: Path) -> dict[str, str]:
@@ -137,7 +145,7 @@ def _ensure_generated_config(kind: str) -> None:
         missing_text = ", ".join(str(path.relative_to(ROOT)) for path in missing)
         raise SystemExit(
             f"--no-generate requires existing generated config files; missing: {missing_text}. "
-            "Run `just config-check` first."
+            "Run `just check-config` first."
         )
     if kind == "docker" and not config.docker_env_path().exists():
         raise SystemExit("--no-generate docker start requires docker/.generated/env")
@@ -394,6 +402,57 @@ def _docker_container_state(container_name: str) -> str:
     return result.stdout.strip() or "unknown"
 
 
+def _normalize_log_target(target: str) -> str:
+    value = (target or "backend").strip().lower()
+    if value not in LOG_TARGETS:
+        raise SystemExit(
+            f"Unknown log target: {target}. Available: backend, frontend, gateway"
+        )
+    return value
+
+
+def _local_log_paths(cfg: dict, target: str) -> list[Path]:
+    if target in PROCESS_TARGETS:
+        return [_local_log_path(cfg, target)]
+    return []
+
+
+def _local_log_path(cfg: dict, target: str) -> Path:
+    alias = _log_dir() / f"{target}.log"
+    if alias.exists() or alias.is_symlink():
+        return alias
+    local = config.local_config(cfg)
+    current = process_status(target, _runtime_dir(), _log_dir(), int(local[target]["port"]))
+    return current.log_path
+
+
+def _tail_local_logs(paths: list[Path], lines: int, follow: bool) -> None:
+    if not paths:
+        return
+    for path in paths:
+        info(f"log file: {_display_path(path)}")
+    cmd = ["tail", "-n", str(lines)]
+    if follow:
+        cmd.append("-F")
+    cmd.extend(str(path) for path in paths)
+    _run_log_command(cmd)
+
+
+def _docker_single_container_logs(cfg: dict, target: str, lines: int, follow: bool) -> None:
+    if target == "backend":
+        container_name = _backend_container_name(cfg)
+    elif target == "frontend":
+        container_name = _frontend_container_name(cfg)
+    else:
+        container_name = _gateway_container_name(cfg)
+    info(f"container log: {container_name}")
+    cmd = ["docker", "logs", "--tail", str(lines)]
+    if follow:
+        cmd.append("-f")
+    cmd.append(container_name)
+    _run_log_command(cmd)
+
+
 def _start_gateway(cfg: dict) -> None:
     port = int(config.local_config(cfg)["gateway"]["port"])
     container_name = _gateway_container_name(cfg)
@@ -609,19 +668,47 @@ def _resolve_start_config_path(
     generate: bool,
     config_path: str | Path | None,
 ) -> Path:
-    if generate or config_path is not None:
-        resolved = config.resolve_config_path(config_path)
-        if not generate:
-            generated_path = config.generated_config_path()
-            if resolved != generated_path:
-                raise SystemExit(
-                    "--no-generate uses existing generated config files, but --config does not "
-                    f"match their source: config={_display_path(resolved)}, "
-                    f"generated_config_path={_display_path(generated_path)}. "
-                    "Run `just config-check --config <path>` first, or omit --config."
-                )
-        return resolved
-    return config.generated_config_path()
+    if not generate and config_path is not None:
+        raise SystemExit("--no-generate cannot be used with --config")
+    if not generate:
+        return config.generated_config_path()
+    return config.resolve_config_path(config_path)
+
+
+def _resolve_restart_config_path(
+    *,
+    generate: bool,
+    config_path: str | Path | None,
+) -> Path:
+    if not generate and config_path is not None:
+        raise SystemExit("--no-generate cannot be used with --config")
+    if not generate:
+        return config.generated_config_path()
+    if config_path is not None:
+        return config.resolve_config_path(config_path)
+    return config.active_config_path()
+
+
+def _load_restart_target_config(config_path: Path) -> None:
+    try:
+        config.load_config(config.CONFIG_MODE, config_path=config_path)
+        return
+    except SystemExit as exc:
+        generated_path = config.generated_config_path()
+        if config_path == generated_path and generated_path != config.DEFAULT_CONFIG_PATH:
+            info(
+                f"restart config file is missing: {_display_path(config_path)}; "
+                "using existing generated config files"
+            )
+            return
+        if config_path != config.DEFAULT_CONFIG_PATH:
+            info(
+                f"restart config file is missing: {_display_path(config_path)}; "
+                f"falling back to {_display_path(config.DEFAULT_CONFIG_PATH)}"
+            )
+            config.load_config(config.CONFIG_MODE, config_path=config.DEFAULT_CONFIG_PATH)
+            return
+        raise exc
 
 
 def start(
@@ -754,14 +841,33 @@ def status() -> None:
             _local_status_line(cfg, item)
 
 
+def logs(target: str = "backend", *, lines: int = 200, follow: bool = True) -> None:
+    target = _normalize_log_target(target)
+    if lines <= 0:
+        raise SystemExit("--lines must be greater than 0")
+    kind = _current_run_kind()
+    cfg = _cfg_with_generated_local_overrides(_load_existing_run_config())
+    info(
+        f"showing logs: run_kind={kind}, target={target}, "
+        f"lines={lines}, follow={'yes' if follow else 'no'}"
+    )
+    if kind == "docker":
+        _docker_single_container_logs(cfg, target, lines, follow)
+        return
+    if target == "gateway":
+        _docker_single_container_logs(cfg, target, lines, follow)
+        return
+    _tail_local_logs(_local_log_paths(cfg, target), lines, follow)
+
+
 def restart(
     *,
     generate: bool = True,
     config_path: str | Path | None = None,
 ) -> None:
-    resolved_config_path = _resolve_start_config_path(generate=generate, config_path=config_path)
+    resolved_config_path = _resolve_restart_config_path(generate=generate, config_path=config_path)
     if generate:
-        config.load_config(config.CONFIG_MODE, config_path=resolved_config_path)
+        _load_restart_target_config(resolved_config_path)
     kind = _current_run_kind(fallback_config_path=resolved_config_path)
     stop(fallback_config_path=resolved_config_path)
     start(kind, generate=generate, config_path=resolved_config_path)

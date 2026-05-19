@@ -1,6 +1,6 @@
 # 场景地图标注平台
 
-当前版本推进到 `信息配置-场景信息` 开发自测版。前端页面风格和应用外壳参考 `https://git.niimbot.info/data001/labelweb`，业务对象、状态、权限、接口和数据口径以 `scene_map_docs/开发设计文档.md` 为准。
+当前版本推进到 `信息配置-场景信息` 提测版。前端页面风格和应用外壳参考 `https://git.niimbot.info/data001/labelweb`，业务对象、状态、权限、接口和数据口径以 `scene_map_docs/开发设计文档.md` 为准。
 
 ## 当前范围
 
@@ -9,7 +9,7 @@
 - 项目列表、筛选、详情、新增、编辑、启用、停用、软删除。
 - 项目负责人和创建人来自认证中心应用用户快照；mock 与 unified 认证适配器对外接口一致。
 - 项目依赖数据源接入 ClickHouse，字段元数据支持数据库快照兜底。
-- 场景信息按一级分类、二级分类、三级分类三层实体持久化，支持列表筛选、候选查询、新增向导、编辑三级分类、删除三级分类和 CSV 导入校验/写入。
+- 场景信息按一级分类、二级分类、三级分类三层实体持久化，支持列表筛选、候选查询、新增向导、编辑三级分类、删除三级分类和 Excel 导入校验/写入。
 - 项目删除已增加场景分类引用保护：存在有效三级分类时只允许停用，不允许删除。
 - 权限按认证中心菜单、按钮、接口资源归一化，当前覆盖项目信息和场景信息。
 - 业务操作审计日志和服务运行实例记录已落库，运行实例记录由配置开关控制。
@@ -28,8 +28,10 @@
 backend/                 FastAPI 服务、Alembic 迁移、后端测试
 frontend/                Vue 前端、静态文件服务镜像、前端测试
 config/dev.toml          本地开发脚手架配置入口
+config/nacos_dev.toml    本地模拟 Nacos 配置适配器的联调示例
 config/bootstrap.env.schema.toml
                          bootstrap、本地密钥和本地测试变量契约
+db/ddl/                 DMS 建表 SQL 生成产物目录，SQL 不提交
 docker/                  本地 gateway 模拟和 docker compose 开发脚手架
 scripts/manager/         本地启动、测试、配置渲染脚本
 tests/                   跨前后端 smoke/e2e 和外部连通性测试
@@ -42,7 +44,7 @@ docs/                    部署、认证、运维变量和开发记录
 
 ```bash
 just install all
-just config-check
+just check-config
 ```
 
 热更新开发模式：
@@ -73,7 +75,7 @@ local gateway:    http://10.10.13.107:8080
 
 本地配置由 manager 渲染到 `backend/.generated/bootstrap.env`、`backend/.generated/backend.toml`、`frontend/.generated/env` 和 `docker/.generated/env`。后端只读取 bootstrap env，再通过 local 或 nacos 配置适配器读取完整配置；`provider=nacos` 时，生成的 `backend.toml` 可作为录入 Nacos `Data ID=backend` 的样例。运行态索引写入 `.generated/runtime.json`，日志写入 `logs/<run_id>/`，并通过 `logs/backend.log`、`logs/frontend.log` 指向当前热更新日志。
 
-`just start` 和 `just restart` 默认会重新生成配置。需要临时手工调整 `.generated`、`backend/.generated`、`frontend/.generated` 或 `docker/.generated` 下的产物进行验证时，可使用 `-nog`、`--no-generate` 或 `--skip-generate` 复用已有生成文件。未显式传 `--config` 时，`--no-generate` 会沿用 `.generated/runtime.json` 中记录的 `generated_config_path`：
+`just start` 默认使用 `./config/dev.toml` 生成配置并启动；`just restart` 默认使用上次启动记录的 `run_config_path` 重新生成配置并重启。需要临时手工调整 `.generated`、`backend/.generated`、`frontend/.generated` 或 `docker/.generated` 下的产物进行验证时，可使用 `-nog`、`--no-generate` 或 `--skip-generate` 复用已有生成文件；此时会沿用 `.generated/runtime.json` 中记录的 `generated_config_path`。`-nog` 与 `--config` 互斥：
 
 ```bash
 just start local --no-generate
@@ -82,10 +84,21 @@ just restart --no-generate
 
 `just stop` 和 `just status` 只根据当前运行态停止或查看服务，不会重新生成配置。
 
-`just config-check`、`just start`、`just restart` 可通过 `--config` 指定本地原始配置文件，默认是 `./config/dev.toml`：
+查看本地运行日志：
 
 ```bash
-just config-check --config ./config/dev.toml
+just logs
+just logs frontend
+just logs gateway -n 300
+just logs backend -nof
+```
+
+`just logs` 默认查看 backend 最近 200 行并实时刷新；`frontend` 查看前端日志，`gateway` 查看本地模拟网关或 docker gateway 容器日志，`-nof` / `--no-follow` 只查看尾部不持续刷新。
+
+`just check-config`、`just start`、`just restart` 可通过 `--config` 指定本地原始配置文件：
+
+```bash
+just check-config --config ./config/dev.toml
 just start local --config ./config/dev.toml
 just restart --config ./config/dev.toml
 ```
@@ -96,7 +109,7 @@ just restart --config ./config/dev.toml
 just clear
 ```
 
-`just clear` 会停止当前本地运行形态，并清理 `.generated/`、各发布单元 `.generated/`、`logs/`、前端 `dist/`、测试报告和缓存；不会删除 `backend/.env`、`node_modules`、`.venv` 或环境变量契约文档。
+`just clear` 会停止当前本地运行形态，并清理 `.generated/`、各发布单元 `.generated/`、`logs/`、`db/ddl/*.sql`、前端 `dist/`、测试报告和缓存；不会删除 `backend/.env`、`node_modules`、`.venv` 或环境变量契约文档。
 
 ## 测试
 
@@ -138,13 +151,26 @@ just test backend external -- -s
 
 ## 数据库
 
-当前 Alembic head 为 `20260518_001`。本地升级：
+当前 Alembic head 为 `20260518_002`。本地升级：
 
 ```bash
 just db-upgrade
+just db-upgrade --config ./config/dev.toml
 ```
 
-测试/生产数据库迁移不依赖根目录 manager。正式发布时，应在 backend 镜像或等价后端运行环境中注入 Nacos bootstrap 环境变量后执行 Alembic `upgrade head`。
+测试/生产数据库建表通过 DMS 执行 SQL，不直接运行 Alembic。生成当前最新版本空库初始化 SQL：
+
+```bash
+just db-ddl
+```
+
+生成从已落库版本升级到当前最新版本的增量 SQL：
+
+```bash
+just db-ddl upgrade 20260515_006
+```
+
+默认产物写入 `db/ddl/`，`head` 会解析为具体 Alembic 版本号，例如 `init_schema_20260518_002.sql`。`db/ddl/*.sql` 是生成产物，不提交源码仓库；DMS 执行约定见 `db/ddl/README.md`。
 
 ## 部署交付
 

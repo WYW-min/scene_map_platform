@@ -27,3 +27,4 @@ test-results/
 .DS_Store
 
 docs/_draft.md
+db/ddl/*.sql

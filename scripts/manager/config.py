@@ -287,6 +287,10 @@ def _render_backend_toml(
             int(dependency_health.get("initial_delay_seconds", 5)),
         ),
         _toml_line(
+            "success_log_interval_seconds",
+            int(dependency_health.get("success_log_interval_seconds", 1800)),
+        ),
+        _toml_line(
             "failure_log_interval_seconds",
             int(dependency_health.get("failure_log_interval_seconds", 300)),
         ),
@@ -426,6 +430,7 @@ def render_env(
     run_kind: str = "local",
     runtime_overrides: dict | None = None,
     config_path: str | Path | None = None,
+    update_runtime: bool = True,
 ) -> RenderedEnvPaths:
     if run_kind not in {"local", "docker"}:
         raise SystemExit(f"Unknown local run kind: {run_kind}. Available: local, docker")
@@ -495,7 +500,8 @@ def render_env(
     _write_env(paths.frontend, frontend_lines)
     _write_env(paths.docker, docker_lines)
     _remove_legacy_env(mode)
-    _update_runtime_paths(mode, run_kind, paths, resolved_config_path)
+    if update_runtime:
+        _update_runtime_paths(mode, run_kind, paths, resolved_config_path)
     return paths
 
 
@@ -518,6 +524,7 @@ def merged_env(
     runtime_overrides: dict | None = None,
     generate: bool = True,
     config_path: str | Path | None = None,
+    update_runtime: bool = True,
 ) -> dict[str, str]:
     env = os.environ.copy()
     env.pop("VIRTUAL_ENV", None)
@@ -527,6 +534,7 @@ def merged_env(
             run_kind=run_kind,
             runtime_overrides=runtime_overrides,
             config_path=config_path,
+            update_runtime=update_runtime,
         )
         if generate
         else RenderedEnvPaths(

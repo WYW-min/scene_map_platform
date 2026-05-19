@@ -273,14 +273,39 @@ def _playwright_test_args(
     filters: list[str] | None = None,
     passthrough_args: list[str] | None = None,
 ) -> list[str]:
-    args = ["npm", "run", f"test:{target}"]
-    filters = filters or []
+    args = ["npx", "playwright", "test", "--config", "playwright.config.ts"]
+    filters = _playwright_filter_args(target, filters or [])
     passthrough_args = passthrough_args or []
-    if filters or passthrough_args:
-        args.append("--")
-        args.extend(filters)
-        args.extend(passthrough_args)
+    args.extend(filters)
+    args.extend(passthrough_args)
     return args
+
+
+def _playwright_filter_args(target: str, filters: list[str]) -> list[str]:
+    base_dir = f"../tests/{target}"
+    if not filters:
+        return [base_dir]
+
+    resolved: list[str] = []
+    grep_values: list[str] = []
+    for raw_filter in filters:
+        value = raw_filter.strip()
+        if not value:
+            continue
+        if value.endswith(".spec.ts") and "/" not in value:
+            resolved.append(f"{base_dir}/{value}")
+        elif value.startswith("tests/"):
+            resolved.append(f"../{value}")
+        elif value.startswith("../") or "/" in value:
+            resolved.append(value)
+        else:
+            grep_values.append(value)
+
+    if grep_values:
+        resolved.insert(0, base_dir)
+        for value in grep_values:
+            resolved.extend(["--grep", value])
+    return resolved or [base_dir]
 
 
 def _run_test_command(

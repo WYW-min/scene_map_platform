@@ -1,0 +1,264 @@
+<script setup lang="ts">
+import {
+  DeleteOutlined,
+  HolderOutlined,
+  PlusOutlined,
+} from '@ant-design/icons-vue'
+import type { SelectProps } from 'ant-design-vue'
+import type { EditableDisplayField, ProjectFormState } from './types'
+
+defineProps<{
+  open: boolean
+  mode: 'create' | 'edit'
+  submitting: boolean
+  ownersLoading: boolean
+  fieldsLoading: boolean
+  projectForm: ProjectFormState
+  dataSourceSelectOptions: SelectProps['options']
+  ownerSelectOptions: SelectProps['options']
+  fieldSelectOptions: SelectProps['options']
+  draggedDisplayFieldName: string | null
+  displayFieldDropTargetName: string | null
+}>()
+
+const emit = defineEmits<{
+  'update:open': [value: boolean]
+  ok: []
+  ownerChange: [ownerId: string | undefined]
+  sourceChange: [sourceTable: string | undefined]
+  displayFieldDragStart: [event: DragEvent, field: EditableDisplayField]
+  displayFieldDragOver: [event: DragEvent, field: EditableDisplayField]
+  displayFieldDragLeave: [field: EditableDisplayField]
+  displayFieldDrop: [event: DragEvent, field: EditableDisplayField]
+  displayFieldDragEnd: []
+  addAnnotation: []
+  removeAnnotation: [rowId: number]
+  addResult: []
+  removeResult: [rowId: number]
+}>()
+</script>
+
+<template>
+  <a-modal
+    :open="open"
+    :title="mode === 'create' ? '新增项目信息' : '编辑项目信息'"
+    :confirm-loading="submitting"
+    width="900px"
+    ok-text="保存"
+    cancel-text="取消"
+    @update:open="emit('update:open', $event)"
+    @ok="emit('ok')"
+  >
+    <a-form class="project-config-form" layout="vertical">
+      <div class="form-section">
+        <div class="form-section-title">基础信息</div>
+        <div class="modal-form-row two-col">
+          <label class="modal-field required">
+            <span>项目名称</span>
+            <a-input
+              v-model:value="projectForm.projectName"
+              :disabled="mode === 'edit'"
+              allow-clear
+              show-count
+              :maxlength="20"
+              placeholder="全局唯一，不超过20个字符"
+            />
+          </label>
+          <label class="modal-field required">
+            <span>项目负责人</span>
+            <a-select
+              v-model:value="projectForm.ownerId"
+              allow-clear
+              show-search
+              :loading="ownersLoading"
+              option-filter-prop="label"
+              placeholder="请选择项目负责人"
+              :options="ownerSelectOptions"
+              @change="emit('ownerChange', $event as string | undefined)"
+            />
+          </label>
+        </div>
+        <div class="modal-form-row">
+          <label class="modal-field required">
+            <span>项目时间范围</span>
+            <a-range-picker
+              v-model:value="projectForm.dateRange"
+              format="YYYY-MM-DD"
+              style="width: 100%"
+              :placeholder="['开始日期', '结束日期']"
+            />
+          </label>
+        </div>
+        <div class="modal-form-row">
+          <label class="modal-field textarea-field">
+            <span>项目描述</span>
+            <a-textarea
+              v-model:value="projectForm.description"
+              :rows="3"
+              show-count
+              :maxlength="200"
+              placeholder="简要描述项目内容"
+            />
+          </label>
+        </div>
+      </div>
+
+      <div class="form-section">
+        <div class="form-section-title">业务信息</div>
+        <div class="modal-form-row two-col">
+          <label class="modal-field required">
+            <span>依赖数据源</span>
+            <a-select
+              v-model:value="projectForm.sourceTable"
+              allow-clear
+              show-search
+              option-filter-prop="label"
+              placeholder="请选择依赖数据源"
+              :options="dataSourceSelectOptions"
+              @change="emit('sourceChange', $event as string | undefined)"
+            />
+          </label>
+          <label class="modal-field">
+            <span>数据源描述</span>
+            <a-input
+              v-model:value="projectForm.sourceDescription"
+              allow-clear
+              show-count
+              :maxlength="200"
+              placeholder="选填，简要说明数据源用途或范围"
+            />
+          </label>
+        </div>
+
+        <div v-if="!projectForm.sourceTable" class="empty-config-hint compact">
+          请选择依赖数据源，以配置任务列表字段与标注项。
+        </div>
+
+        <div v-else class="business-config-expanded">
+          <div class="modal-form-row config-row">
+            <div class="modal-field required">
+              <span>任务列表字段</span>
+              <div class="config-control">
+                <div class="config-help">
+                  勾选需展示在任务列表中的字段，并可设置列表列展示别名（留空则用默认名）。
+                </div>
+                <a-spin :spinning="fieldsLoading">
+                  <div class="field-picker-list">
+                    <div
+                      v-for="field in projectForm.displayFieldRows"
+                      :key="field.source_field_name"
+                      class="field-picker-row"
+                      :class="{
+                        'is-checked': field.checked,
+                        'is-dragging': draggedDisplayFieldName === field.source_field_name,
+                        'is-drag-over': displayFieldDropTargetName === field.source_field_name,
+                      }"
+                      @dragover="emit('displayFieldDragOver', $event, field)"
+                      @dragleave="emit('displayFieldDragLeave', field)"
+                      @drop="emit('displayFieldDrop', $event, field)"
+                    >
+                      <span
+                        class="field-drag-handle"
+                        :draggable="field.checked"
+                        title="拖动调整展示顺序"
+                        @dragstart="emit('displayFieldDragStart', $event, field)"
+                        @dragend="emit('displayFieldDragEnd')"
+                      >
+                        <HolderOutlined />
+                      </span>
+                      <a-checkbox v-model:checked="field.checked" />
+                      <div class="field-tech-name">
+                        <strong>{{ field.source_field_name }}</strong>
+                      </div>
+                      <a-input
+                        v-model:value="field.display_alias"
+                        class="field-alias-input"
+                        :disabled="!field.checked"
+                        maxlength="120"
+                        placeholder="列表展示名"
+                      />
+                    </div>
+                  </div>
+                </a-spin>
+              </div>
+            </div>
+          </div>
+
+          <div class="modal-form-row config-row">
+            <div class="modal-field required">
+              <span>标注项</span>
+              <div class="config-control">
+                <div class="config-help">
+                  每项选择一个数据源字段，并填写标注弹窗内的展示名称（选填则使用字段默认名）。
+                </div>
+                <div class="dynamic-list">
+                  <div v-for="row in projectForm.annotationRows" :key="row.row_id" class="dynamic-row">
+                    <a-select
+                      v-model:value="row.source_field_name"
+                      class="dynamic-select"
+                      allow-clear
+                      show-search
+                      option-filter-prop="label"
+                      placeholder="数据源字段"
+                      :options="fieldSelectOptions"
+                    />
+                    <a-input
+                      v-model:value="row.item_alias"
+                      class="dynamic-input"
+                      maxlength="120"
+                      placeholder="标注项展示名称（选填）"
+                    />
+                    <a-button
+                      aria-label="删除标注项"
+                      size="small"
+                      type="text"
+                      :disabled="projectForm.annotationRows.length <= 1"
+                      @click="emit('removeAnnotation', row.row_id)"
+                    >
+                      <template #icon><DeleteOutlined /></template>
+                    </a-button>
+                  </div>
+                  <a-button type="dashed" block @click="emit('addAnnotation')">
+                    <template #icon><PlusOutlined /></template>
+                    增加标注项
+                  </a-button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="modal-form-row config-row">
+            <div class="modal-field required">
+              <span>标注结果</span>
+              <div class="config-control">
+                <div class="dynamic-list">
+                  <div v-for="row in projectForm.resultRows" :key="row.row_id" class="dynamic-row compact">
+                    <a-input
+                      v-model:value="row.result_name"
+                      class="dynamic-input"
+                      maxlength="80"
+                      placeholder="标注结果"
+                    />
+                    <a-button
+                      aria-label="删除标注结果"
+                      size="small"
+                      type="text"
+                      :disabled="projectForm.resultRows.length <= 1"
+                      @click="emit('removeResult', row.row_id)"
+                    >
+                      <template #icon><DeleteOutlined /></template>
+                    </a-button>
+                  </div>
+                  <a-button type="dashed" block @click="emit('addResult')">
+                    <template #icon><PlusOutlined /></template>
+                    增加标注结果项
+                  </a-button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </a-form>
+  </a-modal>
+</template>

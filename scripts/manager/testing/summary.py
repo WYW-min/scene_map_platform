@@ -137,7 +137,11 @@ def parse_test_item_counts(cmd: list[str], output: str) -> TestItemCounts | None
         return _parse_external_counts(output)
     if "pytest" in cmd:
         return _parse_pytest_counts(output)
-    if "test:smoke" in command_text or "test:e2e" in command_text:
+    if (
+        "test:smoke" in command_text
+        or "test:e2e" in command_text
+        or ("playwright" in command_text and " test " in f" {command_text} ")
+    ):
         return _parse_playwright_counts(output)
     if "npm" in cmd and "test" in cmd:
         return _parse_vitest_counts(output)

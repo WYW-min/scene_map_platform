@@ -70,6 +70,7 @@ def test_settings_reads_dependency_health_section() -> None:
                 "enabled": False,
                 "interval_seconds": 11,
                 "initial_delay_seconds": 2,
+                "success_log_interval_seconds": 22,
                 "failure_log_interval_seconds": 33,
             },
         }
@@ -80,6 +81,7 @@ def test_settings_reads_dependency_health_section() -> None:
     assert settings.dependency_health_check_enabled is False
     assert settings.dependency_health_check_interval_seconds == 11
     assert settings.dependency_health_check_initial_delay_seconds == 2
+    assert settings.dependency_health_success_log_interval_seconds == 22
     assert settings.dependency_health_failure_log_interval_seconds == 33
 
 
@@ -152,3 +154,31 @@ def test_dependency_health_summary_lists_failed_dependencies() -> None:
         "failed_dependencies": ["auth(unified)"],
         "failed_dependency_count": 1,
     }
+
+
+def test_periodic_success_log_uses_minimum_interval(monkeypatch) -> None:
+    result = DependencyHealthResult(
+        name="mysql",
+        provider="mysql",
+        status="healthy",
+        latency_ms=1.0,
+    )
+    dependency_health_task._LOG_STATES.clear()
+    monkeypatch.setattr(
+        dependency_health_task.settings,
+        "dependency_health_success_log_interval_seconds",
+        100,
+    )
+
+    monkeypatch.setattr(dependency_health_task.time, "monotonic", lambda: 10.0)
+    dependency_health_task.log_periodic_dependency_health_results([result])
+    state = dependency_health_task._LOG_STATES["mysql:mysql"]
+    assert state.last_success_at == 10.0
+
+    monkeypatch.setattr(dependency_health_task.time, "monotonic", lambda: 50.0)
+    dependency_health_task.log_periodic_dependency_health_results([result])
+    assert state.last_success_at == 10.0
+
+    monkeypatch.setattr(dependency_health_task.time, "monotonic", lambda: 120.0)
+    dependency_health_task.log_periodic_dependency_health_results([result])
+    assert state.last_success_at == 120.0
