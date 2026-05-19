@@ -1,0 +1,366 @@
+import {
+  expect,
+  test,
+  type APIRequestContext,
+  type APIResponse,
+  type Browser,
+  type BrowserContext,
+  type Page,
+} from '../playwright'
+import { loginByRealAuth, type AuthRoleCode } from '../support/iamAuth'
+
+type ApiEnvelope<T> = {
+  code: string
+  message: string
+  data: T
+}
+
+type OwnerOption = {
+  external_uid: string
+  display_name: string
+}
+
+type DataSourceOption = {
+  source_type: string
+  source_name: string
+  source_table: string
+  description: string
+}
+
+type DataSourceField = {
+  source_field_name: string
+  field_type: string
+  default_label: string
+}
+
+type ProjectDetail = {
+  id: number
+  project_name: string
+  project_code: string
+}
+
+type SceneCategory = {
+  level_1_id: number
+  level_1_name: string
+  level_2_id: number
+  level_2_name: string
+  level_3_id: number
+  level_3_name: string
+}
+
+type RuleDetail = {
+  id: number
+  rule_name: string
+  status: 'unpublished' | 'active' | 'offline'
+  current_version_label: string
+  versions: unknown[]
+}
+
+type RolePage = {
+  context: BrowserContext
+  page: Page
+}
+
+async function unwrapOk<T>(response: APIResponse): Promise<T> {
+  const body = (await response.json()) as ApiEnvelope<T>
+  expect(response.ok(), `${response.url()} -> ${response.status()}`).toBe(true)
+  expect(body.code).toBe('OK')
+  return body.data
+}
+
+async function unwrapBusinessError(response: APIResponse): Promise<ApiEnvelope<unknown>> {
+  expect(response.ok()).toBe(false)
+  return (await response.json()) as ApiEnvelope<unknown>
+}
+
+async function expectForbidden(response: APIResponse) {
+  const body = await unwrapBusinessError(response)
+  expect(response.status()).toBe(403)
+  expect(body.code).toBe('FORBIDDEN')
+}
+
+async function getJson<T>(request: APIRequestContext, path: string): Promise<T> {
+  return unwrapOk<T>(await request.get(path))
+}
+
+async function postJson<T>(request: APIRequestContext, path: string, data?: unknown): Promise<T> {
+  return unwrapOk<T>(await request.post(path, { data }))
+}
+
+async function patchJson<T>(request: APIRequestContext, path: string, data: unknown): Promise<T> {
+  return unwrapOk<T>(await request.patch(path, { data }))
+}
+
+async function newRolePage(browser: Browser, roleCode: AuthRoleCode): Promise<RolePage> {
+  const context = await browser.newContext()
+  const page = await context.newPage()
+  await loginByRealAuth(page, roleCode, '/standard-library')
+  return { context, page }
+}
+
+async function buildProjectPayload(request: APIRequestContext, runId: number) {
+  const owners = await getJson<OwnerOption[]>(request, '/api/v1/projects/owners')
+  const owner = owners.find((item) => item.display_name.includes('运营')) ?? owners[0]
+  expect(owner, '至少需要一个项目负责人候选').toBeTruthy()
+  const dataSources = await getJson<DataSourceOption[]>(request, '/api/v1/projects/data-sources')
+  const dataSource =
+    dataSources.find((item) => item.source_table === 'ODS_print_records') ?? dataSources[0]
+  const fields = await getJson<DataSourceField[]>(
+    request,
+    `/api/v1/projects/data-source-fields?source_identifier=${encodeURIComponent(
+      dataSource.source_table,
+    )}`,
+  )
+  const displayFields = fields.slice(0, 2)
+  const annotationField =
+    fields.find((item) => item.source_field_name === 'pred_industry') ?? fields[2]
+  return {
+    project_name: `PW标准规则项目${runId}`,
+    owner_id: owner.external_uid,
+    owner_name: owner.display_name,
+    start_date: '2026-05-01',
+    end_date: '2026-12-31',
+    description: `Playwright 标准规则项目 ${runId}`,
+    data_source: {
+      source_type: dataSource.source_type,
+      source_name: dataSource.source_name,
+      source_table: dataSource.source_table,
+      description: dataSource.description,
+    },
+    display_fields: displayFields.map((field, index) => ({
+      source_field_name: field.source_field_name,
+      field_type: field.field_type,
+      display_alias: field.default_label,
+      sort_order: index + 1,
+    })),
+    annotation_items: [
+      {
+        source_field_name: annotationField.source_field_name,
+        field_type: annotationField.field_type,
+        item_alias: annotationField.default_label,
+        sort_order: 1,
+      },
+    ],
+    result_options: [
+      { result_name: '通过', sort_order: 1 },
+      { result_name: '待定', sort_order: 2 },
+      { result_name: '不通过', sort_order: 3 },
+    ],
+  }
+}
+
+function buildScenePayload(projectId: number, runId: number) {
+  return {
+    project_id: projectId,
+    level_1: {
+      mode: 'new',
+      name: `PW规则一级${runId}`,
+      definition: `Playwright 标准规则一级分类 ${runId}`,
+    },
+    level_2: {
+      mode: 'new',
+      name: `PW规则二级${runId}`,
+      definition: `Playwright 标准规则二级分类 ${runId}`,
+    },
+    level_3_name: `PW规则三级${runId}`,
+    level_3_definition: `Playwright 标准规则三级分类 ${runId}`,
+    keywords: ['playwright', '规则'],
+    area: '中国大陆',
+    remark: 'Playwright 标准规则 E2E',
+  }
+}
+
+function buildRulePayload(projectId: number, level3Id: number, ruleName: string, publish = false) {
+  return {
+    project_id: projectId,
+    tertiary_category_id: level3Id,
+    rule_name: ruleName,
+    rule_type: 'deterministic',
+    reference_text: 'Playwright 标准规则 E2E',
+    publish,
+    items: [
+      {
+        source_field_name: 'print_content',
+        field_type: 'string',
+        field_label: '打印内容',
+        operator: '包含',
+        compare_value: '物流',
+        compare_value_end: '',
+        weight: 100,
+        logic_relation: '',
+        remark: '',
+        sort_order: 1,
+      },
+    ],
+  }
+}
+
+async function cleanupRule(request: APIRequestContext, ruleId: number | undefined) {
+  if (!ruleId) return
+  await request.post(`/api/v1/rules/${ruleId}/offline`, { failOnStatusCode: false })
+  await request.post(`/api/v1/rules/${ruleId}/delete`, { failOnStatusCode: false })
+}
+
+async function cleanupScene(request: APIRequestContext, level3Id: number | undefined) {
+  if (!level3Id) return
+  await request.post(`/api/v1/scene-categories/level-3/${level3Id}/delete`, {
+    failOnStatusCode: false,
+  })
+}
+
+async function cleanupProject(request: APIRequestContext, projectId: number | undefined) {
+  if (!projectId) return
+  await request.post(`/api/v1/projects/${projectId}/disable`, { failOnStatusCode: false })
+  await request.post(`/api/v1/projects/${projectId}/delete`, { failOnStatusCode: false })
+}
+
+test('标准规则库完整链路和角色权限', async ({ browser }) => {
+  const runId = Date.now()
+  const adminRole = await newRolePage(browser, 'admin')
+  const operatorRole = await newRolePage(browser, 'operator')
+  const generalRole = await newRolePage(browser, 'general')
+  let project: ProjectDetail | undefined
+  let scene: SceneCategory | undefined
+  let rule: RuleDetail | undefined
+  let importRule: RuleDetail | undefined
+
+  try {
+    project = await postJson<ProjectDetail>(
+      adminRole.page.request,
+      '/api/v1/projects',
+      await buildProjectPayload(adminRole.page.request, runId),
+    )
+    scene = await postJson<SceneCategory>(
+      adminRole.page.request,
+      '/api/v1/scene-categories',
+      buildScenePayload(project.id, runId),
+    )
+
+    await expect(adminRole.page.getByText('标准规则列表')).toBeVisible()
+    await expect(adminRole.page.getByRole('button', { name: /快速创建/ })).toBeVisible()
+    await expect(generalRole.page.getByRole('button', { name: /快速创建/ })).toHaveCount(0)
+
+    await expectForbidden(
+      await generalRole.page.request.post('/api/v1/rules', {
+        data: buildRulePayload(project.id, scene.level_3_id, `PW通用越权规则${runId}`),
+      }),
+    )
+
+    rule = await postJson<RuleDetail>(
+      operatorRole.page.request,
+      '/api/v1/rules',
+      buildRulePayload(project.id, scene.level_3_id, `PW标准规则${runId}`),
+    )
+    expect(rule.status).toBe('unpublished')
+    expect(rule.current_version_label).toBe('V1.0')
+
+    await expectForbidden(
+      await operatorRole.page.request.post(`/api/v1/rules/${rule.id}/delete`),
+    )
+
+    const published = await postJson<{ status: string }>(
+      adminRole.page.request,
+      `/api/v1/rules/${rule.id}/publish`,
+    )
+    expect(published.status).toBe('active')
+
+    const activeDelete = await adminRole.page.request.post(`/api/v1/rules/${rule.id}/delete`, {
+      failOnStatusCode: false,
+    })
+    expect(activeDelete.status()).toBe(400)
+
+    const offline = await postJson<{ status: string }>(
+      adminRole.page.request,
+      `/api/v1/rules/${rule.id}/offline`,
+    )
+    expect(offline.status).toBe('offline')
+
+    const republished = await postJson<{ status: string }>(
+      adminRole.page.request,
+      `/api/v1/rules/${rule.id}/publish`,
+    )
+    expect(republished.status).toBe('active')
+
+    const updatePayload = buildRulePayload(project.id, scene.level_3_id, rule.rule_name)
+    updatePayload.items = [
+      {
+        source_field_name: 'print_count',
+        field_type: 'int',
+        field_label: '打印张数',
+        operator: '大于',
+        compare_value: '0',
+        compare_value_end: '',
+        weight: 40,
+        logic_relation: 'and',
+        remark: '',
+        sort_order: 1,
+      },
+      {
+        source_field_name: 'print_content',
+        field_type: 'string',
+        field_label: '打印内容',
+        operator: '包含',
+        compare_value: '物流',
+        compare_value_end: '',
+        weight: 40,
+        logic_relation: '',
+        remark: '',
+        sort_order: 2,
+      },
+    ]
+    rule = await patchJson<RuleDetail>(adminRole.page.request, `/api/v1/rules/${rule.id}`, updatePayload)
+    expect(rule.current_version_label).toBe('V1.1')
+    expect(rule.versions.length).toBeGreaterThanOrEqual(2)
+
+    const validateImport = await postJson<{
+      import_batch_id: string
+      summary: { total: number; valid: number }
+    }>(operatorRole.page.request, '/api/v1/rules/import/validate', {
+      rows: [
+        {
+          project_id: project.id,
+          project_reference: project.project_code,
+          level_1_name: scene.level_1_name,
+          level_2_name: scene.level_2_name,
+          level_3_name: scene.level_3_name,
+          rule_name: `PW导入标准规则${runId}`,
+          rule_type: '确定性',
+          item_order: 1,
+          source_field_name: 'print_content',
+          operator: '包含',
+          compare_value: '物流',
+          weight: 100,
+          logic_relation: '',
+          remark: '',
+        },
+      ],
+    })
+    expect(validateImport.summary.valid).toBe(1)
+    await postJson<{ created_rules: number }>(
+      operatorRole.page.request,
+      '/api/v1/rules/import/commit',
+      { import_batch_id: validateImport.import_batch_id },
+    )
+    const importedList = await getJson<{ items: RuleDetail[]; total: number }>(
+      adminRole.page.request,
+      `/api/v1/rules?project_id=${project.id}&keyword=${encodeURIComponent(
+        `PW导入标准规则${runId}`,
+      )}`,
+    )
+    expect(importedList.total).toBe(1)
+    importRule = importedList.items[0]
+
+    await adminRole.page.goto('/standard-library')
+    await expect(adminRole.page.getByText('标准规则列表')).toBeVisible()
+  } finally {
+    await cleanupRule(adminRole.page.request, importRule?.id)
+    await cleanupRule(adminRole.page.request, rule?.id)
+    await cleanupScene(adminRole.page.request, scene?.level_3_id)
+    await cleanupProject(adminRole.page.request, project?.id)
+    await Promise.all([
+      adminRole.context.close(),
+      operatorRole.context.close(),
+      generalRole.context.close(),
+    ])
+  }
+})

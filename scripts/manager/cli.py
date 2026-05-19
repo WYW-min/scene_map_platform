@@ -15,11 +15,7 @@ def main() -> None:
         p = sub.add_parser(name)
         p.add_argument("target", nargs="?", default="all")
 
-    for name in ("config-check", "check-config"):
-        p = sub.add_parser(name)
-        p.add_argument("-c", "--config", default=None)
-
-    p = sub.add_parser("env-check")
+    p = sub.add_parser("check-config")
     p.add_argument("-c", "--config", default=None)
 
     sub.add_parser("clear")
@@ -75,10 +71,8 @@ def main() -> None:
     match args.command:
         case "install":
             services.install(args.target)
-        case "config-check" | "check-config":
+        case "check-config":
             services.config_check(config_path=args.config)
-        case "env-check":
-            services.env_check(config_path=args.config)
         case "clear":
             services.clear()
         case "start":

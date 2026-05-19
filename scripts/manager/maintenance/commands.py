@@ -132,11 +132,6 @@ def config_check(config_path: str | Path | None = None) -> None:
     info(f"check-config passed ({result.checked_items} items)")
 
 
-def env_check(config_path: str | Path | None = None) -> None:
-    info("env-check is an alias of check-config")
-    config_check(config_path=config_path)
-
-
 def clear() -> None:
     info("clear stopping current local run before removing generated files")
     stop()

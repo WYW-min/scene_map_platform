@@ -2,7 +2,9 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import SceneInformationPage from '../../src/pages/SceneInformationPage.vue'
 import * as sceneApi from '../../src/api/sceneCategories'
+import * as projectApi from '../../src/api/projects'
 import type { SceneCategoryItem } from '../../src/api/sceneCategories'
+import { clearProjectContextForTest } from '../../src/session/projectContext'
 import { setSessionSnapshotForTest } from '../../src/session/sessionState'
 
 vi.mock('../../src/api/sceneCategories', () => ({
@@ -16,6 +18,10 @@ vi.mock('../../src/api/sceneCategories', () => ({
   deleteSceneCategory: vi.fn(),
   validateSceneCategoryImportFile: vi.fn(),
   commitSceneCategoryImport: vi.fn(),
+}))
+
+vi.mock('../../src/api/projects', () => ({
+  fetchProjectOptions: vi.fn(),
 }))
 
 const sampleRow: SceneCategoryItem = {
@@ -85,6 +91,7 @@ const stubs = {
 describe('SceneInformationPage', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    clearProjectContextForTest()
     setSessionSnapshotForTest({
       authenticated: true,
       session: {
@@ -100,7 +107,7 @@ describe('SceneInformationPage', () => {
         apis: [],
       },
     })
-    vi.mocked(sceneApi.fetchProjectOptions).mockResolvedValue([
+    vi.mocked(projectApi.fetchProjectOptions).mockResolvedValue([
       {
         id: 1,
         name: '客服语义场景地图',
@@ -126,7 +133,7 @@ describe('SceneInformationPage', () => {
 
     await flushPromises()
 
-    expect(sceneApi.fetchProjectOptions).toHaveBeenCalledOnce()
+    expect(projectApi.fetchProjectOptions).toHaveBeenCalledOnce()
     expect(sceneApi.fetchSceneCategories).toHaveBeenCalledWith({
       projectId: 1,
       level1Name: undefined,
@@ -135,7 +142,7 @@ describe('SceneInformationPage', () => {
       createdBy: undefined,
       area: undefined,
     })
-    expect(wrapper.text()).toContain('当前项目')
+    expect(wrapper.text()).toContain('场景分类列表')
     expect(wrapper.text()).toContain('物流进度查询')
   })
 

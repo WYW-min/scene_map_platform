@@ -3,6 +3,7 @@ import {
   createProject,
   fetchDataSourceFields,
   fetchProjectOwners,
+  fetchProjectOptions,
   fetchProjects,
   type ProjectList,
   type ProjectSavePayload,
@@ -66,6 +67,14 @@ describe('project api client', () => {
     await fetchProjectOwners()
 
     expect(fetchMock.mock.calls[0][0]).toBe('/api/v1/projects/owners')
+  })
+
+  it('requests enabled project options for global project context', async () => {
+    const fetchMock = mockFetch([])
+
+    await fetchProjectOptions()
+
+    expect(fetchMock.mock.calls[0][0]).toBe('/api/v1/projects/options')
   })
 
   it('posts project payload to create endpoint', async () => {

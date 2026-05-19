@@ -8,17 +8,8 @@ manager := "uv run python scripts/manage.py"
 install target="all":
     {{manager}} install {{target}}
 
-config-check *args:
-    {{manager}} config-check {{args}}
-
 check-config *args:
     {{manager}} check-config {{args}}
-
-check_config *args:
-    {{manager}} check-config {{args}}
-
-env-check *args:
-    {{manager}} env-check {{args}}
 
 clear:
     {{manager}} clear

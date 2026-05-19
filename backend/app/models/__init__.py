@@ -13,6 +13,7 @@ from app.models.projects import (
     SceneCategorySecondary,
     SceneCategoryTertiary,
 )
+from app.models.rules import StandardRule, StandardRuleItem, StandardRuleVersion
 from app.models.system import SysDictItem, SysDictType
 
 __all__ = [
@@ -27,6 +28,9 @@ __all__ = [
     "SceneCategoryPrimary",
     "SceneCategorySecondary",
     "SceneCategoryTertiary",
+    "StandardRule",
+    "StandardRuleItem",
+    "StandardRuleVersion",
     "SysDictItem",
     "SysDictType",
     "SysLogRuntimeInstance",

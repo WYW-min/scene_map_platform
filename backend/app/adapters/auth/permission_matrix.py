@@ -1,0 +1,261 @@
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+from app.adapters.auth.resource_catalog import API_RESOURCES, BUTTON_RESOURCES, MENU_RESOURCES
+
+ROLE_GENERAL = "general"
+ROLE_OPERATOR = "operator"
+ROLE_ADMIN = "admin"
+
+
+@dataclass(frozen=True)
+class PermissionContract:
+    role_code: str
+    expected_buttons: frozenset[str]
+    expected_apis: frozenset[str]
+    forbidden_buttons: frozenset[str]
+    forbidden_apis: frozenset[str]
+
+
+@dataclass(frozen=True)
+class ModulePermissionSpec:
+    module_code: str
+    required_menu_keys: frozenset[str]
+    menu_key: str
+    button_keys: frozenset[str]
+
+
+BUTTON_API_KEYS = {
+    "project_view": [
+        "project_list",
+        "project_options",
+        "project_detail",
+    ],
+    "project_create": [
+        "project_data_sources",
+        "project_data_source_fields",
+        "project_create",
+    ],
+    "project_edit": [
+        "project_detail",
+        "project_data_sources",
+        "project_source_fields",
+        "project_update",
+    ],
+    "project_status": [
+        "project_enable",
+        "project_disable",
+    ],
+    "project_delete": [
+        "project_delete",
+    ],
+    "scene_view": [
+        "project_options",
+        "scene_list",
+        "scene_level_1",
+        "scene_level_2",
+    ],
+    "scene_create": [
+        "scene_create",
+    ],
+    "scene_import": [
+        "scene_import_template",
+        "scene_import_validate",
+        "scene_import_commit",
+    ],
+    "scene_edit": [
+        "scene_update",
+    ],
+    "scene_delete": [
+        "scene_delete",
+    ],
+    "rule_view": [
+        "project_options",
+        "rule_category_paths",
+        "rule_field_candidates",
+        "rule_list",
+        "rule_detail",
+    ],
+    "rule_create": [
+        "rule_create",
+    ],
+    "rule_import": [
+        "rule_import_template",
+        "rule_import_validate",
+        "rule_import_commit",
+    ],
+    "rule_edit": [
+        "rule_update",
+    ],
+    "rule_status": [
+        "rule_publish",
+        "rule_offline",
+    ],
+    "rule_delete": [
+        "rule_delete",
+    ],
+}
+
+ROLE_RESOURCE_KEYS = {
+    ROLE_GENERAL: {
+        "menus": ["information", "projects", "scenes", "standard_library"],
+        "buttons": ["project_view", "scene_view", "rule_view"],
+    },
+    ROLE_OPERATOR: {
+        "menus": ["information", "projects", "scenes", "standard_library"],
+        "buttons": [
+            "project_view",
+            "project_create",
+            "project_edit",
+            "project_status",
+            "scene_view",
+            "scene_create",
+            "scene_import",
+            "scene_edit",
+            "rule_view",
+            "rule_create",
+            "rule_import",
+            "rule_edit",
+            "rule_status",
+        ],
+    },
+    ROLE_ADMIN: {
+        "menus": ["information", "projects", "scenes", "standard_library"],
+        "buttons": [
+            "project_view",
+            "project_create",
+            "project_edit",
+            "project_status",
+            "project_delete",
+            "scene_view",
+            "scene_create",
+            "scene_import",
+            "scene_edit",
+            "scene_delete",
+            "rule_view",
+            "rule_create",
+            "rule_import",
+            "rule_edit",
+            "rule_status",
+            "rule_delete",
+        ],
+    },
+}
+
+MODULE_PERMISSION_SPECS = (
+    ModulePermissionSpec(
+        module_code="information_project",
+        required_menu_keys=frozenset({"information", "projects"}),
+        menu_key="projects",
+        button_keys=frozenset(
+            {
+                "project_view",
+                "project_create",
+                "project_edit",
+                "project_status",
+                "project_delete",
+            }
+        ),
+    ),
+    ModulePermissionSpec(
+        module_code="information_scene",
+        required_menu_keys=frozenset({"information", "scenes"}),
+        menu_key="scenes",
+        button_keys=frozenset(
+            {
+                "scene_view",
+                "scene_create",
+                "scene_import",
+                "scene_edit",
+                "scene_delete",
+            }
+        ),
+    ),
+    ModulePermissionSpec(
+        module_code="standard_rule",
+        required_menu_keys=frozenset({"standard_library"}),
+        menu_key="standard_library",
+        button_keys=frozenset(
+            {
+                "rule_view",
+                "rule_create",
+                "rule_import",
+                "rule_edit",
+                "rule_status",
+                "rule_delete",
+            }
+        ),
+    ),
+)
+
+
+def unique_ordered(items: list[str]) -> list[str]:
+    seen: set[str] = set()
+    result: list[str] = []
+    for item in items:
+        if item in seen:
+            continue
+        seen.add(item)
+        result.append(item)
+    return result
+
+
+def api_keys_for_buttons(button_keys: list[str]) -> list[str]:
+    api_keys: list[str] = []
+    for button_key in button_keys:
+        api_keys.extend(BUTTON_API_KEYS.get(button_key, []))
+    return unique_ordered(api_keys)
+
+
+def api_codes_for_keys(api_keys: set[str] | frozenset[str] | list[str]) -> frozenset[str]:
+    return frozenset(API_RESOURCES[key]["code"] for key in api_keys)
+
+
+def button_codes_for_keys(button_keys: set[str] | frozenset[str] | list[str]) -> frozenset[str]:
+    return frozenset(BUTTON_RESOURCES[key]["code"] for key in button_keys)
+
+
+def menu_codes_for_keys(menu_keys: set[str] | frozenset[str] | list[str]) -> frozenset[str]:
+    return frozenset(MENU_RESOURCES[key]["code"] for key in menu_keys)
+
+
+def module_api_keys(module_spec: ModulePermissionSpec) -> frozenset[str]:
+    return frozenset(api_keys_for_buttons(list(module_spec.button_keys)))
+
+
+def module_button_codes(module_spec: ModulePermissionSpec) -> frozenset[str]:
+    return button_codes_for_keys(module_spec.button_keys)
+
+
+def module_api_codes(module_spec: ModulePermissionSpec) -> frozenset[str]:
+    return api_codes_for_keys(module_api_keys(module_spec))
+
+
+ROLE_API_KEYS = {
+    role_code: api_keys_for_buttons(resources["buttons"])
+    for role_code, resources in ROLE_RESOURCE_KEYS.items()
+}
+
+
+def _contract_for_role(role_code: str) -> PermissionContract:
+    expected_buttons = button_codes_for_keys(ROLE_RESOURCE_KEYS[role_code]["buttons"])
+    expected_apis = api_codes_for_keys(ROLE_API_KEYS[role_code])
+    all_module_buttons: set[str] = set()
+    all_module_apis: set[str] = set()
+    for module_spec in MODULE_PERMISSION_SPECS:
+        all_module_buttons.update(module_button_codes(module_spec))
+        all_module_apis.update(module_api_codes(module_spec))
+    return PermissionContract(
+        role_code=role_code,
+        expected_buttons=expected_buttons,
+        expected_apis=expected_apis,
+        forbidden_buttons=frozenset(all_module_buttons - expected_buttons),
+        forbidden_apis=frozenset(all_module_apis - expected_apis),
+    )
+
+
+ROLE_PERMISSION_CONTRACTS = tuple(
+    _contract_for_role(role_code)
+    for role_code in (ROLE_GENERAL, ROLE_OPERATOR, ROLE_ADMIN)
+)

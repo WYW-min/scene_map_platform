@@ -1,16 +1,14 @@
 import { apiGet, apiPatch, apiPost, apiPostForm } from './client'
+import {
+  fetchProjectOptions as fetchSharedProjectOptions,
+  type ProjectOption,
+} from './projects'
 
 export const sceneAreas = ['中国大陆', '中国非大陆', '海外'] as const
 
 export type SceneArea = (typeof sceneAreas)[number]
 
-export type ProjectOption = {
-  id: number
-  name: string
-  project_code: string
-  owner_name: string
-  status: string
-}
+export type { ProjectOption }
 
 export type CategoryCandidate = {
   id: number
@@ -115,8 +113,7 @@ export type ImportCommitResult = {
 }
 
 export async function fetchProjectOptions(): Promise<ProjectOption[]> {
-  const resp = await apiGet<ProjectOption[]>('/api/v1/projects/options')
-  return resp.data
+  return fetchSharedProjectOptions()
 }
 
 export async function fetchSceneCategories(

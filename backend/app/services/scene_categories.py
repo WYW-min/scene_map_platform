@@ -14,6 +14,7 @@ from app.domains.enums import ProjectStatus
 from app.domains.scene_categories import AREA_VALUES, join_keywords, split_keywords
 from app.models.projects import Project, SceneCategoryPrimary, SceneCategorySecondary, SceneCategoryTertiary
 from app.repositories.scene_categories import SceneCategoryRepository
+from app.repositories.standard_rules import StandardRuleRepository
 from app.schemas.scene_categories import (
     CategoryCandidate,
     ImportErrorItem,
@@ -210,6 +211,8 @@ class SceneCategoryService:
         level_3 = self.repo.get_level_3(level_3_id)
         if level_3 is None:
             raise SceneMapError("NOT_FOUND", "三级分类不存在", status_code=404)
+        if StandardRuleRepository(self.db).has_rule_for_tertiary_category(level_3_id):
+            raise SceneMapError("INVALID_STATE", "三级分类已被标准规则引用，不允许删除")
         item = self._to_item_from_level_3(level_3)
         self.repo.soft_delete_level_3(level_3, actor_id=actor.user_id, actor_name=actor.display_name)
         self._record_scene_audit(

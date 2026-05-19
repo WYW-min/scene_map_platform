@@ -4,6 +4,7 @@ import LoginPage from '../pages/LoginPage.vue'
 import ModulePlaceholder from '../pages/ModulePlaceholder.vue'
 import ProjectInformationPage from '../pages/ProjectInformationPage.vue'
 import SceneInformationPage from '../pages/SceneInformationPage.vue'
+import StandardRulePage from '../pages/StandardRulePage.vue'
 
 const DEFAULT_ENTRY_PATH = '/information'
 
@@ -62,12 +63,8 @@ export const router = createRouter({
     },
     {
       path: '/standard-library',
-      component: ModulePlaceholder,
+      component: StandardRulePage,
       meta: { menuCode: 'menu.standard_library' },
-      props: {
-        title: '标准规则库',
-        subtitle: '后续模块占位。',
-      },
     },
     {
       path: '/analysis',

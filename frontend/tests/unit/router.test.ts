@@ -16,6 +16,13 @@ describe('router', () => {
     expect(resolved.path).toBe('/information/scenes')
   })
 
+  it('registers standard rule library route', () => {
+    const resolved = router.resolve('/standard-library')
+
+    expect(resolved.matched).toHaveLength(1)
+    expect(resolved.path).toBe('/standard-library')
+  })
+
   it('keeps information parent route as root redirect target', () => {
     const route = router.getRoutes().find((item) => item.path === '/')
 

@@ -1,17 +1,18 @@
 # 场景地图标注平台
 
-当前版本推进到 `信息配置-场景信息` 提测版。前端页面风格和应用外壳参考 `https://git.niimbot.info/data001/labelweb`，业务对象、状态、权限、接口和数据口径以 `scene_map_docs/开发设计文档.md` 为准。
+当前版本推进到 `标准规则库` 开发版。前端页面风格和应用外壳参考 `https://git.niimbot.info/data001/labelweb`，业务对象、状态、权限、接口和数据口径以 `scene_map_docs/开发设计文档.md` 为准。
 
 ## 当前范围
 
-当前已实现 `信息配置 / 项目信息` 与 `信息配置 / 场景信息` 的基础闭环：
+当前已实现 `信息配置 / 项目信息`、`信息配置 / 场景信息` 与 `标准规则库` 的基础闭环：
 
 - 项目列表、筛选、详情、新增、编辑、启用、停用、软删除。
 - 项目负责人和创建人来自认证中心应用用户快照；mock 与 unified 认证适配器对外接口一致。
 - 项目依赖数据源接入 ClickHouse，字段元数据支持数据库快照兜底。
 - 场景信息按一级分类、二级分类、三级分类三层实体持久化，支持列表筛选、候选查询、新增向导、编辑三级分类、删除三级分类和 Excel 导入校验/写入。
-- 项目删除已增加场景分类引用保护：存在有效三级分类时只允许停用，不允许删除。
-- 权限按认证中心菜单、按钮、接口资源归一化，当前覆盖项目信息和场景信息。
+- 标准规则库按规则主体、规则版本、规则项三层持久化，支持列表筛选、详情、快速创建、编辑生成新版本、发布、下线、删除策略和 Excel 导入校验/写入。
+- 项目删除已增加场景分类引用保护；三级分类被标准规则引用时拒绝删除。
+- 权限按认证中心菜单、按钮、接口资源归一化，当前覆盖项目信息、场景信息和标准规则库。
 - 业务操作审计日志和服务运行实例记录已落库，运行实例记录由配置开关控制。
 
 ## 技术栈
@@ -119,10 +120,13 @@ just clear
 just test all
 just test backend api test_projects.py -q
 just test backend api test_scene_categories.py -q
+just test backend api test_standard_rules.py -q
 just test frontend unit projects.api.test.ts
 just test frontend unit sceneCategories.api.test.ts
+just test frontend unit standardRules.api.test.ts
 just test frontend pages ProjectInformationPage.test.ts
 just test frontend pages SceneInformationPage.test.ts
+just test frontend pages StandardRulePage.test.ts
 just test backend external test_unified_auth_contract.py -q
 just test smoke
 just test e2e
@@ -136,11 +140,13 @@ frontend/tests                        前端 API 封装、页面组件、路由�
 tests/external_connectivity.py        外部连通性测试
 tests/smoke/information_project.*     项目信息真实链路只读冒烟
 tests/smoke/information_scene.*       场景信息真实链路只读冒烟
+tests/smoke/standard_rule.*           标准规则库真实链路只读冒烟
 tests/e2e/information_project.*       项目信息真实链路新增、编辑、停用、删除回归
 tests/e2e/information_scene.*         场景信息真实链路新增、编辑、导入、删除和权限回归
+tests/e2e/standard_rule.*             标准规则库状态机、导入和权限回归
 ```
 
-根级 `smoke/e2e` 只作为提测前本地自测，强制使用真实统一认证中心和真实 ClickHouse。`e2e` 会写入并清理项目信息、场景信息测试数据，不面向正式测试/生产环境执行。
+根级 `smoke/e2e` 只作为提测前本地自测，强制使用真实统一认证中心和真实 ClickHouse。`e2e` 会写入并清理项目信息、场景信息、标准规则库测试数据，不面向正式测试/生产环境执行。
 
 `just test` 支持把尾部参数继续传给测试命令，例如：
 
@@ -151,7 +157,7 @@ just test backend external -- -s
 
 ## 数据库
 
-当前 Alembic head 为 `20260518_002`。本地升级：
+当前 Alembic head 为 `20260519_001`。本地升级：
 
 ```bash
 just db-upgrade
@@ -170,7 +176,7 @@ just db-ddl
 just db-ddl upgrade 20260515_006
 ```
 
-默认产物写入 `db/ddl/`，`head` 会解析为具体 Alembic 版本号，例如 `init_schema_20260518_002.sql`。`db/ddl/*.sql` 是生成产物，不提交源码仓库；DMS 执行约定见 `db/ddl/README.md`。
+默认产物写入 `db/ddl/`，`head` 会解析为具体 Alembic 版本号，例如 `init_schema_20260519_001.sql`。`db/ddl/*.sql` 是生成产物，不提交源码仓库；DMS 执行约定见 `db/ddl/README.md`。
 
 ## 部署交付
 
@@ -207,8 +213,10 @@ docs/部署环境变量说明.md                    测试/生产部署边界和
 docs/运维环境变量清单.md                    由 config/bootstrap.env.schema.toml 生成的运维录入清单
 docs/认证配置建议_信息配置-项目信息.md      当前模块认证中心菜单、按钮、接口配置建议
 docs/认证配置建议_信息配置-场景信息.md      场景信息认证中心菜单、按钮、接口配置建议
+docs/认证配置建议_标准规则库.md            标准规则库认证中心菜单、按钮、接口配置建议
 docs/认证中心注册配置.md                    开发/测试/生产认证中心应用注册建议
 docs/记录.md                                已固化的设计经验、命名规则和测试口径
+docs/命令使用说明.md                        just 启停、配置、日志、测试、数据库命令说明
 tests/README.md                             根级 smoke/e2e 用例说明
 config/README.md                            本地配置和环境变量契约说明
 ```

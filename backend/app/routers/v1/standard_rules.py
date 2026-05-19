@@ -1,0 +1,200 @@
+from __future__ import annotations
+
+from fastapi import APIRouter, Depends, Request, Response
+from sqlalchemy.orm import Session
+from starlette.datastructures import UploadFile
+
+from app.core.exceptions import SceneMapError
+from app.core.permission_guard import require_api_permission
+from app.core.responses import api_response
+from app.core.session_store import SessionSnapshot
+from app.db import get_db
+from app.routers.v1.projects import actor_from_session, audit_context_from_request
+from app.schemas.standard_rules import (
+    StandardRuleCreate,
+    StandardRuleImportCommitRequest,
+    StandardRuleImportValidateRequest,
+    StandardRuleUpdate,
+)
+from app.services.standard_rules import StandardRuleService
+
+router = APIRouter(prefix="/rules", tags=["standard-rules"])
+
+
+@router.get("/projects", dependencies=[Depends(require_api_permission("api.rule.projects"))])
+def rule_project_options(db: Session = Depends(get_db)) -> dict:
+    items = [item.model_dump() for item in StandardRuleService(db).list_projects()]
+    return api_response(items)
+
+
+@router.get(
+    "/category-paths",
+    dependencies=[Depends(require_api_permission("api.rule.category_paths"))],
+)
+def rule_category_paths(project_id: int, db: Session = Depends(get_db)) -> dict:
+    items = [item.model_dump() for item in StandardRuleService(db).list_category_paths(project_id)]
+    return api_response(items)
+
+
+@router.get(
+    "/field-candidates",
+    dependencies=[Depends(require_api_permission("api.rule.field_candidates"))],
+)
+def rule_field_candidates(project_id: int, db: Session = Depends(get_db)) -> dict:
+    items = [item.model_dump() for item in StandardRuleService(db).list_field_candidates(project_id)]
+    return api_response(items)
+
+
+@router.get("", dependencies=[Depends(require_api_permission("api.rule.list"))])
+def rule_list(
+    project_id: int | None = None,
+    level_1_id: int | None = None,
+    level_2_id: int | None = None,
+    level_3_id: int | None = None,
+    status: str | None = None,
+    created_by: str | None = None,
+    keyword: str | None = None,
+    page: int = 1,
+    page_size: int = 20,
+    db: Session = Depends(get_db),
+) -> dict:
+    data = StandardRuleService(db).list_rules(
+        project_id=project_id,
+        level_1_id=level_1_id,
+        level_2_id=level_2_id,
+        level_3_id=level_3_id,
+        status=status,
+        created_by=created_by,
+        keyword=keyword,
+        page=page,
+        page_size=page_size,
+    )
+    return api_response(data.model_dump())
+
+
+@router.get("/import-template", dependencies=[Depends(require_api_permission("api.rule.import_template"))])
+def import_template() -> Response:
+    return Response(
+        content=StandardRuleService.build_import_template(),
+        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        headers={"Content-Disposition": 'attachment; filename="standard_rules_template.xlsx"'},
+    )
+
+
+@router.post("/import/validate", dependencies=[Depends(require_api_permission("api.rule.import_validate"))])
+async def validate_import(request: Request, db: Session = Depends(get_db)) -> dict:
+    service = StandardRuleService(db)
+    content_type = request.headers.get("content-type", "")
+    if content_type.startswith("multipart/form-data"):
+        form = await request.form()
+        file = form.get("file")
+        if not isinstance(file, UploadFile):
+            raise SceneMapError("INVALID_PARAM", "请上传标准规则导入文件")
+        result = service.validate_import_file(content=await file.read(), filename=file.filename or "")
+    else:
+        payload = StandardRuleImportValidateRequest.model_validate(await request.json())
+        result = service.validate_import(payload.rows)
+    if not result["valid"]:
+        return api_response(result, code="IMPORT_VALIDATION_ERROR", message="导入校验失败")
+    return api_response(result)
+
+
+@router.post("/import/commit")
+def commit_import(
+    payload: StandardRuleImportCommitRequest,
+    request: Request,
+    snapshot: SessionSnapshot = Depends(require_api_permission("api.rule.import_commit")),
+    db: Session = Depends(get_db),
+) -> dict:
+    result = StandardRuleService(db).commit_import(
+        payload.import_batch_id,
+        actor=actor_from_session(snapshot),
+        request_context=audit_context_from_request(request),
+    )
+    return api_response(result)
+
+
+@router.get("/{rule_id}", dependencies=[Depends(require_api_permission("api.rule.detail"))])
+def rule_detail(rule_id: int, db: Session = Depends(get_db)) -> dict:
+    return api_response(StandardRuleService(db).get_rule_detail(rule_id).model_dump())
+
+
+@router.post("")
+def create_rule(
+    payload: StandardRuleCreate,
+    request: Request,
+    snapshot: SessionSnapshot = Depends(require_api_permission("api.rule.create")),
+    db: Session = Depends(get_db),
+) -> dict:
+    item = StandardRuleService(db).create_rule(
+        payload,
+        actor=actor_from_session(snapshot),
+        request_context=audit_context_from_request(request),
+    )
+    return api_response(item.model_dump())
+
+
+@router.patch("/{rule_id}")
+def update_rule(
+    rule_id: int,
+    payload: StandardRuleUpdate,
+    request: Request,
+    snapshot: SessionSnapshot = Depends(require_api_permission("api.rule.update")),
+    db: Session = Depends(get_db),
+) -> dict:
+    item = StandardRuleService(db).update_rule(
+        rule_id,
+        payload,
+        actor=actor_from_session(snapshot),
+        request_context=audit_context_from_request(request),
+    )
+    return api_response(item.model_dump())
+
+
+@router.post("/{rule_id}/publish")
+def publish_rule(
+    rule_id: int,
+    request: Request,
+    snapshot: SessionSnapshot = Depends(require_api_permission("api.rule.publish")),
+    db: Session = Depends(get_db),
+) -> dict:
+    return api_response(
+        StandardRuleService(db).publish_rule(
+            rule_id,
+            actor=actor_from_session(snapshot),
+            request_context=audit_context_from_request(request),
+        )
+    )
+
+
+@router.post("/{rule_id}/offline")
+def offline_rule(
+    rule_id: int,
+    request: Request,
+    snapshot: SessionSnapshot = Depends(require_api_permission("api.rule.offline")),
+    db: Session = Depends(get_db),
+) -> dict:
+    return api_response(
+        StandardRuleService(db).offline_rule(
+            rule_id,
+            actor=actor_from_session(snapshot),
+            request_context=audit_context_from_request(request),
+        )
+    )
+
+
+@router.post("/{rule_id}/delete")
+def delete_rule(
+    rule_id: int,
+    request: Request,
+    snapshot: SessionSnapshot = Depends(require_api_permission("api.rule.delete")),
+    db: Session = Depends(get_db),
+) -> dict:
+    return api_response(
+        StandardRuleService(db).delete_rule(
+            rule_id,
+            actor=actor_from_session(snapshot),
+            request_context=audit_context_from_request(request),
+        )
+    )
+

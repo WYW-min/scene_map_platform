@@ -1,36 +1,38 @@
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref } from 'vue'
+import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { message, Modal } from 'ant-design-vue'
 import { PlusOutlined, UploadOutlined } from '@ant-design/icons-vue'
 import {
   deleteSceneCategory,
-  fetchProjectOptions,
   fetchSceneCategories,
   sceneAreas,
-  type ProjectOption,
   type SceneArea,
   type SceneCategoryItem,
 } from '../api/sceneCategories'
 import { hasButton } from '../session/sessionState'
+import {
+  currentProject,
+  currentProjectId,
+  loadProjectContext,
+  projectOptions,
+} from '../session/projectContext'
 import SceneCreateModal from './scene-information/SceneCreateModal.vue'
 import SceneEditModal from './scene-information/SceneEditModal.vue'
 import SceneImportModal from './scene-information/SceneImportModal.vue'
 
-const projects = ref<ProjectOption[]>([])
 const rows = ref<SceneCategoryItem[]>([])
 const filterOptionRows = ref<SceneCategoryItem[]>([])
 const total = ref(0)
 const loading = ref(false)
+const projectContextReady = ref(false)
 
 const filters = reactive<{
-  projectId?: number
   level1Name?: string
   level2Name?: string
   level3Name?: string
   createdBy?: string
   area?: SceneArea
 }>({
-  projectId: undefined,
   level1Name: undefined,
   level2Name: undefined,
   level3Name: undefined,
@@ -61,13 +63,10 @@ const editOpen = ref(false)
 const editContext = ref<SceneCategoryItem | null>(null)
 const importOpen = ref(false)
 
-const currentProject = computed(() =>
-  projects.value.find((project) => project.id === filters.projectId),
-)
-const hasSelectedProject = computed(() => Boolean(filters.projectId && currentProject.value))
+const hasSelectedProject = computed(() => Boolean(currentProjectId.value && currentProject.value))
 const editProject = computed(() =>
   editContext.value
-    ? projects.value.find((project) => project.id === editContext.value?.project_id)
+    ? projectOptions.value.find((project) => project.id === editContext.value?.project_id)
     : undefined,
 )
 const tablePagination = computed(() => ({
@@ -97,17 +96,18 @@ const canEditScene = computed(() => hasButton('button.information.scene.edit'))
 const canDeleteScene = computed(() => hasButton('button.information.scene.delete'))
 
 onMounted(async () => {
-  await loadProjects()
+  await loadProjectContext()
+  await loadFilterOptionRows()
+  await loadRows()
+  projectContextReady.value = true
+})
+
+watch(currentProjectId, async (nextProjectId, previousProjectId) => {
+  if (!projectContextReady.value || nextProjectId === previousProjectId) return
+  resetFilterState()
   await loadFilterOptionRows()
   await loadRows()
 })
-
-async function loadProjects() {
-  projects.value = await fetchProjectOptions()
-  if (!filters.projectId && projects.value.length > 0) {
-    filters.projectId = projects.value[0].id
-  }
-}
 
 async function loadRows() {
   if (!hasSelectedProject.value) {
@@ -118,7 +118,7 @@ async function loadRows() {
   loading.value = true
   try {
     const data = await fetchSceneCategories({
-      projectId: filters.projectId,
+      projectId: currentProjectId.value,
       level1Name: filters.level1Name?.trim() || undefined,
       level2Name: filters.level2Name?.trim() || undefined,
       level3Name: filters.level3Name?.trim() || undefined,
@@ -137,29 +137,21 @@ async function loadFilterOptionRows() {
     filterOptionRows.value = []
     return
   }
-  const data = await fetchSceneCategories({ projectId: filters.projectId })
+  const data = await fetchSceneCategories({ projectId: currentProjectId.value })
   filterOptionRows.value = data.items
 }
 
-function resetFilters() {
+function resetFilterState() {
   filters.level1Name = undefined
   filters.level2Name = undefined
   filters.level3Name = undefined
   filters.createdBy = undefined
   filters.area = undefined
-  void loadRows()
 }
 
-function handleProjectChange() {
-  filters.level1Name = undefined
-  filters.level2Name = undefined
-  filters.level3Name = undefined
-  filters.createdBy = undefined
-  filters.area = undefined
-  void (async () => {
-    await loadFilterOptionRows()
-    await loadRows()
-  })()
+function resetFilters() {
+  resetFilterState()
+  void loadRows()
 }
 
 function openCreate() {
@@ -240,28 +232,6 @@ function formatDateTime(value: string) {
 
 <template>
   <section class="page-shell scene-page">
-    <div class="scene-current-project">
-      <span class="scene-current-label">当前项目</span>
-      <a-select
-        v-model:value="filters.projectId"
-        class="scene-project-select"
-        option-filter-prop="children"
-        placeholder="请选择项目"
-        show-search
-        @change="handleProjectChange"
-      >
-        <a-select-option v-for="project in projects" :key="project.id" :value="project.id">
-          <span class="scene-project-option">
-            <span>{{ project.name }}</span>
-            <em v-if="project.project_code">（{{ project.project_code }}）</em>
-          </span>
-        </a-select-option>
-      </a-select>
-      <span class="scene-current-hint">
-        {{ currentProject ? `负责人：${currentProject.owner_name}` : '请先创建或选择项目后维护场景分类' }}
-      </span>
-    </div>
-
     <div class="scene-filter-panel">
       <div class="scene-list-toolbar">
         <div class="scene-list-title">
@@ -422,7 +392,7 @@ function formatDateTime(value: string) {
     <SceneCreateModal
       v-model:open="createOpen"
       :current-project="currentProject"
-      :project-id="filters.projectId"
+      :project-id="currentProjectId"
       @created="reloadSceneData"
     />
 

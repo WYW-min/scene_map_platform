@@ -53,8 +53,10 @@ button {
 
 .top-nav {
   display: flex;
+  flex: 1 1 auto;
   height: 100%;
   margin-left: 32px;
+  min-width: 0;
 }
 
 .nav-link {
@@ -87,9 +89,99 @@ button {
 
 .topbar-right {
   display: flex;
+  flex: 0 1 auto;
+  align-items: center;
+  gap: 12px;
+  margin-left: auto;
+  min-width: 0;
+}
+
+.topbar-project-context {
+  display: flex;
   align-items: center;
   gap: 10px;
-  margin-left: auto;
+  height: 40px;
+  max-width: min(560px, 44vw);
+  min-width: 0;
+  padding: 4px 8px 4px 10px;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.1);
+  color: rgba(255, 255, 255, 0.78);
+  font-size: 13px;
+}
+
+.topbar-project-label {
+  flex: 0 0 auto;
+  color: rgba(255, 255, 255, 0.76);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.topbar-project-owner {
+  flex: 0 1 auto;
+  max-width: 150px;
+  color: rgba(255, 255, 255, 0.7);
+  font-size: 12px;
+  font-style: normal;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.topbar-project-select {
+  flex: 1 1 auto;
+  width: min(320px, 24vw);
+  min-width: 180px;
+}
+
+.topbar-project-select .ant-select-selector {
+  min-height: 32px !important;
+  border-color: rgba(255, 255, 255, 0.28) !important;
+  border-radius: 6px !important;
+  background: rgba(255, 255, 255, 0.16) !important;
+  color: #fff;
+  box-shadow: none !important;
+}
+
+.topbar-project-select .ant-select-selection-item,
+.topbar-project-select .ant-select-selection-placeholder,
+.topbar-project-select .ant-select-arrow {
+  color: rgba(255, 255, 255, 0.88) !important;
+}
+
+.topbar-project-option {
+  display: inline-flex;
+  max-width: 100%;
+  align-items: center;
+}
+
+.topbar-project-option span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.topbar-project-option em {
+  flex: 0 0 auto;
+  color: #8fa0b7;
+  font-style: normal;
+}
+
+.topbar-user-actions {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 8px;
+}
+
+.topbar-user-actions::before {
+  width: 1px;
+  height: 20px;
+  margin-right: 2px;
+  background: rgba(255, 255, 255, 0.18);
+  content: "";
 }
 
 .topbar-action {
@@ -109,6 +201,17 @@ button {
   color: rgba(255, 255, 255, 0.72);
   font-size: 12px;
   font-style: normal;
+}
+
+.user-action {
+  max-width: 180px;
+}
+
+.user-action span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .subnav {
@@ -428,6 +531,14 @@ button {
   padding: 0;
 }
 
+.rule-filter-band {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(132px, 1fr)) auto;
+  gap: 18px 20px;
+  align-items: end;
+  padding: 0;
+}
+
 .scene-filter-field {
   display: flex;
   min-width: 0;
@@ -551,6 +662,54 @@ button {
 
 .scene-action-buttons .ant-btn-link:hover {
   color: var(--brand-hover);
+}
+
+.rule-name-button.ant-btn-link {
+  display: block;
+  height: 40px;
+  max-width: 100%;
+  padding: 0;
+  color: #344054;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 20px;
+  overflow: hidden;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: normal;
+}
+
+.rule-name-button.ant-btn-link:hover {
+  color: var(--brand);
+}
+
+.rule-action-buttons {
+  white-space: nowrap;
+}
+
+.rule-status-badge {
+  display: inline-flex;
+  align-items: center;
+  min-height: 24px;
+  padding: 0 9px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.rule-status-badge.unpublished {
+  background: #fff7ed;
+  color: #c2410c;
+}
+
+.rule-status-badge.active {
+  background: #eefbf3;
+  color: #14804a;
+}
+
+.rule-status-badge.offline {
+  background: #f2f4f7;
+  color: #667085;
 }
 
 .wizard-steps {
@@ -826,6 +985,197 @@ button {
 .scene-import-modal-wrap .ant-modal-content {
   border-radius: 8px;
   overflow: hidden;
+}
+
+.rule-form-modal-wrap .ant-modal-content,
+.rule-detail-modal-wrap .ant-modal-content {
+  border-radius: 8px;
+  overflow: hidden;
+}
+
+.rule-form-modal-wrap .ant-modal-header,
+.rule-detail-modal-wrap .ant-modal-header {
+  margin: 0 -24px 18px;
+  padding: 18px 24px;
+  border-bottom: 1px solid #eef2f6;
+}
+
+.rule-form-modal-wrap .ant-modal-title,
+.rule-detail-modal-wrap .ant-modal-title {
+  color: #101828;
+  font-size: 18px;
+  font-weight: 700;
+}
+
+.rule-form-modal-wrap .ant-btn-primary,
+.rule-detail-modal-wrap .ant-btn-primary {
+  border-color: var(--brand);
+  background: var(--brand);
+  box-shadow: none;
+}
+
+.rule-form-modal-wrap .ant-btn-primary:hover,
+.rule-detail-modal-wrap .ant-btn-primary:hover {
+  border-color: var(--brand-hover);
+  background: var(--brand-hover);
+}
+
+.rule-form-modal-wrap .ant-input:focus,
+.rule-form-modal-wrap .ant-input-focused,
+.rule-form-modal-wrap .ant-select-focused .ant-select-selector {
+  border-color: var(--brand) !important;
+  box-shadow: 0 0 0 2px rgba(240, 123, 56, 0.12) !important;
+}
+
+.rule-form-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px 18px;
+}
+
+.rule-form-wide-field {
+  grid-column: 1 / -1;
+}
+
+.rule-item-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin: 10px 0 12px;
+}
+
+.rule-item-head div {
+  display: flex;
+  gap: 12px;
+  align-items: baseline;
+}
+
+.rule-item-head strong {
+  color: #101828;
+  font-size: 15px;
+}
+
+.rule-weight-ok {
+  color: #14804a;
+  font-size: 13px;
+}
+
+.rule-weight-warn {
+  color: #c2410c;
+  font-size: 13px;
+}
+
+.rule-item-list {
+  display: flex;
+  max-height: 320px;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px;
+  border: 1px solid #e6ebf1;
+  border-radius: 8px;
+  background: #fbfcf8;
+  overflow: auto;
+}
+
+.rule-item-row {
+  display: grid;
+  grid-template-columns: 34px minmax(160px, 1.25fr) 96px minmax(170px, 1.2fr) 86px 82px minmax(120px, 0.9fr) 34px;
+  gap: 8px;
+  align-items: center;
+  min-width: 920px;
+  padding: 10px;
+  border: 1px solid #eef2f6;
+  border-radius: 8px;
+  background: #fff;
+}
+
+.rule-item-order {
+  display: grid;
+  width: 26px;
+  height: 26px;
+  place-items: center;
+  border-radius: 50%;
+  background: #fff7f2;
+  color: var(--brand);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.rule-between-inputs {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.rule-weight-input {
+  width: 100%;
+}
+
+.rule-detail-summary {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  padding: 14px;
+  border: 1px solid #e6ebf1;
+  border-radius: 8px;
+  background: #fbfcf8;
+}
+
+.rule-detail-summary div {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.rule-detail-summary span {
+  color: #7e8ea8;
+  font-size: 12px;
+}
+
+.rule-detail-summary strong {
+  min-width: 0;
+  color: #344054;
+  font-size: 13px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.rule-detail-tabs {
+  margin-top: 14px;
+}
+
+.rule-import-edit-grid {
+  margin-top: 12px;
+  padding: 10px;
+  border: 1px solid #ffd3b5;
+  border-radius: 8px;
+  background: #fffaf6;
+  overflow-x: auto;
+}
+
+.rule-import-edit-head {
+  margin-bottom: 8px;
+  color: #101828;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.rule-import-edit-row {
+  display: grid;
+  grid-template-columns: 46px repeat(10, minmax(104px, 1fr));
+  gap: 6px;
+  min-width: 1180px;
+  margin-top: 6px;
+  align-items: center;
+}
+
+.rule-import-edit-row > span {
+  color: #667085;
+  font-size: 12px;
+  text-align: center;
 }
 
 .scene-import-modal-wrap .ant-modal-header {
@@ -1705,7 +2055,34 @@ button {
   box-shadow: none;
 }
 
+@media (max-width: 1280px) {
+  .topbar-project-owner {
+    display: none;
+  }
+
+  .topbar-project-select {
+    width: min(280px, 22vw);
+  }
+}
+
 @media (max-width: 900px) {
+  .topbar {
+    padding: 0 14px;
+  }
+
+  .topbar-project-context {
+    max-width: 42vw;
+  }
+
+  .topbar-project-label {
+    display: none;
+  }
+
+  .topbar-user-actions .topbar-action span,
+  .topbar-user-actions .topbar-action em {
+    display: none;
+  }
+
   .form-grid,
   .project-filter-row,
   .scene-current-project,

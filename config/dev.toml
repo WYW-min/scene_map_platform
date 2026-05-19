@@ -68,8 +68,8 @@ request_timeout_seconds = 5
 provider = "mock"
 base_url = "https://passport.jc-test.cn"
 timeout_seconds = 5
-client_id_env = "SCENE_MAP_AUTH_CLIENT_ID"
-client_secret_env = "SCENE_MAP_AUTH_CLIENT_SECRET"
+client_id_env = "SCENE_MAP_TEST_AUTH_CLIENT_ID"
+client_secret_env = "SCENE_MAP_TEST_AUTH_CLIENT_SECRET"
 
 [runtime.session]
 cookie_max_age_seconds = 36000

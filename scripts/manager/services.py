@@ -7,7 +7,6 @@ from .maintenance import (
     db_downgrade,
     db_revision,
     db_upgrade,
-    env_check,
     health,
     install,
 )
@@ -21,7 +20,6 @@ __all__ = [
     "db_downgrade",
     "db_revision",
     "db_upgrade",
-    "env_check",
     "health",
     "install",
     "logs",

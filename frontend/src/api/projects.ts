@@ -138,6 +138,14 @@ export type ProjectList = {
   total: number
 }
 
+export type ProjectOption = {
+  id: number
+  name: string
+  project_code: string
+  owner_name: string
+  status: string
+}
+
 export type ProjectListFilters = {
   projectName?: string
   ownerName?: string
@@ -177,6 +185,11 @@ export async function fetchDataSources(): Promise<DataSourceOption[]> {
 
 export async function fetchProjectOwners(): Promise<ApplicationUserOption[]> {
   const resp = await apiGet<ApplicationUserOption[]>('/api/v1/projects/owners')
+  return resp.data
+}
+
+export async function fetchProjectOptions(): Promise<ProjectOption[]> {
+  const resp = await apiGet<ProjectOption[]>('/api/v1/projects/options')
   return resp.data
 }
 

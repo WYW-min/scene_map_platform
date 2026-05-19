@@ -49,7 +49,7 @@ bootstrap env -> ConfigProvider(local|nacos) -> backend config -> Settings 校�
 
 `runtime.runtime_instance.enabled` 用于控制后端是否向 `sys_log_runtime_instance` 写入服务运行实例记录。该开关只影响运行实例表，不影响 `audit_operation_log` 业务操作审计日志。`heartbeat_interval_seconds` 控制心跳写入间隔，`stale_after_seconds` 控制视图推断 stale 的过期窗口。
 
-新增或调整 bootstrap、本地密钥或本地测试变量后，执行 `just check-config`。它会刷新 `backend/.env.example`、`frontend/.env.example`、`docs/运维环境变量清单.md`，并检查后端配置适配器 bootstrap 变量、`Settings` 与 provider 配置映射、manager 渲染变量、frontend 静态服务变量和本地 Node 侧测试变量是否仍然对齐。`just env-check` 仅作为旧命令别名保留。
+新增或调整 bootstrap、本地密钥或本地测试变量后，执行 `just check-config`。它会刷新 `backend/.env.example`、`frontend/.env.example`、`docs/运维环境变量清单.md`，并检查后端配置适配器 bootstrap 变量、`Settings` 与 provider 配置映射、manager 渲染变量、frontend 静态服务变量和本地 Node 侧测试变量是否仍然对齐。
 
 `just check-config` 和 `just start` 不传 `--config` 时默认读取 `./config/dev.toml`；`just restart` 不传 `--config` 时默认读取当前运行态记录的 `run_config_path`。使用自定义配置启动后，manager 会把配置路径写入 `.generated/runtime.json`，后续 `just stop` 和 `just status` 会按当前运行态记录的配置路径识别端口和容器名。
 
