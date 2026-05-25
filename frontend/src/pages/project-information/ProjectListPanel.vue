@@ -3,6 +3,7 @@ import { computed } from 'vue'
 import dayjs from 'dayjs'
 import { DeleteOutlined } from '@ant-design/icons-vue'
 import type { ProjectListItem } from '../../api/projects'
+import ModuleEmptyState from '../../components/layout/ModuleEmptyState.vue'
 
 const props = defineProps<{
   rows: ProjectListItem[]
@@ -42,7 +43,7 @@ function handlePageChange(page: number, pageSize: number) {
 <template>
   <div class="project-list-band">
     <a-spin :spinning="loading">
-      <a-empty v-if="rows.length === 0" class="project-empty-state" description="暂无项目信息" />
+      <ModuleEmptyState v-if="rows.length === 0" description="暂无项目信息" />
       <div v-else class="project-grid">
         <article v-for="project in rows" :key="project.id" class="project-card">
           <div class="project-card-accent" />

@@ -298,7 +298,7 @@ describe('ProjectInformationPage', () => {
     const wrapper = mount(ProjectInformationPage, { global: { stubs } })
     await flushPromises()
 
-    const createButton = wrapper.findAll('button').find((button) => button.text().includes('新增项目'))
+    const createButton = wrapper.findAll('button').find((button) => button.text().includes('快速创建'))
     await createButton?.trigger('click')
     await flushPromises()
 
@@ -314,7 +314,7 @@ describe('ProjectInformationPage', () => {
     const wrapper = mount(ProjectInformationPage, { global: { stubs } })
     await flushPromises()
 
-    const createButton = wrapper.findAll('button').find((button) => button.text().includes('新增项目'))
+    const createButton = wrapper.findAll('button').find((button) => button.text().includes('快速创建'))
     await createButton?.trigger('click')
     await flushPromises()
 
@@ -337,7 +337,7 @@ describe('ProjectInformationPage', () => {
     const wrapper = mount(ProjectInformationPage, { global: { stubs } })
     await flushPromises()
 
-    const createButton = wrapper.findAll('button').find((button) => button.text().includes('新增项目'))
+    const createButton = wrapper.findAll('button').find((button) => button.text().includes('快速创建'))
     await createButton?.trigger('click')
     await flushPromises()
 
@@ -386,7 +386,10 @@ describe('ProjectInformationPage', () => {
     const wrapper = mount(ProjectInformationPage, { global: { stubs } })
     await flushPromises()
 
-    const disableButton = wrapper.findAll('button').find((button) => button.text().includes('停用'))
+    const disableButton = wrapper
+      .find('.project-card-actions')
+      .findAll('button')
+      .find((button) => button.text().includes('停用'))
     await disableButton?.trigger('click')
     await flushPromises()
 

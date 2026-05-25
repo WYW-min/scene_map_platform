@@ -1,0 +1,48 @@
+/* Standard rule shared modal shell styles. */
+
+.rule-form-modal-wrap .ant-modal-content,
+.rule-detail-modal-wrap .ant-modal-content {
+  border-radius: 8px;
+  overflow: hidden;
+}
+
+.rule-detail-modal-wrap .ant-modal-body {
+  display: flex;
+  max-height: min(760px, calc(100vh - 120px));
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.rule-form-modal-wrap .ant-modal-header,
+.rule-detail-modal-wrap .ant-modal-header {
+  margin: 0 -24px 18px;
+  padding: 18px 24px;
+  border-bottom: 1px solid #eef2f6;
+}
+
+.rule-form-modal-wrap .ant-modal-title,
+.rule-detail-modal-wrap .ant-modal-title {
+  color: #101828;
+  font-size: 18px;
+  font-weight: 700;
+}
+
+.rule-form-modal-wrap .ant-btn-primary,
+.rule-detail-modal-wrap .ant-btn-primary {
+  border-color: var(--brand);
+  background: var(--brand);
+  box-shadow: none;
+}
+
+.rule-form-modal-wrap .ant-btn-primary:hover,
+.rule-detail-modal-wrap .ant-btn-primary:hover {
+  border-color: var(--brand-hover);
+  background: var(--brand-hover);
+}
+
+.rule-form-modal-wrap .ant-input:focus,
+.rule-form-modal-wrap .ant-input-focused,
+.rule-form-modal-wrap .ant-select-focused .ant-select-selector {
+  border-color: var(--brand) !important;
+  box-shadow: 0 0 0 2px rgba(240, 123, 56, 0.12) !important;
+}

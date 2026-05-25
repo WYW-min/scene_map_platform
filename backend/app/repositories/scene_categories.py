@@ -189,6 +189,7 @@ class SceneCategoryRepository:
         self,
         *,
         project_id: int,
+        category_code: str,
         name: str,
         definition: str,
         actor_id: str,
@@ -196,6 +197,7 @@ class SceneCategoryRepository:
     ) -> SceneCategoryPrimary:
         item = SceneCategoryPrimary(
             project_id=project_id,
+            category_code=category_code,
             category_name=name.strip(),
             category_definition=definition.strip(),
             sort_order=self._next_primary_sort_order(project_id),
@@ -213,6 +215,7 @@ class SceneCategoryRepository:
         self,
         *,
         level_1_id: int,
+        category_code: str,
         name: str,
         definition: str,
         actor_id: str,
@@ -220,6 +223,7 @@ class SceneCategoryRepository:
     ) -> SceneCategorySecondary:
         item = SceneCategorySecondary(
             primary_category_id=level_1_id,
+            category_code=category_code,
             category_name=name.strip(),
             category_definition=definition.strip(),
             sort_order=self._next_secondary_sort_order(level_1_id),
@@ -237,6 +241,7 @@ class SceneCategoryRepository:
         self,
         *,
         level_2_id: int,
+        category_code: str,
         name: str,
         definition: str,
         keywords_text: str,
@@ -247,6 +252,7 @@ class SceneCategoryRepository:
     ) -> SceneCategoryTertiary:
         item = SceneCategoryTertiary(
             secondary_category_id=level_2_id,
+            category_code=category_code,
             category_name=name.strip(),
             category_definition=definition.strip(),
             keywords_text=keywords_text,

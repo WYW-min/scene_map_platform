@@ -20,9 +20,6 @@ class Settings(BaseModel):
     public_base_url: str = Field(
         default="http://127.0.0.1:8081", validation_alias="APP_PUBLIC_BASE_URL"
     )
-    backend_listen_port: int = Field(
-        default=8000, validation_alias="BACKEND_LISTEN_PORT"
-    )
     scene_map_log_level: str = Field(
         default="INFO", validation_alias="SCENE_MAP_LOG_LEVEL"
     )
@@ -152,7 +149,6 @@ def _nested_get(payload: dict, path: str, default: object = "") -> object:
 def _settings_input_from_provider_config(payload: dict) -> dict[str, object]:
     return {
         "APP_PUBLIC_BASE_URL": _nested_get(payload, "app.public_base_url", "http://127.0.0.1:8081"),
-        "BACKEND_LISTEN_PORT": _nested_get(payload, "backend.listen_port", 8000),
         "SCENE_MAP_LOG_LEVEL": _nested_get(payload, "app.log_level", "INFO"),
         "SCENE_MAP_DATASOURCE_PROVIDER": _nested_get(payload, "datasource.provider"),
         "DEPENDENCY_HEALTH_CHECK_ENABLED": _nested_get(payload, "dependency_health.enabled", True),

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, reactive, ref, watch } from 'vue'
 import { message } from 'ant-design-vue'
-import { DeleteOutlined, PlusOutlined } from '@ant-design/icons-vue'
+import { CheckCircleOutlined, ClearOutlined, DeleteOutlined, PlusOutlined } from '@ant-design/icons-vue'
 import {
   createStandardRule,
   ruleTypeOptions,
@@ -11,12 +11,16 @@ import {
   type StandardRuleDetail,
   type StandardRuleItemPayload,
 } from '../../api/standardRules'
-import { type ProjectOption } from '../../api/projects'
+import {
+  isBetweenOperatorValue,
+  isEmptyOperatorValue,
+  validateRuleItemContract,
+} from './ruleItemContract'
+import { showFeatureUnavailable } from '../../utils/featureUnavailable'
 
 const props = defineProps<{
   open: boolean
   mode: 'create' | 'edit'
-  currentProject?: ProjectOption
   projectId?: number
   categoryPaths: RuleCategoryPath[]
   fieldCandidates: RuleFieldCandidate[]
@@ -25,25 +29,72 @@ const props = defineProps<{
 
 const emit = defineEmits<{
   'update:open': [value: boolean]
-  saved: []
+  saved: [detail: StandardRuleDetail]
 }>()
 
 const submitting = ref(false)
+const itemValidationStatus = ref<'pending' | 'valid' | 'invalid'>('pending')
+const itemValidationMessage = ref('规则项待校验')
+const itemValidationErrors = ref<Record<number, string>>({})
 const form = reactive({
   projectId: undefined as number | undefined,
+  level1Id: undefined as number | undefined,
+  level2Id: undefined as number | undefined,
   tertiaryCategoryId: undefined as number | undefined,
   ruleName: '',
-  ruleType: 'deterministic',
+  ruleType: undefined as string | undefined,
   referenceText: '',
   items: [] as StandardRuleItemPayload[],
 })
 
-const title = computed(() => (props.mode === 'create' ? '快速创建标准规则' : '编辑标准规则'))
-const selectedCategory = computed(() =>
-  props.categoryPaths.find((item) => item.level_3_id === form.tertiaryCategoryId),
+const title = computed(() => (props.mode === 'create' ? '新建标准规则' : '编辑标准规则'))
+const level1Options = computed(() =>
+  uniqueCategoryOptions(props.categoryPaths, 'level_1_id', 'level_1_name').map((item) => ({
+    value: item.id,
+    label: item.name,
+  })),
+)
+const level2Options = computed(() =>
+  uniqueCategoryOptions(
+    props.categoryPaths.filter((item) => item.level_1_id === form.level1Id),
+    'level_2_id',
+    'level_2_name',
+  ).map((item) => ({
+    value: item.id,
+    label: item.name,
+  })),
+)
+const level3Options = computed(() =>
+  props.categoryPaths
+    .filter((item) => item.level_1_id === form.level1Id && item.level_2_id === form.level2Id)
+    .map((item) => ({
+      value: item.level_3_id,
+      label: item.level_3_name,
+    })),
 )
 const weightTotal = computed(() => form.items.reduce((sum, item) => sum + Number(item.weight || 0), 0))
 const weightTotalState = computed(() => (weightTotal.value >= 80 && weightTotal.value <= 100 ? 'ok' : 'warn'))
+const ruleItemErrorCount = computed(() => Object.keys(itemValidationErrors.value).length)
+const itemValidationStatusText = computed(() => {
+  const total = form.items.length
+  if (itemValidationStatus.value === 'pending') return `待校验：共 ${total} 条`
+  const passed = Math.max(total - ruleItemErrorCount.value, 0)
+  if (itemValidationStatus.value === 'valid') return `校验通过：${passed}/${total} 条`
+  if (itemValidationMessage.value.includes('权重合计')) {
+    return `校验未通过：${passed}/${total} 条通过，权重合计异常`
+  }
+  return `校验未通过：${passed}/${total} 条通过，${ruleItemErrorCount.value} 条异常`
+})
+const numericOperatorLabel: Record<string, string> = {
+  大于: '>',
+  大于等于: '>=',
+  小于: '<',
+  小于等于: '<=',
+}
+const booleanOptions = [
+  { value: 'true', label: '是' },
+  { value: 'false', label: '否' },
+]
 
 watch(
   () => props.open,
@@ -61,10 +112,30 @@ watch(
   },
 )
 
+watch(
+  () => props.categoryPaths,
+  () => {
+    if (props.open && form.tertiaryCategoryId && (!form.level1Id || !form.level2Id)) {
+      syncCategoryLevels(form.tertiaryCategoryId)
+    }
+  },
+)
+
+watch(
+  () => form.items,
+  () => {
+    resetRuleItemValidation()
+  },
+  { deep: true },
+)
+
 function resetForm() {
   if (props.mode === 'edit' && props.detail) {
+    const category = categoryByTertiaryId(props.detail.level_3_id)
     Object.assign(form, {
       projectId: props.detail.project_id,
+      level1Id: category?.level_1_id,
+      level2Id: category?.level_2_id,
       tertiaryCategoryId: props.detail.level_3_id,
       ruleName: props.detail.rule_name,
       ruleType: props.detail.rule_type,
@@ -82,36 +153,90 @@ function resetForm() {
         sort_order: item.sort_order,
       })),
     })
+    resetRuleItemValidation()
     return
   }
   Object.assign(form, {
     projectId: props.projectId,
-    tertiaryCategoryId: props.categoryPaths[0]?.level_3_id,
+    level1Id: undefined,
+    level2Id: undefined,
+    tertiaryCategoryId: undefined,
     ruleName: '',
-    ruleType: 'deterministic',
+    ruleType: undefined,
     referenceText: '',
     items: [makeDefaultItem(1)],
   })
+  resetRuleItemValidation()
+}
+
+function uniqueCategoryOptions(
+  categories: RuleCategoryPath[],
+  idKey: 'level_1_id' | 'level_2_id',
+  nameKey: 'level_1_name' | 'level_2_name',
+) {
+  const seen = new Set<number>()
+  const options: { id: number; name: string }[] = []
+  categories.forEach((item) => {
+    const id = item[idKey]
+    if (seen.has(id)) return
+    seen.add(id)
+    options.push({ id, name: item[nameKey] })
+  })
+  return options
+}
+
+function categoryByTertiaryId(tertiaryId?: number) {
+  return props.categoryPaths.find((item) => item.level_3_id === tertiaryId)
+}
+
+function syncCategoryLevels(tertiaryId?: number) {
+  const category = categoryByTertiaryId(tertiaryId)
+  if (!category) return
+  form.level1Id = category.level_1_id
+  form.level2Id = category.level_2_id
 }
 
 function makeDefaultItem(sortOrder: number): StandardRuleItemPayload {
-  const field = props.fieldCandidates[0]
   return {
-    source_field_name: field?.source_field_name ?? '',
-    field_type: field?.field_type ?? '',
-    field_label: field?.default_label ?? '',
-    operator: field?.operators[0] ?? '包含',
+    source_field_name: undefined as unknown as string,
+    field_type: '',
+    field_label: '',
+    operator: undefined as unknown as string,
     compare_value: '',
     compare_value_end: '',
-    weight: sortOrder === 1 ? 100 : 20,
+    weight: undefined as unknown as number,
     logic_relation: '',
     remark: '',
     sort_order: sortOrder,
   }
 }
 
+function handleLevel1Change() {
+  form.level2Id = undefined
+  form.tertiaryCategoryId = undefined
+}
+
+function handleLevel2Change() {
+  form.tertiaryCategoryId = undefined
+}
+
+function handleReferenceDataClick() {
+  showFeatureUnavailable()
+}
+
 function fieldByName(name: string) {
   return props.fieldCandidates.find((item) => item.source_field_name === name)
+}
+
+function fieldDisplayText(field: RuleFieldCandidate) {
+  return field.default_label
+    ? `${field.source_field_name}（${field.default_label}）`
+    : field.source_field_name
+}
+
+function selectedFieldDisplayText(item: StandardRuleItemPayload) {
+  const field = fieldByName(item.source_field_name)
+  return field ? fieldDisplayText(field) : ''
 }
 
 function operatorOptions(item: StandardRuleItemPayload) {
@@ -122,14 +247,78 @@ function fieldKind(item: StandardRuleItemPayload) {
   return fieldByName(item.source_field_name)?.field_kind ?? 'text'
 }
 
+function operatorLabel(operator: string, item: StandardRuleItemPayload) {
+  return fieldKind(item) === 'numeric' ? numericOperatorLabel[operator] ?? operator : operator
+}
+
+function isEmptyOperator(item: StandardRuleItemPayload) {
+  return isEmptyOperatorValue(item.operator)
+}
+
+function isBetweenOperator(item: StandardRuleItemPayload) {
+  return isBetweenOperatorValue(item.operator)
+}
+
+function isDatetimeItem(item: StandardRuleItemPayload) {
+  return fieldKind(item) === 'datetime'
+}
+
+function isNumericItem(item: StandardRuleItemPayload) {
+  return fieldKind(item) === 'numeric'
+}
+
+function isBooleanItem(item: StandardRuleItemPayload) {
+  return fieldKind(item) === 'boolean'
+}
+
+function hasOperator(item: StandardRuleItemPayload) {
+  return Boolean(item.operator)
+}
+
 function handleFieldChange(item: StandardRuleItemPayload) {
   const field = fieldByName(item.source_field_name)
-  if (!field) return
+  if (!field) {
+    item.field_type = ''
+    item.field_label = ''
+    item.operator = undefined as unknown as string
+    item.compare_value = ''
+    item.compare_value_end = ''
+    return
+  }
   item.field_type = field.field_type
   item.field_label = field.default_label
-  item.operator = field.operators[0] ?? item.operator
+  item.operator = undefined as unknown as string
   item.compare_value = ''
   item.compare_value_end = ''
+}
+
+function handleOperatorChange(item: StandardRuleItemPayload) {
+  item.compare_value = ''
+  item.compare_value_end = ''
+}
+
+function numberInputValue(value: string) {
+  if (value === undefined || value === null || String(value).trim() === '') return undefined
+  const parsed = Number(value)
+  return Number.isFinite(parsed) ? parsed : undefined
+}
+
+function handleNumberInputChange(
+  item: StandardRuleItemPayload,
+  key: 'compare_value' | 'compare_value_end',
+  value: string | number | null,
+) {
+  item[key] = value === undefined || value === null ? '' : String(value)
+}
+
+function dateRangeValue(item: StandardRuleItemPayload): [string, string] | undefined {
+  if (!item.compare_value || !item.compare_value_end) return undefined
+  return [item.compare_value, item.compare_value_end]
+}
+
+function handleDateRangePickerChange(item: StandardRuleItemPayload, _dates: unknown, dateStrings: string[]) {
+  item.compare_value = dateStrings[0] ?? ''
+  item.compare_value_end = dateStrings[1] ?? ''
 }
 
 function addRuleItem() {
@@ -152,6 +341,11 @@ function removeRuleItem(index: number) {
   normalizeSortOrders()
 }
 
+function clearRuleItem(index: number) {
+  form.items[index] = makeDefaultItem(index + 1)
+  normalizeSortOrders()
+}
+
 function normalizeSortOrders() {
   form.items.forEach((item, index) => {
     item.sort_order = index + 1
@@ -159,19 +353,87 @@ function normalizeSortOrders() {
   })
 }
 
+function resetRuleItemValidation() {
+  itemValidationStatus.value = 'pending'
+  itemValidationMessage.value = '规则项待校验'
+  itemValidationErrors.value = {}
+}
+
+function isRuleItemValidAfterValidation(item: StandardRuleItemPayload) {
+  return itemValidationStatus.value !== 'pending' && !itemValidationErrors.value[item.sort_order]
+}
+
+function formatRuleItemError(message: string) {
+  return message.replace(/^第\s*\d+\s*条规则项：/, '')
+}
+
+function runRuleItemValidation() {
+  const errors: Record<number, string> = {}
+  if (!form.items.length) {
+    return {
+      valid: false,
+      message: '请至少配置一条规则项',
+      errors,
+    }
+  }
+  for (let index = 0; index < form.items.length; index += 1) {
+    const item = form.items[index]
+    const sortOrder = item.sort_order || index + 1
+    const weight = Number(item.weight)
+    if (item.weight === undefined || item.weight === null || !Number.isFinite(weight)) {
+      errors[sortOrder] = `第 ${sortOrder} 条规则项：请填写权重`
+      continue
+    }
+    if (weight < 0 || weight > 100) {
+      errors[sortOrder] = `第 ${sortOrder} 条规则项：权重必须在0到100之间`
+      continue
+    }
+    const error = validateRuleItemContract({
+      item,
+      index,
+      total: form.items.length,
+      field: fieldByName(item.source_field_name),
+    })
+    if (error) errors[sortOrder] = error
+  }
+  const firstError = Object.values(errors)[0]
+  if (firstError) {
+    return {
+      valid: false,
+      message: firstError,
+      errors,
+    }
+  }
+  if (weightTotal.value < 80 || weightTotal.value > 100) {
+    return {
+      valid: false,
+      message: '规则项权重合计必须在80到100之间',
+      errors,
+    }
+  }
+  return {
+    valid: true,
+    message: '规则项校验通过',
+    errors,
+  }
+}
+
+function validateRuleItems() {
+  const result = runRuleItemValidation()
+  itemValidationErrors.value = result.errors
+  itemValidationStatus.value = result.valid ? 'valid' : 'invalid'
+  itemValidationMessage.value = result.message
+  return result
+}
+
 function validateBeforeSubmit() {
   if (!form.projectId) return '请选择所属项目'
   if (!form.tertiaryCategoryId) return '请选择三级分类'
   if (!form.ruleName.trim()) return '请填写规则名称'
-  if (!form.items.length) return '请至少配置一条规则项'
-  if (weightTotal.value < 80 || weightTotal.value > 100) return '规则项权重合计必须在80到100之间'
-  const invalid = form.items.find((item, index) => {
-    if (!item.source_field_name || !item.operator) return true
-    if (item.operator !== '为空' && !item.compare_value.trim()) return true
-    if (index < form.items.length - 1 && !item.logic_relation) return true
-    return false
-  })
-  return invalid ? '请补全规则项字段、操作符、比较值和连接关系' : ''
+  if (!form.ruleType) return '请选择规则类型'
+  const ruleItemValidation = validateRuleItems()
+  if (!ruleItemValidation.valid) return ruleItemValidation.message
+  return ''
 }
 
 async function submit(publish: boolean) {
@@ -187,7 +449,7 @@ async function submit(publish: boolean) {
       project_id: form.projectId!,
       tertiary_category_id: form.tertiaryCategoryId!,
       rule_name: form.ruleName,
-      rule_type: form.ruleType,
+      rule_type: form.ruleType!,
       reference_text: form.referenceText,
       items: form.items,
     }
@@ -201,7 +463,7 @@ async function submit(publish: boolean) {
     }
     message.success(props.mode === 'create' ? '标准规则已创建' : '标准规则已更新')
     emit('update:open', false)
-    emit('saved')
+    emit('saved', resp.data)
   } finally {
     submitting.value = false
   }
@@ -219,125 +481,303 @@ async function submit(publish: boolean) {
     :mask-closable="!submitting"
     @update:open="emit('update:open', $event)"
   >
-    <div class="scene-modal-scope">
-      <span>
-        所属项目：{{ currentProject?.name ?? detail?.project_name ?? '未选择项目' }}
-        <em v-if="currentProject?.project_code || detail?.project_code">
-          （{{ currentProject?.project_code ?? detail?.project_code }}）
-        </em>
-      </span>
-      <em v-if="currentProject">负责人：{{ currentProject.owner_name }}</em>
-    </div>
+    <section class="rule-form-section">
+      <div class="rule-form-section-title">属性信息</div>
+      <a-form layout="vertical" class="rule-form-grid">
+        <a-form-item label="规则名称" required>
+          <a-input v-model:value="form.ruleName" placeholder="请输入规则名称" />
+        </a-form-item>
+        <a-form-item label="规则类型" required>
+          <a-select v-model:value="form.ruleType" placeholder="请选择规则类型">
+            <a-select-option v-for="item in ruleTypeOptions" :key="item.value" :value="item.value">
+              {{ item.label }}
+            </a-select-option>
+          </a-select>
+        </a-form-item>
+        <a-form-item label="参考数据（非必填）">
+          <a-button class="rule-reference-button" @click="handleReferenceDataClick">
+            <template #icon><PlusOutlined /></template>
+            参考数据
+          </a-button>
+        </a-form-item>
+        <a-form-item class="rule-category-flow-field" label="场景分类" required>
+          <div class="rule-category-flow">
+            <div class="rule-category-step" :class="{ 'rule-category-step-done': form.level1Id }">
+              <div class="rule-category-step-label">
+                <span>1</span>
+                一级分类
+              </div>
+              <a-select
+                v-model:value="form.level1Id"
+                allow-clear
+                show-search
+                option-filter-prop="children"
+                placeholder="请选择一级分类"
+                @change="handleLevel1Change"
+              >
+                <a-select-option v-for="item in level1Options" :key="item.value" :value="item.value">
+                  {{ item.label }}
+                </a-select-option>
+              </a-select>
+            </div>
+            <span
+              class="rule-category-arrow"
+              :class="{ 'rule-category-arrow-active': form.level1Id }"
+              aria-hidden="true"
+            >
+              <svg viewBox="0 0 44 28" focusable="false">
+                <path d="M2 10H20V2L42 14L20 26V18H2Z" />
+              </svg>
+            </span>
+            <div
+              class="rule-category-step"
+              :class="{
+                'rule-category-step-disabled': !form.level1Id,
+                'rule-category-step-done': form.level2Id,
+              }"
+            >
+              <div class="rule-category-step-label">
+                <span>2</span>
+                二级分类
+              </div>
+              <a-select
+                v-model:value="form.level2Id"
+                allow-clear
+                show-search
+                option-filter-prop="children"
+                :disabled="!form.level1Id"
+                :placeholder="form.level1Id ? '请选择二级分类' : '请先选择一级分类'"
+                @change="handleLevel2Change"
+              >
+                <a-select-option v-for="item in level2Options" :key="item.value" :value="item.value">
+                  {{ item.label }}
+                </a-select-option>
+              </a-select>
+            </div>
+            <span
+              class="rule-category-arrow"
+              :class="{ 'rule-category-arrow-active': form.level2Id }"
+              aria-hidden="true"
+            >
+              <svg viewBox="0 0 44 28" focusable="false">
+                <path d="M2 10H20V2L42 14L20 26V18H2Z" />
+              </svg>
+            </span>
+            <div
+              class="rule-category-step"
+              :class="{
+                'rule-category-step-disabled': !form.level2Id,
+                'rule-category-step-done': form.tertiaryCategoryId,
+              }"
+            >
+              <div class="rule-category-step-label">
+                <span>3</span>
+                三级分类
+              </div>
+              <a-select
+                v-model:value="form.tertiaryCategoryId"
+                allow-clear
+                show-search
+                option-filter-prop="children"
+                :disabled="!form.level2Id"
+                :placeholder="form.level2Id ? '请选择三级分类' : '请先选择二级分类'"
+              >
+                <a-select-option v-for="item in level3Options" :key="item.value" :value="item.value">
+                  {{ item.label }}
+                </a-select-option>
+              </a-select>
+            </div>
+          </div>
+        </a-form-item>
+      </a-form>
+    </section>
 
-    <a-form layout="vertical" class="rule-form-grid">
-      <a-form-item label="三级分类" required>
-        <a-select
-          v-model:value="form.tertiaryCategoryId"
-          show-search
-          option-filter-prop="children"
-          placeholder="请选择三级分类"
-        >
-          <a-select-option v-for="item in categoryPaths" :key="item.level_3_id" :value="item.level_3_id">
-            {{ item.level_1_name }} / {{ item.level_2_name }} / {{ item.level_3_name }}
-          </a-select-option>
-        </a-select>
-      </a-form-item>
-      <a-form-item label="规则类型" required>
-        <a-select v-model:value="form.ruleType" placeholder="请选择规则类型">
-          <a-select-option v-for="item in ruleTypeOptions" :key="item.value" :value="item.value">
-            {{ item.label }}
-          </a-select-option>
-        </a-select>
-      </a-form-item>
-      <a-form-item label="规则名称" required>
-        <a-input v-model:value="form.ruleName" placeholder="请输入规则名称" />
-      </a-form-item>
-      <a-form-item label="场景分类路径">
-        <div class="scene-readonly-control">
-          {{
-            selectedCategory
-              ? `${selectedCategory.level_1_name} / ${selectedCategory.level_2_name} / ${selectedCategory.level_3_name}`
-              : '请选择三级分类'
-          }}
-        </div>
-      </a-form-item>
-      <a-form-item class="rule-form-wide-field" label="参考数据/规则说明">
-        <a-textarea
-          v-model:value="form.referenceText"
-          :rows="2"
-          placeholder="可填写用于理解规则的参考样本或业务说明"
-        />
-      </a-form-item>
-    </a-form>
-
-    <div class="rule-item-head">
-      <div>
-        <strong>规则项</strong>
-        <span :class="`rule-weight-${weightTotalState}`">权重合计：{{ weightTotal }}</span>
-      </div>
-      <a-button type="primary" ghost @click="addRuleItem">
-        <template #icon><PlusOutlined /></template>
-        添加规则项
-      </a-button>
-    </div>
-
-    <div class="rule-item-list">
-      <div v-for="(item, index) in form.items" :key="index" class="rule-item-row">
-        <span class="rule-item-order">{{ index + 1 }}</span>
-        <a-select
-          v-model:value="item.source_field_name"
-          show-search
-          option-filter-prop="children"
-          placeholder="规则项字段"
-          @change="handleFieldChange(item)"
-        >
-          <a-select-option
-            v-for="field in fieldCandidates"
-            :key="field.source_field_name"
-            :value="field.source_field_name"
+    <section class="rule-form-section rule-business-section">
+      <div class="rule-form-section-title">业务信息</div>
+      <div class="rule-item-head">
+        <div>
+          <strong>规则项</strong>
+          <span :class="`rule-weight-${weightTotalState}`">
+            权重合计：{{ weightTotal }}%（需在80%-100%之间）
+          </span>
+          <span
+            class="rule-validation-status"
+            :class="`rule-validation-${itemValidationStatus}`"
+            :title="itemValidationStatusText"
           >
-            {{ field.default_label }}（{{ field.source_field_name }}）
-          </a-select-option>
-        </a-select>
-        <a-select v-model:value="item.operator" placeholder="操作符">
-          <a-select-option v-for="operator in operatorOptions(item)" :key="operator" :value="operator">
-            {{ operator }}
-          </a-select-option>
-        </a-select>
-        <a-input
-          v-if="item.operator === '为空'"
-          value=""
-          disabled
-          placeholder="为空无需填写比较值"
-        />
-        <div v-else-if="item.operator === '介于' || item.operator === '不介于'" class="rule-between-inputs">
-          <a-input
-            v-model:value="item.compare_value"
-            :placeholder="fieldKind(item) === 'datetime' ? '开始时间' : '起始值'"
-          />
-          <a-input
-            v-model:value="item.compare_value_end"
-            :placeholder="fieldKind(item) === 'datetime' ? '结束时间' : '结束值'"
-          />
+            {{ itemValidationStatusText }}
+          </span>
         </div>
-        <a-input v-else v-model:value="item.compare_value" placeholder="比较值" />
-        <a-input-number v-model:value="item.weight" :min="0" :max="100" class="rule-weight-input" />
-        <a-select v-model:value="item.logic_relation" :disabled="index === form.items.length - 1">
-          <a-select-option value="">无</a-select-option>
-          <a-select-option value="and">且</a-select-option>
-          <a-select-option value="or">或</a-select-option>
-        </a-select>
-        <a-input v-model:value="item.remark" placeholder="备注" />
-        <a-button
-          shape="circle"
-          danger
-          :title="form.items.length === 1 ? '至少保留一条规则项' : '删除规则项'"
-          @click="removeRuleItem(index)"
-        >
-          <template #icon><DeleteOutlined /></template>
-        </a-button>
+        <div class="rule-item-head-actions">
+          <a-button class="rule-validate-item-button" @click="validateRuleItems()">
+            <template #icon><CheckCircleOutlined /></template>
+            校验
+          </a-button>
+          <a-button class="rule-add-item-button" @click="addRuleItem">
+            <template #icon><PlusOutlined /></template>
+            增加
+          </a-button>
+        </div>
       </div>
-    </div>
+
+      <div class="rule-item-list">
+        <div
+          v-for="(item, index) in form.items"
+          :key="index"
+          class="rule-item-group"
+          :class="{
+            'rule-item-group-valid': isRuleItemValidAfterValidation(item),
+            'rule-item-group-invalid': itemValidationErrors[item.sort_order],
+          }"
+        >
+          <div class="rule-item-row">
+            <span class="rule-item-order">{{ index + 1 }}</span>
+            <a-select
+              v-model:value="item.source_field_name"
+              allow-clear
+              show-search
+              option-filter-prop="children"
+              option-label-prop="label"
+              placeholder="选择规则项（字段）"
+              :title="selectedFieldDisplayText(item)"
+              @change="handleFieldChange(item)"
+            >
+              <a-select-option
+                v-for="field in fieldCandidates"
+                :key="field.source_field_name"
+                :value="field.source_field_name"
+                :label="field.source_field_name"
+                :title="fieldDisplayText(field)"
+              >
+                <span class="rule-field-option" :title="fieldDisplayText(field)">
+                  <span>{{ field.source_field_name }}</span>
+                </span>
+              </a-select-option>
+            </a-select>
+            <a-select
+              v-model:value="item.operator"
+              :disabled="!item.source_field_name"
+              placeholder="选择条件"
+              @change="handleOperatorChange(item)"
+            >
+              <a-select-option v-for="operator in operatorOptions(item)" :key="operator" :value="operator">
+                {{ operatorLabel(operator, item) }}
+              </a-select-option>
+            </a-select>
+            <a-input
+              v-if="!hasOperator(item)"
+              value=""
+              disabled
+              placeholder="请先选择条件"
+            />
+            <a-input
+              v-else-if="isEmptyOperator(item)"
+              value=""
+              disabled
+              placeholder="为空无需填写比较值"
+            />
+            <a-range-picker
+              v-else-if="isDatetimeItem(item)"
+              class="rule-condition-control rule-date-range-picker"
+              :value="dateRangeValue(item)"
+              format="YYYY-MM-DD"
+              value-format="YYYY-MM-DD"
+              :placeholder="['开始日期', '结束日期']"
+              :allow-clear="true"
+              @change="(...args: [unknown, string[]]) => handleDateRangePickerChange(item, args[0], args[1])"
+            >
+              <template #separator>
+                <span class="rule-date-range-separator">→</span>
+              </template>
+            </a-range-picker>
+            <div v-else-if="isNumericItem(item) && isBetweenOperator(item)" class="rule-between-inputs">
+              <a-input-number
+                :value="numberInputValue(item.compare_value)"
+                class="rule-condition-control"
+                placeholder="下限"
+                @change="(value: string | number | null) => handleNumberInputChange(item, 'compare_value', value)"
+              />
+              <span class="rule-between-mark" aria-hidden="true"></span>
+              <a-input-number
+                :value="numberInputValue(item.compare_value_end)"
+                class="rule-condition-control"
+                placeholder="上限"
+                @change="(value: string | number | null) => handleNumberInputChange(item, 'compare_value_end', value)"
+              />
+            </div>
+            <a-input-number
+              v-else-if="isNumericItem(item)"
+              :value="numberInputValue(item.compare_value)"
+              class="rule-condition-control"
+              placeholder="数值"
+              @change="(value: string | number | null) => handleNumberInputChange(item, 'compare_value', value)"
+            />
+            <a-select
+              v-else-if="isBooleanItem(item)"
+              v-model:value="item.compare_value"
+              class="rule-condition-control"
+              placeholder="请选择是/否"
+            >
+              <a-select-option v-for="option in booleanOptions" :key="option.value" :value="option.value">
+                {{ option.label }}
+              </a-select-option>
+            </a-select>
+            <a-input v-else v-model:value="item.compare_value" placeholder="填写结果条件" />
+            <div class="rule-weight-cell">
+              <span class="rule-weight-multiply">×</span>
+              <span class="rule-weight-label">权重</span>
+              <a-input-number
+                v-model:value="item.weight"
+                :min="0"
+                :max="100"
+                class="rule-weight-input"
+                placeholder="0~100"
+              />
+              <span class="rule-weight-percent">%</span>
+            </div>
+            <div class="rule-item-actions">
+              <a-button
+                shape="circle"
+                class="rule-clear-item-button"
+                title="清空规则项"
+                @click="clearRuleItem(index)"
+              >
+                <template #icon><ClearOutlined /></template>
+              </a-button>
+              <a-button
+                shape="circle"
+                danger
+                :title="form.items.length === 1 ? '至少保留一条规则项' : '删除规则项'"
+                @click="removeRuleItem(index)"
+              >
+                <template #icon><DeleteOutlined /></template>
+              </a-button>
+            </div>
+          </div>
+          <div v-if="itemValidationErrors[item.sort_order]" class="rule-item-error">
+            {{ formatRuleItemError(itemValidationErrors[item.sort_order]) }}
+          </div>
+          <div v-if="index < form.items.length - 1" class="rule-relation-row">
+            <a-select v-model:value="item.logic_relation" class="rule-relation-select" placeholder="关系">
+              <a-select-option value="and">且</a-select-option>
+              <a-select-option value="or">或</a-select-option>
+            </a-select>
+          </div>
+        </div>
+      </div>
+
+      <a-form layout="vertical" class="rule-remark-form">
+        <a-form-item label="备注">
+          <a-textarea
+            v-model:value="form.referenceText"
+            :maxlength="200"
+            :rows="3"
+            show-count
+            placeholder="请输入备注（选填，不超过200字）"
+          />
+        </a-form-item>
+      </a-form>
+    </section>
 
     <div class="modal-footer-row">
       <a-button :disabled="submitting" @click="emit('update:open', false)">取消</a-button>

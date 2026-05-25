@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import os
+import shutil
 import time
 import tomllib
 from copy import deepcopy
@@ -16,6 +17,9 @@ DOCKER_GENERATED_DIR = ROOT / "docker" / ".generated"
 LOCAL_SECRET_ENV = ROOT / "backend" / ".env"
 CONFIG_MODE = "dev"
 DEFAULT_CONFIG_PATH = ROOT / "config" / "dev.toml"
+BACKEND_CONTAINER_PORT = 8000
+FRONTEND_CONTAINER_PORT = 8080
+BACKEND_CONFIG_FORMATS = {"toml", "json", "yaml"}
 
 
 @dataclass(frozen=True)
@@ -66,6 +70,18 @@ def runtime_config(cfg: dict) -> dict:
 
 def local_config(cfg: dict) -> dict:
     return cfg["local"]
+
+
+def local_backend_port(cfg: dict) -> int:
+    return int(local_config(cfg)["hot_reload"]["backend_port"])
+
+
+def local_frontend_port(cfg: dict) -> int:
+    return int(local_config(cfg)["hot_reload"]["frontend_port"])
+
+
+def local_container_name(cfg: dict, target: str) -> str:
+    return str(local_config(cfg)["container_names"][target])
 
 
 def _deep_merge(base: dict, overrides: dict) -> dict:
@@ -129,40 +145,32 @@ def _secret_value(name: str, local_values: dict[str, str]) -> str:
     return os.environ.get(name) or local_values.get(name, "")
 
 
+def _secret_source_value(
+    target_name: str,
+    source_name: str | None,
+    local_values: dict[str, str],
+) -> str:
+    source = str(source_name).strip() if source_name else target_name
+    return _secret_value(source, local_values)
+
+
 def _secret_line(
     target_name: str,
     source_name: str | None,
     local_values: dict[str, str],
 ) -> str | None:
-    source = source_name or target_name
-    value = _secret_value(source, local_values)
-    if not value and source != target_name:
-        value = _secret_value(target_name, local_values)
+    value = _secret_source_value(target_name, source_name, local_values)
     if not value:
         return None
     return f"{target_name}={value}"
 
 
 def _backend_upstream(cfg: dict) -> str:
-    backend = local_config(cfg)["backend"]
-    backend_port = int(backend["port"])
-    backend_upstream = backend.get("upstream")
-    if backend_upstream:
-        return str(backend_upstream)
-    return f"host.docker.internal:{backend_port}"
-
-
-def _frontend_port(cfg: dict) -> int:
-    return int(local_config(cfg)["frontend"]["port"])
+    return f"host.docker.internal:{local_backend_port(cfg)}"
 
 
 def _frontend_upstream(cfg: dict) -> str:
-    frontend = local_config(cfg)["frontend"]
-    frontend_port = _frontend_port(cfg)
-    frontend_upstream = frontend.get("upstream")
-    if frontend_upstream:
-        return str(frontend_upstream)
-    return f"host.docker.internal:{frontend_port}"
+    return f"host.docker.internal:{local_frontend_port(cfg)}"
 
 
 def _write_env(path: Path, lines: list[str]) -> None:
@@ -210,7 +218,7 @@ def _secret_map(cfg: dict) -> dict[str, str]:
         "SCENE_MAP_AUTH_TEST_ADMIN_PASSWORD": "SCENE_MAP_AUTH_TEST_ADMIN_PASSWORD",
     }
     return {
-        target: _secret_value(source or target, values) or _secret_value(target, values)
+        target: _secret_source_value(target, source, values)
         for target, source in source_by_target.items()
     }
 
@@ -222,12 +230,26 @@ def _config_provider(cfg: dict) -> str:
     return provider
 
 
+def backend_config_format(cfg: dict) -> str:
+    config = cfg.get("config", {})
+    backend = config.get("backend", {})
+    config_format = str(backend.get("format", "toml")).strip().lower()
+    if config_format not in BACKEND_CONFIG_FORMATS:
+        supported = ", ".join(sorted(BACKEND_CONFIG_FORMATS))
+        raise SystemExit(
+            f"Unknown config.backend.format: {config_format}. Available: {supported}"
+        )
+    return config_format
+
+
 def _nacos_bootstrap_lines(cfg: dict) -> list[str]:
     config = cfg.get("config", {})
     nacos = config.get("nacos", {})
+    config_format = backend_config_format(cfg)
     local_values = _local_secret_env()
     lines = [
         "SCENE_MAP_CONFIG_PROVIDER=nacos",
+        f"SCENE_MAP_BACKEND_CONFIG_FORMAT={config_format}",
         f"NACOS_SERVER_ADDR={nacos.get('server_addr', '')}",
         f"NACOS_NAMESPACE={nacos.get('namespace', '')}",
         f"NACOS_GROUP={nacos.get('group', 'DEFAULT_GROUP')}",
@@ -247,12 +269,11 @@ def _nacos_bootstrap_lines(cfg: dict) -> list[str]:
     return lines
 
 
-def _render_backend_toml(
+def _backend_config_payload(
     cfg: dict,
-    backend_port: int,
     dependency_health: dict,
     runtime_instance: dict,
-) -> str:
+) -> dict:
     runtime = runtime_config(cfg)
     app = runtime["app"]
     mysql = runtime["mysql"]
@@ -261,82 +282,189 @@ def _render_backend_toml(
     auth = runtime["auth"]
     session = runtime.get("session", {})
     secrets = _secret_map(cfg)
+    return {
+        "app": {
+            "public_base_url": public_base_url(cfg),
+            "log_level": app.get("log_level", "INFO"),
+        },
+        "mysql": {
+            "host": mysql["host"],
+            "port": int(mysql["port"]),
+            "database": mysql["database"],
+            "user": secrets.get("SCENE_MAP_MYSQL_USER", ""),
+            "password": secrets.get("SCENE_MAP_MYSQL_PASSWORD", ""),
+        },
+        "datasource": {
+            "provider": datasource["provider"],
+        },
+        "dependency_health": {
+            "enabled": dependency_health.get("enabled", True),
+            "interval_seconds": int(dependency_health.get("interval_seconds", 60)),
+            "initial_delay_seconds": int(dependency_health.get("initial_delay_seconds", 5)),
+            "success_log_interval_seconds": int(
+                dependency_health.get("success_log_interval_seconds", 1800)
+            ),
+            "failure_log_interval_seconds": int(
+                dependency_health.get("failure_log_interval_seconds", 300)
+            ),
+        },
+        "runtime_instance": {
+            "record_enabled": runtime_instance.get("enabled", False),
+            "heartbeat_interval_seconds": int(
+                runtime_instance.get("heartbeat_interval_seconds", 30)
+            ),
+            "stale_after_seconds": int(runtime_instance.get("stale_after_seconds", 90)),
+        },
+        "clickhouse": {
+            "host": clickhouse["host"],
+            "port": int(clickhouse["port"]),
+            "database": clickhouse["database"],
+            "user": secrets.get("SCENE_MAP_CLICKHOUSE_USER", ""),
+            "password": secrets.get("SCENE_MAP_CLICKHOUSE_PASSWORD", ""),
+            "request_timeout_seconds": float(clickhouse.get("request_timeout_seconds", 5)),
+        },
+        "auth": {
+            "provider": auth["provider"],
+            "base_url": auth["base_url"],
+            "http_timeout_seconds": float(auth.get("timeout_seconds", 5)),
+            "client_id": secrets.get("SCENE_MAP_AUTH_CLIENT_ID", ""),
+            "client_secret": secrets.get("SCENE_MAP_AUTH_CLIENT_SECRET", ""),
+            "test": {
+                "redirect_uri": secrets.get("SCENE_MAP_AUTH_TEST_REDIRECT_URI", ""),
+                "general_username": secrets.get("SCENE_MAP_AUTH_TEST_GENERAL_USERNAME", ""),
+                "general_password": secrets.get("SCENE_MAP_AUTH_TEST_GENERAL_PASSWORD", ""),
+                "operator_username": secrets.get("SCENE_MAP_AUTH_TEST_OPERATOR_USERNAME", ""),
+                "operator_password": secrets.get("SCENE_MAP_AUTH_TEST_OPERATOR_PASSWORD", ""),
+                "admin_username": secrets.get("SCENE_MAP_AUTH_TEST_ADMIN_USERNAME", ""),
+                "admin_password": secrets.get("SCENE_MAP_AUTH_TEST_ADMIN_PASSWORD", ""),
+            },
+        },
+        "session": {
+            "cookie_max_age_seconds": int(session.get("cookie_max_age_seconds", 36000)),
+        },
+    }
+
+
+def _render_backend_toml(payload: dict) -> str:
     lines = [
         "[app]",
-        _toml_line("public_base_url", public_base_url(cfg)),
-        _toml_line("log_level", app.get("log_level", "INFO")),
-        "",
-        "[backend]",
-        _toml_line("listen_port", backend_port),
+        _toml_line("public_base_url", payload["app"]["public_base_url"]),
+        _toml_line("log_level", payload["app"]["log_level"]),
         "",
         "[mysql]",
-        _toml_line("host", mysql["host"]),
-        _toml_line("port", int(mysql["port"])),
-        _toml_line("database", mysql["database"]),
-        _toml_line("user", secrets.get("SCENE_MAP_MYSQL_USER", "")),
-        _toml_line("password", secrets.get("SCENE_MAP_MYSQL_PASSWORD", "")),
+        _toml_line("host", payload["mysql"]["host"]),
+        _toml_line("port", payload["mysql"]["port"]),
+        _toml_line("database", payload["mysql"]["database"]),
+        _toml_line("user", payload["mysql"]["user"]),
+        _toml_line("password", payload["mysql"]["password"]),
         "",
         "[datasource]",
-        _toml_line("provider", datasource["provider"]),
+        _toml_line("provider", payload["datasource"]["provider"]),
         "",
         "[dependency_health]",
-        _toml_line("enabled", dependency_health.get("enabled", True)),
-        _toml_line("interval_seconds", int(dependency_health.get("interval_seconds", 60))),
-        _toml_line(
-            "initial_delay_seconds",
-            int(dependency_health.get("initial_delay_seconds", 5)),
-        ),
+        _toml_line("enabled", payload["dependency_health"]["enabled"]),
+        _toml_line("interval_seconds", payload["dependency_health"]["interval_seconds"]),
+        _toml_line("initial_delay_seconds", payload["dependency_health"]["initial_delay_seconds"]),
         _toml_line(
             "success_log_interval_seconds",
-            int(dependency_health.get("success_log_interval_seconds", 1800)),
+            payload["dependency_health"]["success_log_interval_seconds"],
         ),
         _toml_line(
             "failure_log_interval_seconds",
-            int(dependency_health.get("failure_log_interval_seconds", 300)),
+            payload["dependency_health"]["failure_log_interval_seconds"],
         ),
         "",
         "[runtime_instance]",
-        _toml_line("record_enabled", runtime_instance.get("enabled", False)),
-        _toml_line("heartbeat_interval_seconds", int(runtime_instance.get("heartbeat_interval_seconds", 30))),
-        _toml_line("stale_after_seconds", int(runtime_instance.get("stale_after_seconds", 90))),
+        _toml_line("record_enabled", payload["runtime_instance"]["record_enabled"]),
+        _toml_line(
+            "heartbeat_interval_seconds",
+            payload["runtime_instance"]["heartbeat_interval_seconds"],
+        ),
+        _toml_line("stale_after_seconds", payload["runtime_instance"]["stale_after_seconds"]),
         "",
         "[clickhouse]",
-        _toml_line("host", clickhouse["host"]),
-        _toml_line("port", int(clickhouse["port"])),
-        _toml_line("database", clickhouse["database"]),
-        _toml_line("user", secrets.get("SCENE_MAP_CLICKHOUSE_USER", "")),
-        _toml_line("password", secrets.get("SCENE_MAP_CLICKHOUSE_PASSWORD", "")),
-        _toml_line("request_timeout_seconds", float(clickhouse.get("request_timeout_seconds", 5))),
+        _toml_line("host", payload["clickhouse"]["host"]),
+        _toml_line("port", payload["clickhouse"]["port"]),
+        _toml_line("database", payload["clickhouse"]["database"]),
+        _toml_line("user", payload["clickhouse"]["user"]),
+        _toml_line("password", payload["clickhouse"]["password"]),
+        _toml_line("request_timeout_seconds", payload["clickhouse"]["request_timeout_seconds"]),
         "",
         "[auth]",
-        _toml_line("provider", auth["provider"]),
-        _toml_line("base_url", auth["base_url"]),
-        _toml_line("http_timeout_seconds", float(auth.get("timeout_seconds", 5))),
-        _toml_line("client_id", secrets.get("SCENE_MAP_AUTH_CLIENT_ID", "")),
-        _toml_line("client_secret", secrets.get("SCENE_MAP_AUTH_CLIENT_SECRET", "")),
+        _toml_line("provider", payload["auth"]["provider"]),
+        _toml_line("base_url", payload["auth"]["base_url"]),
+        _toml_line("http_timeout_seconds", payload["auth"]["http_timeout_seconds"]),
+        _toml_line("client_id", payload["auth"]["client_id"]),
+        _toml_line("client_secret", payload["auth"]["client_secret"]),
         "",
         "[auth.test]",
-        _toml_line("redirect_uri", secrets.get("SCENE_MAP_AUTH_TEST_REDIRECT_URI", "")),
-        _toml_line("general_username", secrets.get("SCENE_MAP_AUTH_TEST_GENERAL_USERNAME", "")),
-        _toml_line("general_password", secrets.get("SCENE_MAP_AUTH_TEST_GENERAL_PASSWORD", "")),
-        _toml_line("operator_username", secrets.get("SCENE_MAP_AUTH_TEST_OPERATOR_USERNAME", "")),
-        _toml_line("operator_password", secrets.get("SCENE_MAP_AUTH_TEST_OPERATOR_PASSWORD", "")),
-        _toml_line("admin_username", secrets.get("SCENE_MAP_AUTH_TEST_ADMIN_USERNAME", "")),
-        _toml_line("admin_password", secrets.get("SCENE_MAP_AUTH_TEST_ADMIN_PASSWORD", "")),
+        _toml_line("redirect_uri", payload["auth"]["test"]["redirect_uri"]),
+        _toml_line("general_username", payload["auth"]["test"]["general_username"]),
+        _toml_line("general_password", payload["auth"]["test"]["general_password"]),
+        _toml_line("operator_username", payload["auth"]["test"]["operator_username"]),
+        _toml_line("operator_password", payload["auth"]["test"]["operator_password"]),
+        _toml_line("admin_username", payload["auth"]["test"]["admin_username"]),
+        _toml_line("admin_password", payload["auth"]["test"]["admin_password"]),
         "",
         "[session]",
-        _toml_line("cookie_max_age_seconds", int(session.get("cookie_max_age_seconds", 36000))),
+        _toml_line("cookie_max_age_seconds", payload["session"]["cookie_max_age_seconds"]),
         "",
     ]
     return "\n".join(lines)
+
+
+def _yaml_scalar(value: object) -> str:
+    if isinstance(value, bool):
+        return "true" if value else "false"
+    if isinstance(value, int | float):
+        return str(value)
+    if value is None:
+        return '""'
+    return json.dumps(str(value), ensure_ascii=False)
+
+
+def _yaml_lines(data: dict, indent: int = 0) -> list[str]:
+    lines: list[str] = []
+    prefix = " " * indent
+    for key, value in data.items():
+        if isinstance(value, dict):
+            lines.append(f"{prefix}{key}:")
+            lines.extend(_yaml_lines(value, indent + 2))
+        else:
+            lines.append(f"{prefix}{key}: {_yaml_scalar(value)}")
+    return lines
+
+
+def _render_backend_config(payload: dict, config_format: str) -> str:
+    if config_format == "toml":
+        return _render_backend_toml(payload)
+    if config_format == "json":
+        return json.dumps(payload, ensure_ascii=False, indent=2) + "\n"
+    if config_format == "yaml":
+        return "\n".join(_yaml_lines(payload)) + "\n"
+    supported = ", ".join(sorted(BACKEND_CONFIG_FORMATS))
+    raise SystemExit(f"Unknown backend config format: {config_format}. Available: {supported}")
 
 
 def backend_env_path(mode: str | None = None) -> Path:
     return BACKEND_GENERATED_DIR / "bootstrap.env"
 
 
-def backend_config_path(mode: str | None = None) -> Path:
-    return BACKEND_GENERATED_DIR / "backend.toml"
+def backend_config_path(config_format: str = "toml", mode: str | None = None) -> Path:
+    suffix = "yaml" if config_format == "yaml" else config_format
+    return BACKEND_GENERATED_DIR / f"backend.{suffix}"
+
+
+def generated_backend_config_path() -> Path:
+    runtime = read_runtime()
+    raw_path = runtime.get("backend_config_path")
+    if isinstance(raw_path, str) and raw_path.strip():
+        return Path(raw_path).resolve()
+    for config_format in ("toml", "yaml", "json"):
+        path = backend_config_path(config_format)
+        if path.exists():
+            return path
+    return backend_config_path()
 
 
 def frontend_env_path(mode: str | None = None) -> Path:
@@ -425,6 +553,16 @@ def _remove_legacy_env(mode: str) -> None:
             path.unlink()
 
 
+def _remove_other_backend_configs(active_path: Path) -> None:
+    for config_format in BACKEND_CONFIG_FORMATS:
+        path = backend_config_path(config_format)
+        if path != active_path and path.exists():
+            if path.is_dir():
+                shutil.rmtree(path)
+            else:
+                path.unlink()
+
+
 def render_env(
     mode: str = CONFIG_MODE,
     run_kind: str = "local",
@@ -440,56 +578,63 @@ def render_env(
         runtime_overrides,
     )
     config_provider = _config_provider(cfg)
+    config_format = backend_config_format(cfg)
+    backend_config_filename = backend_config_path(config_format).name
     local = local_config(cfg)
     runtime = runtime_config(cfg)
     dependency_health = runtime.get("dependency_health", {})
     runtime_instance = runtime.get("runtime_instance", {})
-    backend_port = int(local["backend"]["port"])
-    frontend_port = _frontend_port(cfg)
-    frontend_container_port = int(local["frontend"].get("container_port", 8080))
+    backend_hot_reload_port = local_backend_port(cfg)
     if run_kind == "docker":
-        backend_upstream = f"backend:{backend_port}"
-        frontend_upstream = f"frontend:{frontend_container_port}"
-        frontend_runtime_port = frontend_container_port
+        backend_upstream = f"backend:{BACKEND_CONTAINER_PORT}"
+        frontend_upstream = f"frontend:{FRONTEND_CONTAINER_PORT}"
     else:
         backend_upstream = _backend_upstream(cfg)
         frontend_upstream = _frontend_upstream(cfg)
-        frontend_runtime_port = frontend_port
     gateway_port = int(local["gateway"]["port"])
     if config_provider == "nacos":
         backend_lines = _nacos_bootstrap_lines(cfg)
     else:
+        local_backend_config_path = backend_config_path(config_format)
         backend_runtime_config_path = (
-            "/app/.generated/backend.toml" if run_kind == "docker" else str(backend_config_path())
+            f"/app/.generated/{local_backend_config_path.name}"
+            if run_kind == "docker"
+            else str(local_backend_config_path)
         )
         backend_lines = [
             "SCENE_MAP_CONFIG_PROVIDER=local",
+            f"SCENE_MAP_BACKEND_CONFIG_FORMAT={config_format}",
             f"SCENE_MAP_LOCAL_CONFIG_PATH={backend_runtime_config_path}",
         ]
-    backend_config = _render_backend_toml(cfg, backend_port, dependency_health, runtime_instance)
+    backend_config_payload = _backend_config_payload(
+        cfg,
+        dependency_health,
+        runtime_instance,
+    )
+    backend_config = _render_backend_config(backend_config_payload, config_format)
 
-    frontend_lines = [
-        f"FRONTEND_STATIC_SERVER_PORT={frontend_runtime_port}",
-    ]
+    frontend_lines: list[str] = []
 
     docker_lines = [
         f"GATEWAY_PORT={gateway_port}",
-        f"NGINX_PORT={gateway_port}",
+        f"GATEWAY_CONTAINER_NAME={local['gateway']['container_name']}",
+        f"BACKEND_CONTAINER_NAME={local_container_name(cfg, 'backend')}",
+        f"FRONTEND_CONTAINER_NAME={local_container_name(cfg, 'frontend')}",
+        f"BACKEND_CONFIG_FILE_NAME={backend_config_filename}",
         f"BACKEND_UPSTREAM={backend_upstream}",
         f"FRONTEND_UPSTREAM={frontend_upstream}",
-        f"BACKEND_LISTEN_PORT={backend_port}",
-        f"FRONTEND_STATIC_SERVER_PORT={frontend_runtime_port}",
     ]
     if run_kind == "local":
         frontend_lines.extend(
             [
-                f"VITE_BACKEND_PROXY_TARGET=http://127.0.0.1:{backend_port}",
+                f"FRONTEND_DEV_SERVER_PORT={local_frontend_port(cfg)}",
+                f"VITE_BACKEND_PROXY_TARGET=http://127.0.0.1:{backend_hot_reload_port}",
             ]
         )
 
     paths = RenderedEnvPaths(
         backend=backend_env_path(),
-        backend_config=backend_config_path(),
+        backend_config=backend_config_path(config_format),
         frontend=frontend_env_path(),
         docker=docker_env_path(),
         runtime=runtime_path(),
@@ -497,6 +642,7 @@ def render_env(
     _write_env(paths.backend, backend_lines)
     paths.backend_config.parent.mkdir(parents=True, exist_ok=True)
     paths.backend_config.write_text(backend_config, encoding="utf-8")
+    _remove_other_backend_configs(paths.backend_config)
     _write_env(paths.frontend, frontend_lines)
     _write_env(paths.docker, docker_lines)
     _remove_legacy_env(mode)
@@ -539,7 +685,7 @@ def merged_env(
         if generate
         else RenderedEnvPaths(
             backend=backend_env_path(),
-            backend_config=backend_config_path(),
+            backend_config=generated_backend_config_path(),
             frontend=frontend_env_path(),
             docker=docker_env_path(),
             runtime=runtime_path(),

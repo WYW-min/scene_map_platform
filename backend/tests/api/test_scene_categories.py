@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from io import BytesIO
+import re
 from uuid import uuid4
 
 from fastapi.testclient import TestClient
@@ -27,7 +28,6 @@ from app.services.scene_categories import clear_scene_category_import_batches
 
 PROJECT_PREFIX = "场景自测项目-"
 IMPORT_TEMPLATE_HEADERS = [
-    "所属项目",
     "一级分类名称",
     "一级分类定义",
     "二级分类名称",
@@ -233,6 +233,19 @@ def test_scene_category_list_candidates_and_filters() -> None:
     body = list_resp.json()["data"]
     assert body["total"] == 1
     assert body["items"][0]["project_name"] == project["project_name"]
+    assert body["items"][0]["project_code"] == project["project_code"]
+    assert re.fullmatch(
+        rf"{re.escape(project['project_code'])}\.SCN1-\d{{8}}-\d{{4,}}",
+        body["items"][0]["level_1_code"],
+    )
+    assert re.fullmatch(
+        rf"{re.escape(project['project_code'])}\.SCN2-\d{{8}}-\d{{4,}}",
+        body["items"][0]["level_2_code"],
+    )
+    assert re.fullmatch(
+        rf"{re.escape(project['project_code'])}\.SCN3-\d{{8}}-\d{{4,}}",
+        body["items"][0]["level_3_code"],
+    )
     assert body["items"][0]["created_by_id"] == "mock-user-admin"
     assert body["items"][0]["created_by"] == "管理员用户"
 
@@ -331,10 +344,10 @@ def test_import_validation_blocks_existing_level_3_without_writing() -> None:
 
     resp = client.post(
         "/api/v1/scene-categories/import/validate",
+        params={"project_id": project["id"]},
         json={
             "rows": [
                 {
-                    "project_id": project["id"],
                     "level_1_name": "交易服务",
                     "level_1_definition": "这段定义不会覆盖",
                     "level_2_name": "订单咨询",
@@ -353,7 +366,7 @@ def test_import_validation_blocks_existing_level_3_without_writing() -> None:
     assert resp.status_code == 200
     assert body["code"] == "IMPORT_VALIDATION_ERROR"
     assert body["data"]["errors"][0]["field"] == "level_3_name"
-    assert body["data"]["warnings"]
+    assert body["data"]["warnings"] == []
     assert body["data"]["summary"]["valid"] == 0
 
     list_resp = client.get("/api/v1/scene-categories", params={"level_3_name": "重复三级分类"})
@@ -382,7 +395,6 @@ def test_import_validate_and_commit_excel_file_create_categories() -> None:
     workbook_bytes = build_import_workbook(
         [
             [
-                project["project_code"],
                 "交易服务",
                 "已有定义不会覆盖",
                 "订单咨询",
@@ -394,7 +406,6 @@ def test_import_validate_and_commit_excel_file_create_categories() -> None:
                 "导入新增",
             ],
             [
-                project["project_name"],
                 "交易服务",
                 "已有定义不会覆盖",
                 "异常售后",
@@ -410,6 +421,7 @@ def test_import_validate_and_commit_excel_file_create_categories() -> None:
 
     validate_resp = client.post(
         "/api/v1/scene-categories/import/validate",
+        params={"project_id": project["id"]},
         files={
             "file": (
                 "scene_categories.xlsx",
@@ -447,6 +459,7 @@ def test_import_excel_validation_reports_template_and_row_errors() -> None:
 
     missing_header_resp = client.post(
         "/api/v1/scene-categories/import/validate",
+        params={"project_id": project["id"]},
         files={
             "file": (
                 "scene_categories.xlsx",
@@ -461,13 +474,13 @@ def test_import_excel_validation_reports_template_and_row_errors() -> None:
 
     duplicate_path_resp = client.post(
         "/api/v1/scene-categories/import/validate",
+        params={"project_id": project["id"]},
         files={
             "file": (
                 "scene_categories.xlsx",
                 build_import_workbook(
                     [
                         [
-                            str(project["id"]),
                             "交易服务",
                             "不会覆盖",
                             "订单咨询",
@@ -506,13 +519,13 @@ def test_import_excel_validation_summary_counts_row_level_valid_items() -> None:
 
     resp = client.post(
         "/api/v1/scene-categories/import/validate",
+        params={"project_id": project["id"]},
         files={
             "file": (
                 "scene_categories.xlsx",
                 build_import_workbook(
                     [
                         [
-                            project["project_code"],
                             "交易服务",
                             "不会覆盖",
                             "订单咨询",
@@ -524,7 +537,6 @@ def test_import_excel_validation_summary_counts_row_level_valid_items() -> None:
                             "重复导入",
                         ],
                         [
-                            project["project_code"],
                             "售后服务",
                             "不会覆盖",
                             "物流售后",
@@ -536,7 +548,6 @@ def test_import_excel_validation_summary_counts_row_level_valid_items() -> None:
                             "重复导入",
                         ],
                         [
-                            project["project_code"],
                             "售前咨询",
                             "售前场景",
                             "产品咨询",
@@ -548,7 +559,6 @@ def test_import_excel_validation_summary_counts_row_level_valid_items() -> None:
                             "可导入",
                         ],
                         [
-                            project["project_code"],
                             "售后服务",
                             "售后场景",
                             "退换售后",
@@ -560,7 +570,6 @@ def test_import_excel_validation_summary_counts_row_level_valid_items() -> None:
                             "可导入",
                         ],
                         [
-                            project["project_code"],
                             "售后服务",
                             "售后场景",
                             "退换售后",
@@ -585,13 +594,75 @@ def test_import_excel_validation_summary_counts_row_level_valid_items() -> None:
     assert len(body["data"]["errors"]) == 2
 
 
+def test_import_excel_validation_errors_are_sorted_and_limited_to_first_error_per_row() -> None:
+    client = logged_in_client()
+    project = create_project(client)
+
+    resp = client.post(
+        "/api/v1/scene-categories/import/validate",
+        params={"project_id": project["id"]},
+        files={
+            "file": (
+                "scene_categories.xlsx",
+                build_import_workbook(
+                    [
+                        [
+                            "售前服务",
+                            "售前定义",
+                            "商品咨询",
+                            "商品定义",
+                            "第三行错误分类",
+                            "",
+                            "",
+                            "非法区域",
+                            "",
+                        ],
+                        [
+                            "交易服务",
+                            "交易定义",
+                            "订单咨询",
+                            "订单定义",
+                            "重复三级",
+                            "",
+                            "",
+                            "火星",
+                            "",
+                        ],
+                        [
+                            "交易服务",
+                            "交易定义",
+                            "订单咨询",
+                            "订单定义",
+                            "重复三级",
+                            "",
+                            "",
+                            "中国大陆",
+                            "",
+                        ],
+                    ]
+                ),
+                "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            )
+        },
+    )
+
+    body = resp.json()
+    assert resp.status_code == 200
+    assert body["code"] == "IMPORT_VALIDATION_ERROR"
+    assert body["data"]["summary"] == {"total": 3, "valid": 0}
+    assert body["data"]["errors"] == [
+        {"row_number": 2, "field": "作用区域", "message": "作用区域非法"},
+        {"row_number": 3, "field": "作用区域", "message": "作用区域非法"},
+        {"row_number": 4, "field": "三级分类名称", "message": "导入文件内路径重复"},
+    ]
+
+
 def test_import_validate_and_commit_create_categories() -> None:
     client = logged_in_client()
     project = create_project(client)
     create_scene_category(client, project["id"])
     rows = [
         {
-            "project_id": project["id"],
             "level_1_name": "交易服务",
             "level_1_definition": "已有定义不会覆盖",
             "level_2_name": "订单咨询",
@@ -603,7 +674,6 @@ def test_import_validate_and_commit_create_categories() -> None:
             "remark": "导入新增",
         },
         {
-            "project_id": project["id"],
             "level_1_name": "交易服务",
             "level_1_definition": "已有定义不会覆盖",
             "level_2_name": "异常售后",
@@ -616,7 +686,11 @@ def test_import_validate_and_commit_create_categories() -> None:
         },
     ]
 
-    validate_resp = client.post("/api/v1/scene-categories/import/validate", json={"rows": rows})
+    validate_resp = client.post(
+        "/api/v1/scene-categories/import/validate",
+        params={"project_id": project["id"]},
+        json={"rows": rows},
+    )
     validate_body = validate_resp.json()
 
     assert validate_resp.status_code == 200

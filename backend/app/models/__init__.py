@@ -14,13 +14,14 @@ from app.models.projects import (
     SceneCategoryTertiary,
 )
 from app.models.rules import StandardRule, StandardRuleItem, StandardRuleVersion
-from app.models.system import SysDictItem, SysDictType
+from app.models.system import BusinessCodeSequence, SysDictItem, SysDictType
 
 __all__ = [
     "AnnotationItem",
     "AnnotationResultOption",
     "AuditOperationLog",
     "AuthUserSnapshot",
+    "BusinessCodeSequence",
     "DataSource",
     "DataSourceFieldSnapshot",
     "Project",

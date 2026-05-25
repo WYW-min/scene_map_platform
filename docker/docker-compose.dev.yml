@@ -1,7 +1,7 @@
 services:
   gateway:
     image: nginx:1.27-alpine
-    container_name: scene-map-platform-gateway-dev
+    container_name: ${GATEWAY_CONTAINER_NAME}
     extra_hosts:
       - "host.docker.internal:host-gateway"
     ports:
@@ -15,14 +15,14 @@ services:
     build:
       context: ../frontend
     image: scene-map-platform-frontend:dev
-    container_name: scene-map-platform-frontend-dev
+    container_name: ${FRONTEND_CONTAINER_NAME}
 
   backend:
     build:
       context: ../backend
     image: scene-map-platform-backend:dev
-    container_name: scene-map-platform-backend-dev
+    container_name: ${BACKEND_CONTAINER_NAME}
     env_file:
       - ../backend/.generated/bootstrap.env
     volumes:
-      - ../backend/.generated/backend.toml:/app/.generated/backend.toml:ro
+      - ../backend/.generated/${BACKEND_CONFIG_FILE_NAME}:/app/.generated/${BACKEND_CONFIG_FILE_NAME}:ro

@@ -12,13 +12,14 @@ from app.models.time import utc_now
 class Project(Base):
     __tablename__ = "scene_map_project"
     __table_args__ = (
+        UniqueConstraint("project_code", name="uq_scene_map_project_project_code"),
         UniqueConstraint("active_project_name", name="uq_scene_map_project_active_name"),
         Index("ix_scene_map_project_status_owner", "status", "owner_name"),
         {"comment": "项目信息主表"},
     )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True, comment="主键ID")
-    project_code: Mapped[str] = mapped_column(String(64), nullable=False, unique=True, comment="项目编码")
+    project_code: Mapped[str] = mapped_column(String(64), nullable=False, comment="项目业务编号")
     project_name: Mapped[str] = mapped_column(String(80), nullable=False, comment="项目名称")
     active_project_name: Mapped[str | None] = mapped_column(
         String(80),
@@ -236,6 +237,10 @@ class SceneCategoryPrimary(Base):
             "active_category_name",
             name="uq_scene_map_project_scene_category_primary_project_name",
         ),
+        UniqueConstraint(
+            "category_code",
+            name="uq_scene_map_project_scene_category_primary_category_code",
+        ),
         Index("ix_scene_map_project_scene_category_primary_project_sort", "project_id", "sort_order"),
         Index("ix_scene_map_project_scene_category_primary_project_created", "project_id", "created_at"),
         {"comment": "场景分类树一级分类表"},
@@ -245,6 +250,7 @@ class SceneCategoryPrimary(Base):
     project_id: Mapped[int] = mapped_column(
         ForeignKey("scene_map_project.id", ondelete="CASCADE"), nullable=False, comment="关联项目ID"
     )
+    category_code: Mapped[str] = mapped_column(String(64), nullable=False, comment="一级分类业务编号")
     category_name: Mapped[str] = mapped_column(String(80), nullable=False, comment="一级分类名称")
     active_category_name: Mapped[str | None] = mapped_column(
         String(80),
@@ -283,6 +289,10 @@ class SceneCategorySecondary(Base):
             "active_category_name",
             name="uq_scene_map_project_scene_category_secondary_parent_name",
         ),
+        UniqueConstraint(
+            "category_code",
+            name="uq_scene_map_project_scene_category_secondary_category_code",
+        ),
         Index("ix_scene_map_project_scene_category_secondary_parent_sort", "primary_category_id", "sort_order"),
         Index("ix_scene_map_project_scene_category_secondary_parent_created", "primary_category_id", "created_at"),
         {"comment": "场景分类树二级分类表"},
@@ -294,6 +304,7 @@ class SceneCategorySecondary(Base):
         nullable=False,
         comment="关联一级分类ID",
     )
+    category_code: Mapped[str] = mapped_column(String(64), nullable=False, comment="二级分类业务编号")
     category_name: Mapped[str] = mapped_column(String(80), nullable=False, comment="二级分类名称")
     active_category_name: Mapped[str | None] = mapped_column(
         String(80),
@@ -332,6 +343,10 @@ class SceneCategoryTertiary(Base):
             "active_category_name",
             name="uq_scene_map_project_scene_category_tertiary_parent_name",
         ),
+        UniqueConstraint(
+            "category_code",
+            name="uq_scene_map_project_scene_category_tertiary_category_code",
+        ),
         Index("ix_scene_map_project_scene_category_tertiary_parent_sort", "secondary_category_id", "sort_order"),
         Index("ix_scene_map_project_scene_category_tertiary_area", "area"),
         Index("ix_scene_map_project_scene_category_tertiary_created", "created_at"),
@@ -344,6 +359,7 @@ class SceneCategoryTertiary(Base):
         nullable=False,
         comment="关联二级分类ID",
     )
+    category_code: Mapped[str] = mapped_column(String(64), nullable=False, comment="三级分类业务编号")
     category_name: Mapped[str] = mapped_column(String(80), nullable=False, comment="三级分类名称")
     active_category_name: Mapped[str | None] = mapped_column(
         String(80),

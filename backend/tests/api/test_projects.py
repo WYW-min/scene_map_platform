@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import re
 from uuid import uuid4
 
 from fastapi.testclient import TestClient
@@ -160,6 +161,7 @@ def test_project_create_detail_list_and_duplicate_guard() -> None:
 
     assert create_resp.status_code == 200
     created = create_resp.json()["data"]
+    assert re.fullmatch(r"PRJ-\d{8}-\d{4,}", created["project_code"])
     assert created["project_name"] == project_name
     assert created["status"] == "enabled"
     assert created["data_source"]["source_table"] == "ODS_print_records"
@@ -177,7 +179,7 @@ def test_project_create_detail_list_and_duplicate_guard() -> None:
 
     detail_resp = client.get(f"/api/v1/projects/{created['id']}")
     assert detail_resp.status_code == 200
-    assert detail_resp.json()["data"]["project_code"].startswith("PRJ-")
+    assert detail_resp.json()["data"]["project_code"] == created["project_code"]
     assert detail_resp.json()["data"]["owner_id"] == "mock-user-operator"
     assert detail_resp.json()["data"]["owner_name"] == "运营人员用户"
     assert detail_resp.json()["data"]["created_by_id"] == "mock-user-admin"

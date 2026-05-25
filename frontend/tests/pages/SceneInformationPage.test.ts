@@ -16,6 +16,7 @@ vi.mock('../../src/api/sceneCategories', () => ({
   createSceneCategory: vi.fn(),
   updateSceneCategory: vi.fn(),
   deleteSceneCategory: vi.fn(),
+  downloadSceneCategoryImportTemplate: vi.fn(),
   validateSceneCategoryImportFile: vi.fn(),
   commitSceneCategoryImport: vi.fn(),
 }))
@@ -26,15 +27,19 @@ vi.mock('../../src/api/projects', () => ({
 
 const sampleRow: SceneCategoryItem = {
   project_id: 1,
+  project_code: 'PRJ-DEMO-2026-MAP-001',
   project_name: '客服语义场景地图',
   project_owner_name: '王运营',
   level_1_id: 1,
+  level_1_code: 'PRJ-DEMO-2026-MAP-001.SCN1-20260518-0001',
   level_1_name: '交易服务',
   level_1_definition: '围绕订单、支付、物流等交易链路的服务场景',
   level_2_id: 1,
+  level_2_code: 'PRJ-DEMO-2026-MAP-001.SCN2-20260518-0001',
   level_2_name: '订单咨询',
   level_2_definition: '用户对订单状态和履约进度的咨询',
   level_3_id: 1,
+  level_3_code: 'PRJ-DEMO-2026-MAP-001.SCN3-20260518-0001',
   level_3_name: '物流进度查询',
   level_3_definition: '识别用户查询物流节点、派送状态和预计送达时间的表达',
   keywords: ['物流', '派送'],
@@ -65,6 +70,7 @@ const stubs = {
   'a-space': { template: '<div><slot /></div>' },
   'a-step': { template: '<div><slot /></div>' },
   'a-steps': { template: '<div><slot /></div>' },
+  'a-tag': { template: '<span><slot /></span>' },
   'a-table': {
     props: ['columns', 'dataSource'],
     template: `
@@ -152,7 +158,7 @@ describe('SceneInformationPage', () => {
 
     const createButton = wrapper
       .findAll('button')
-      .find((button) => button.text().includes('新增场景分类'))
+      .find((button) => button.text().includes('快速创建'))
     await createButton?.trigger('click')
     await flushPromises()
 

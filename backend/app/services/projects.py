@@ -11,7 +11,7 @@ from app.adapters.datasource import DataSourceProvider, get_data_source_provider
 from app.core.exceptions import SceneMapError
 from app.core.logging import logger
 from app.domains.enums import PROJECT_STATUS_LABELS, ProjectStatus
-from app.domains.projects import make_project_code, make_result_code
+from app.domains.projects import make_result_code
 from app.models.projects import (
     AnnotationItem as AnnotationItemModel,
     AnnotationResultOption as AnnotationResultOptionModel,
@@ -41,6 +41,7 @@ from app.schemas.projects import (
     ProjectUpdate,
 )
 from app.services.audit_logs import AuditLogService, AuditRequestContext
+from app.services.business_codes import BusinessCodeService
 
 
 def utc_now() -> datetime:
@@ -134,7 +135,7 @@ class ProjectService:
         if self.repo.get_project_by_name(payload.project_name):
             raise SceneMapError("DUPLICATE", "项目名称已存在，请使用其他名称")
         project = ProjectModel(
-            project_code=make_project_code(),
+            project_code=BusinessCodeService(self.db).next_project_code(),
             project_name=payload.project_name.strip(),
             owner_id=owner.external_uid,
             owner_name=owner.display_name,
@@ -150,7 +151,6 @@ class ProjectService:
         )
         try:
             self.repo.add_project(project)
-            project.project_code = make_project_code(project.id)
             data_source = self._upsert_config(project, payload, source_fields)
             self._record_project_audit(
                 project,

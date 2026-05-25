@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref, watch } from 'vue'
+import { computed, h, onMounted, reactive, ref, watch } from 'vue'
 import { message, Modal } from 'ant-design-vue'
 import { PlusOutlined, UploadOutlined } from '@ant-design/icons-vue'
 import {
@@ -16,6 +16,8 @@ import {
   loadProjectContext,
   projectOptions,
 } from '../session/projectContext'
+import ModuleEmptyState from '../components/layout/ModuleEmptyState.vue'
+import ModuleListToolbar from '../components/layout/ModuleListToolbar.vue'
 import SceneCreateModal from './scene-information/SceneCreateModal.vue'
 import SceneEditModal from './scene-information/SceneEditModal.vue'
 import SceneImportModal from './scene-information/SceneImportModal.vue'
@@ -76,7 +78,10 @@ const tablePagination = computed(() => ({
   // showTotal: (count: number) => `${count} 条三级分类`,
 }))
 const tableLocale = computed(() => ({
-  emptyText: hasSelectedProject.value ? '暂无场景分类' : '请先创建或选择项目',
+  emptyText: h(ModuleEmptyState, {
+    compact: true,
+    description: hasSelectedProject.value ? '暂无场景分类' : '请先创建或选择项目',
+  }),
 }))
 const level1FilterOptions = computed(() =>
   uniqueOptions(filterOptionRows.value.map((row) => row.level_1_name)),
@@ -233,22 +238,20 @@ function formatDateTime(value: string) {
 <template>
   <section class="page-shell scene-page">
     <div class="scene-filter-panel">
-      <div class="scene-list-toolbar">
-        <div class="scene-list-title">
-          <strong>场景分类列表</strong>
-          <span>共 {{ total }} 条三级分类</span>
-        </div>
-        <a-space>
-          <a-button v-if="canImportScene" @click="openImport">
-            <template #icon><UploadOutlined /></template>
-            批量导入
-          </a-button>
-          <a-button v-if="canCreateScene" type="primary" @click="openCreate">
-            <template #icon><PlusOutlined /></template>
-            新增场景分类
-          </a-button>
-        </a-space>
-      </div>
+      <ModuleListToolbar title="场景分类列表" :summary="`共 ${total} 条三级分类`">
+        <template #actions>
+          <a-space>
+            <a-button v-if="canImportScene" @click="openImport">
+              <template #icon><UploadOutlined /></template>
+              批量导入
+            </a-button>
+            <a-button v-if="canCreateScene" type="primary" @click="openCreate">
+              <template #icon><PlusOutlined /></template>
+              快速创建
+            </a-button>
+          </a-space>
+        </template>
+      </ModuleListToolbar>
 
       <div class="scene-filter-band">
         <label class="scene-filter-field">
@@ -391,7 +394,6 @@ function formatDateTime(value: string) {
 
     <SceneCreateModal
       v-model:open="createOpen"
-      :current-project="currentProject"
       :project-id="currentProjectId"
       @created="reloadSceneData"
     />
@@ -403,6 +405,6 @@ function formatDateTime(value: string) {
       @updated="reloadSceneData"
     />
 
-    <SceneImportModal v-model:open="importOpen" @imported="reloadSceneData" />
+    <SceneImportModal v-model:open="importOpen" :project-id="currentProjectId" @imported="reloadSceneData" />
   </section>
 </template>

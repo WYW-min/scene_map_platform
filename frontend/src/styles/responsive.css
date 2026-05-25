@@ -1,0 +1,66 @@
+/* Responsive overrides. Keep this file imported last. */
+
+@media (max-width: 1280px) {
+  .topbar-project-owner {
+    display: none;
+  }
+
+  .topbar-project-select {
+    width: min(280px, 22vw);
+  }
+}
+
+@media (max-width: 900px) {
+  .topbar {
+    padding: 0 14px;
+  }
+
+  .topbar-project-context {
+    max-width: 42vw;
+  }
+
+  .topbar-project-label {
+    display: none;
+  }
+
+  .topbar-user-actions .topbar-action span,
+  .topbar-user-actions .topbar-action em {
+    display: none;
+  }
+
+  .form-grid,
+  .project-filter-row,
+  .scene-current-project,
+  .scene-filter-band,
+  .project-detail-description-grid,
+  .project-detail-summary,
+  .project-detail-config-grid,
+  .project-detail-annotation-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .scene-filter-actions {
+    justify-self: start;
+  }
+
+  .project-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .login-role-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .dynamic-row,
+  .dynamic-row.compact {
+    grid-template-columns: 1fr;
+  }
+
+  .field-picker-row {
+    grid-template-columns: 24px 22px minmax(0, 1fr);
+  }
+
+  .field-alias-input {
+    grid-column: 3 / 4;
+  }
+}

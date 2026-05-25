@@ -325,13 +325,6 @@ API_RESOURCES = {
         "route": "/api/v1/scene-categories/import/commit",
         "name": "写入场景分类导入",
     },
-    "rule_projects": {
-        "uid": "api.rule.projects",
-        "code": "api.rule.projects",
-        "method": "GET",
-        "route": "/api/v1/rules/projects",
-        "name": "标准规则项目选项",
-    },
     "rule_category_paths": {
         "uid": "api.rule.category_paths",
         "code": "api.rule.category_paths",

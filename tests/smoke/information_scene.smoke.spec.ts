@@ -23,7 +23,7 @@ type ProjectOption = {
 test('信息配置-场景信息真实链路最小冒烟', async ({ page }) => {
   await loginByRealAuth(page, 'admin', '/information/scenes')
 
-  await expect(page.getByRole('button', { name: /新增场景分类/ })).toBeVisible()
+  await expect(page.getByRole('button', { name: /快速创建/ })).toBeVisible()
   await expect(page.getByRole('button', { name: /批量导入/ })).toBeVisible()
   await expect(page.getByText('场景分类列表')).toBeVisible()
   await expect(page.getByText(/^共 \d+ 条三级分类$/)).toBeVisible()
@@ -47,7 +47,7 @@ test('信息配置-场景信息真实链路最小冒烟', async ({ page }) => {
   expect(projectBody.code).toBe('OK')
   expect(projectBody.data.every((item) => item.status === 'enabled')).toBe(true)
 
-  await page.getByRole('button', { name: /新增场景分类/ }).click()
+  await page.getByRole('button', { name: /快速创建/ }).click()
 
   const dialog = page.getByRole('dialog', { name: '新增场景分类' })
   await expect(dialog).toBeVisible()
@@ -60,7 +60,7 @@ test('信息配置-场景信息批量导入上传校验冒烟', async ({ page },
   await loginByRealAuth(page, 'admin', '/information/scenes')
 
   await page.getByRole('button', { name: /批量导入/ }).click()
-  const importDialog = page.getByRole('dialog', { name: '批量导入' })
+  const importDialog = page.getByRole('dialog', { name: '批量导入场景分类' })
   await expect(importDialog).toBeVisible()
 
   const invalidImportFile = testInfo.outputPath('invalid_scene_categories.xlsx')
@@ -73,6 +73,6 @@ test('信息配置-场景信息批量导入上传校验冒烟', async ({ page },
 
   await importDialog.getByRole('button', { name: '校验数据', exact: true }).click()
   await expect(importDialog.getByText('校验失败')).toBeVisible()
-  await expect(importDialog.getByText('校验错误信息')).toBeVisible()
+  await expect(importDialog.getByText('校验提示信息')).toBeVisible()
   await expect(importDialog.getByText(/Excel 文件解析失败|File is not a zip file/)).toBeVisible()
 })

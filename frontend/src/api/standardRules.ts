@@ -1,18 +1,13 @@
-import { apiGet, apiPatch, apiPost, apiPostForm } from './client'
+import { apiDownloadBlob, apiGet, apiPatch, apiPost, apiPostForm } from './client'
+import {
+  ruleStatusOptions,
+  ruleTypeOptions,
+  type RuleStatus,
+  type RuleType,
+} from '../constants/enums'
 
-export const ruleStatusOptions = [
-  { value: 'unpublished', label: '未发布' },
-  { value: 'active', label: '生效中' },
-  { value: 'offline', label: '已下线' },
-] as const
-
-export const ruleTypeOptions = [
-  { value: 'deterministic', label: '确定性' },
-  { value: 'non_deterministic', label: '非确定性' },
-] as const
-
-export type RuleStatus = (typeof ruleStatusOptions)[number]['value']
-export type RuleType = (typeof ruleTypeOptions)[number]['value']
+export { ruleStatusOptions, ruleTypeOptions }
+export type { RuleStatus, RuleType }
 
 export type RuleCategoryPath = {
   project_id: number
@@ -22,13 +17,14 @@ export type RuleCategoryPath = {
   level_2_name: string
   level_3_id: number
   level_3_name: string
+  area: string
 }
 
 export type RuleFieldCandidate = {
   source_field_name: string
   field_type: string
   default_label: string
-  field_kind: 'text' | 'numeric' | 'datetime' | string
+  field_kind: 'text' | 'numeric' | 'datetime' | 'boolean' | string
   operators: string[]
 }
 
@@ -88,6 +84,7 @@ export type StandardRuleOperationHistory = {
 
 export type StandardRuleListItem = {
   id: number
+  rule_code: string
   project_id: number
   project_code: string
   project_name: string
@@ -97,6 +94,7 @@ export type StandardRuleListItem = {
   level_2_name: string
   level_3_id: number
   level_3_name: string
+  area: string
   rule_name: string
   rule_type: RuleType | string
   rule_type_label: string
@@ -104,6 +102,10 @@ export type StandardRuleListItem = {
   status_label: string
   current_version_id?: number
   current_version_label: string
+  version_count: number
+  last_edited_by_id: string
+  last_edited_by: string
+  last_edited_at: string
   item_count: number
   weight_total: number
   logic_expression: string
@@ -130,10 +132,11 @@ export type StandardRuleList = {
 }
 
 export type StandardRuleFilters = {
-  projectId?: number
+  projectId: number
   level1Id?: number
   level2Id?: number
   level3Id?: number
+  area?: string
   status?: RuleStatus
   createdBy?: string
   keyword?: string
@@ -143,7 +146,6 @@ export type StandardRuleFilters = {
 
 export type StandardRuleImportRow = {
   project_id: number
-  project_reference: string
   level_1_name: string
   level_2_name: string
   level_3_name: string
@@ -155,7 +157,7 @@ export type StandardRuleImportRow = {
   compare_value: string
   weight: number
   logic_relation: string
-  remark: string
+  reference_text: string
   source_row_number?: number
 }
 
@@ -195,10 +197,11 @@ export async function fetchRuleFieldCandidates(projectId: number): Promise<RuleF
 
 export async function fetchStandardRules(filters: StandardRuleFilters): Promise<StandardRuleList> {
   const params = new URLSearchParams()
-  if (filters.projectId) params.set('project_id', String(filters.projectId))
+  params.set('project_id', String(filters.projectId))
   if (filters.level1Id) params.set('level_1_id', String(filters.level1Id))
   if (filters.level2Id) params.set('level_2_id', String(filters.level2Id))
   if (filters.level3Id) params.set('level_3_id', String(filters.level3Id))
+  if (filters.area) params.set('area', filters.area)
   if (filters.status) params.set('status', filters.status)
   if (filters.createdBy) params.set('created_by', filters.createdBy)
   if (filters.keyword) params.set('keyword', filters.keyword)
@@ -234,14 +237,18 @@ export async function deleteStandardRule(ruleId: number) {
   return apiPost<{ deleted: boolean; delete_mode: string }>(`/api/v1/rules/${ruleId}/delete`)
 }
 
-export async function validateStandardRuleImportRows(rows: StandardRuleImportRow[]) {
-  return apiPost<StandardRuleImportValidateResult>('/api/v1/rules/import/validate', { rows })
+export async function downloadStandardRuleImportTemplate(): Promise<Blob> {
+  return apiDownloadBlob('/api/v1/rules/import-template')
 }
 
-export async function validateStandardRuleImportFile(file: File) {
+export async function validateStandardRuleImportRows(projectId: number, rows: StandardRuleImportRow[]) {
+  return apiPost<StandardRuleImportValidateResult>(`/api/v1/rules/import/validate?project_id=${projectId}`, { rows })
+}
+
+export async function validateStandardRuleImportFile(projectId: number, file: File) {
   const body = new FormData()
   body.append('file', file)
-  return apiPostForm<StandardRuleImportValidateResult>('/api/v1/rules/import/validate', body)
+  return apiPostForm<StandardRuleImportValidateResult>(`/api/v1/rules/import/validate?project_id=${projectId}`, body)
 }
 
 export async function commitStandardRuleImport(importBatchId: string) {

@@ -9,14 +9,7 @@ from app.domains.enums import (
     STANDARD_RULE_TYPE_LABELS,
     StandardRuleStatus,
 )
-
-
-class RuleProjectOption(BaseModel):
-    id: int
-    name: str
-    project_code: str
-    owner_name: str
-    status: str
+from app.schemas.imports import ImportErrorItem, ImportWarningItem
 
 
 class RuleCategoryPath(BaseModel):
@@ -27,6 +20,7 @@ class RuleCategoryPath(BaseModel):
     level_2_name: str
     level_3_id: int
     level_3_name: str
+    area: str
 
 
 class RuleFieldCandidate(BaseModel):
@@ -38,10 +32,10 @@ class RuleFieldCandidate(BaseModel):
 
 
 class StandardRuleItemPayload(BaseModel):
-    source_field_name: str = Field(min_length=1, max_length=120)
+    source_field_name: str = Field(default="", max_length=120)
     field_type: str = Field(default="", max_length=64)
     field_label: str = Field(default="", max_length=120)
-    operator: str = Field(min_length=1, max_length=32)
+    operator: str = Field(default="", max_length=32)
     compare_value: str = Field(default="", max_length=500)
     compare_value_end: str = Field(default="", max_length=500)
     weight: int = Field(ge=0, le=100)
@@ -114,6 +108,7 @@ class StandardRuleOperationHistory(BaseModel):
 
 class StandardRuleListItem(BaseModel):
     id: int
+    rule_code: str
     project_id: int
     project_code: str
     project_name: str
@@ -123,6 +118,7 @@ class StandardRuleListItem(BaseModel):
     level_2_name: str
     level_3_id: int
     level_3_name: str
+    area: str
     rule_name: str
     rule_type: str
     rule_type_label: str
@@ -130,6 +126,10 @@ class StandardRuleListItem(BaseModel):
     status_label: str
     current_version_id: int | None
     current_version_label: str
+    version_count: int
+    last_edited_by_id: str
+    last_edited_by: str
+    last_edited_at: datetime
     item_count: int
     weight_total: int
     logic_expression: str
@@ -155,21 +155,8 @@ class StandardRuleList(BaseModel):
     total: int
 
 
-class ImportErrorItem(BaseModel):
-    row_number: int
-    field: str
-    message: str
-
-
-class ImportWarningItem(BaseModel):
-    row_number: int
-    field: str
-    message: str
-
-
 class StandardRuleImportRow(BaseModel):
     project_id: int = 0
-    project_reference: str = ""
     level_1_name: str
     level_2_name: str
     level_3_name: str
@@ -181,7 +168,7 @@ class StandardRuleImportRow(BaseModel):
     compare_value: str = ""
     weight: int
     logic_relation: str = ""
-    remark: str = ""
+    reference_text: str = ""
     source_row_number: int | None = None
     source_field_labels: dict[str, str] = Field(default_factory=dict, exclude=True)
 

@@ -8,6 +8,7 @@ import {
   type Page,
 } from '../playwright'
 import { loginByRealAuth, type AuthRoleCode } from '../support/iamAuth'
+import { switchCurrentProject } from '../support/projectContext'
 
 type ApiEnvelope<T> = {
   code: string
@@ -110,7 +111,10 @@ type RolePage = {
 
 async function unwrapOk<T>(response: APIResponse): Promise<T> {
   const body = (await response.json()) as ApiEnvelope<T>
-  expect(response.ok(), `${response.url()} -> ${response.status()}`).toBe(true)
+  expect(
+    response.ok(),
+    `${response.url()} -> ${response.status()} ${body.code}: ${body.message}`,
+  ).toBe(true)
   expect(body.code).toBe('OK')
   return body.data
 }
@@ -256,14 +260,15 @@ async function cleanupProjects(request: APIRequestContext, projectIds: number[])
 
 async function expectSceneActions(
   page: Page,
+  projectId: number,
   level3Name: string,
   visibility: SceneActionVisibility,
 ) {
-  await page.goto('/information/scenes')
+  await switchCurrentProject(page, projectId, '/information/scenes')
   const row = page.locator('tr', { hasText: level3Name }).first()
   await expect(row).toBeVisible()
 
-  const createButton = page.getByRole('button', { name: /新增场景分类/ })
+  const createButton = page.getByRole('button', { name: /快速创建/ })
   if (visibility.create) {
     await expect(createButton).toBeVisible()
   } else {
@@ -338,7 +343,7 @@ test('信息配置-场景信息真实链路覆盖通用角色、运营人员和�
     expect(list.total).toBe(1)
     expect(list.items[0].level_1_name).toBe(adminScene.level_1_name)
 
-    await expectSceneActions(adminRole.page, adminLevel3Name, {
+    await expectSceneActions(adminRole.page, project.id, adminLevel3Name, {
       create: true,
       import: true,
       edit: true,
@@ -347,7 +352,7 @@ test('信息配置-场景信息真实链路覆盖通用角色、运营人员和�
 
     const generalRole = await newRolePage(browser, 'general')
     try {
-      await expectSceneActions(generalRole.page, adminLevel3Name, {
+      await expectSceneActions(generalRole.page, project.id, adminLevel3Name, {
         create: false,
         import: false,
         edit: false,
@@ -372,7 +377,7 @@ test('信息配置-场景信息真实链路覆盖通用角色、运营人员和�
 
     const operatorRole = await newRolePage(browser, 'operator')
     try {
-      await expectSceneActions(operatorRole.page, adminLevel3Name, {
+      await expectSceneActions(operatorRole.page, project.id, adminLevel3Name, {
         create: true,
         import: true,
         edit: true,
@@ -412,22 +417,26 @@ test('信息配置-场景信息真实链路覆盖通用角色、运营人员和�
         valid: boolean
         import_batch_id: string
         summary: { total: number; valid: number }
-      }>(operatorRole.page.request, '/api/v1/scene-categories/import/validate', {
-        rows: [
-          {
-            project_id: project.id,
-            level_1_name: adminScene.level_1_name,
-            level_1_definition: '已有定义不会覆盖',
-            level_2_name: adminScene.level_2_name,
-            level_2_definition: '已有定义不会覆盖',
-            level_3_name: importLevel3Name,
-            level_3_definition: '运营人员导入三级分类',
-            keywords: '导入;场景',
-            area: '中国大陆',
-            remark: '运营人员导入',
-          },
-        ],
-      })
+      }>(
+        operatorRole.page.request,
+        `/api/v1/scene-categories/import/validate?project_id=${project.id}`,
+        {
+          rows: [
+            {
+              project_id: project.id,
+              level_1_name: adminScene.level_1_name,
+              level_1_definition: '已有定义不会覆盖',
+              level_2_name: adminScene.level_2_name,
+              level_2_definition: '已有定义不会覆盖',
+              level_3_name: importLevel3Name,
+              level_3_definition: '运营人员导入三级分类',
+              keywords: '导入;场景',
+              area: '中国大陆',
+              remark: '运营人员导入',
+            },
+          ],
+        },
+      )
       expect(validate.valid).toBe(true)
       expect(validate.summary.valid).toBe(1)
 

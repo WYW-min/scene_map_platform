@@ -12,6 +12,7 @@ vi.mock('../../src/api/auth', () => ({
   loginUrl: vi.fn((roleCode: string, nextPath: string) => (
     `/api/auth/login?role_code=${roleCode}&next=${encodeURIComponent(nextPath)}`
   )),
+  redirectToLogin: vi.fn(),
 }))
 
 const stubs = {
@@ -44,5 +45,18 @@ describe('LoginPage', () => {
     expect(wrapper.text()).toContain('通用角色')
     expect(wrapper.text()).toContain('运营人员')
     expect(wrapper.text()).toContain('管理员')
+  })
+
+  it('redirects unified auth users to auth center directly', async () => {
+    vi.mocked(authApi.fetchLoginOptions).mockResolvedValue({
+      provider: 'unified',
+      roles: [],
+    })
+
+    mount(LoginPage, { global: { stubs } })
+
+    await flushPromises()
+
+    expect(authApi.redirectToLogin).toHaveBeenCalledWith('', '/information/projects')
   })
 })

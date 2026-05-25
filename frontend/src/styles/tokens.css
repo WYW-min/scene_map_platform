@@ -5,6 +5,11 @@
   --ink-4: #cbd5e1;
   --line: #eceef2;
   --line-soft: #f2f4f7;
+  --panel-border: #e6ebf1;
+  --control-border: #e7ebf0;
+  --module-panel-radius: 8px;
+  --module-panel-padding: 16px;
+  --modal-footer-bg: #fbfcf8;
   --surface: #ffffff;
   --bg: #f7f8f5;
   --bg-soft: #fafbf8;

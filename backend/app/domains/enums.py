@@ -26,6 +26,24 @@ class StandardRuleType(StrEnum):
     NON_DETERMINISTIC = "non_deterministic"
 
 
+class SceneCategoryArea(StrEnum):
+    MAINLAND_CHINA = "中国大陆"
+    NON_MAINLAND_CHINA = "中国非大陆"
+    OVERSEAS = "海外"
+
+
+class RuntimeInstanceStatus(StrEnum):
+    RUNNING = "running"
+    STOPPED = "stopped"
+
+
+class RuntimeHealthStatus(StrEnum):
+    UNKNOWN = "unknown"
+    HEALTHY = "healthy"
+    UNHEALTHY = "unhealthy"
+    STOPPED = "stopped"
+
+
 PROJECT_STATUS_OPTIONS = (
     EnumOption(ProjectStatus.ENABLED.value, "启用"),
     EnumOption(ProjectStatus.DISABLED.value, "停用"),
@@ -49,3 +67,23 @@ STANDARD_RULE_TYPE_OPTIONS = (
 )
 
 STANDARD_RULE_TYPE_LABELS = {item.value: item.label for item in STANDARD_RULE_TYPE_OPTIONS}
+
+SCENE_CATEGORY_AREA_OPTIONS = (
+    EnumOption(SceneCategoryArea.MAINLAND_CHINA.value, "中国大陆"),
+    EnumOption(SceneCategoryArea.NON_MAINLAND_CHINA.value, "中国非大陆"),
+    EnumOption(SceneCategoryArea.OVERSEAS.value, "海外"),
+)
+
+SCENE_CATEGORY_AREA_LABELS = {item.value: item.label for item in SCENE_CATEGORY_AREA_OPTIONS}
+
+RUNTIME_INSTANCE_STATUS_OPTIONS = (
+    EnumOption(RuntimeInstanceStatus.RUNNING.value, "运行中"),
+    EnumOption(RuntimeInstanceStatus.STOPPED.value, "已停止"),
+)
+
+RUNTIME_HEALTH_STATUS_OPTIONS = (
+    EnumOption(RuntimeHealthStatus.UNKNOWN.value, "未知"),
+    EnumOption(RuntimeHealthStatus.HEALTHY.value, "健康"),
+    EnumOption(RuntimeHealthStatus.UNHEALTHY.value, "异常"),
+    EnumOption(RuntimeHealthStatus.STOPPED.value, "已停止"),
+)

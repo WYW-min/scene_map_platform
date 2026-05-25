@@ -8,6 +8,7 @@ import {
   type Page,
 } from '../playwright'
 import { loginByRealAuth, type AuthRoleCode } from '../support/iamAuth'
+import { switchCurrentProject } from '../support/projectContext'
 
 type ApiEnvelope<T> = {
   code: string
@@ -31,6 +32,14 @@ type DataSourceField = {
   source_field_name: string
   field_type: string
   default_label: string
+}
+
+type RuleFieldCandidate = {
+  source_field_name: string
+  field_type: string
+  default_label: string
+  field_kind: 'text' | 'numeric' | 'datetime' | 'boolean' | string
+  operators: string[]
 }
 
 type ProjectDetail = {
@@ -63,7 +72,10 @@ type RolePage = {
 
 async function unwrapOk<T>(response: APIResponse): Promise<T> {
   const body = (await response.json()) as ApiEnvelope<T>
-  expect(response.ok(), `${response.url()} -> ${response.status()}`).toBe(true)
+  expect(
+    response.ok(),
+    `${response.url()} -> ${response.status()} ${body.code}: ${body.message}`,
+  ).toBe(true)
   expect(body.code).toBe('OK')
   return body.data
 }
@@ -170,7 +182,61 @@ function buildScenePayload(projectId: number, runId: number) {
   }
 }
 
-function buildRulePayload(projectId: number, level3Id: number, ruleName: string, publish = false) {
+async function pickRuleField(request: APIRequestContext, projectId: number): Promise<RuleFieldCandidate> {
+  const fields = await getJson<RuleFieldCandidate[]>(
+    request,
+    `/api/v1/rules/field-candidates?project_id=${projectId}`,
+  )
+  const field =
+    fields.find((item) => item.field_kind === 'text' && item.operators.includes('包含')) ??
+    fields.find((item) => item.operators.length > 0)
+  expect(field, '当前项目至少需要一个可用于标准规则的字段').toBeTruthy()
+  return field!
+}
+
+function buildRuleItem(field: RuleFieldCandidate, valueVariant: 'primary' | 'secondary') {
+  if (field.field_kind === 'numeric') {
+    return {
+      operator: '大于',
+      compare_value: valueVariant === 'primary' ? '0' : '1',
+      compare_value_end: '',
+    }
+  }
+  if (field.field_kind === 'datetime') {
+    return {
+      operator: '介于',
+      compare_value: valueVariant === 'primary' ? '2026-01-01' : '2026-02-01',
+      compare_value_end: valueVariant === 'primary' ? '2026-12-31' : '2026-11-30',
+    }
+  }
+  if (field.field_kind === 'boolean') {
+    return {
+      operator: '等于',
+      compare_value: valueVariant === 'primary' ? '是' : '否',
+      compare_value_end: '',
+    }
+  }
+  return {
+    operator: '包含',
+    compare_value: valueVariant === 'primary' ? '物流' : '售后',
+    compare_value_end: '',
+  }
+}
+
+function buildImportCompareValue(field: RuleFieldCandidate, valueVariant: 'primary' | 'secondary') {
+  const item = buildRuleItem(field, valueVariant)
+  return item.compare_value_end ? `${item.compare_value}~${item.compare_value_end}` : item.compare_value
+}
+
+function buildRulePayload(
+  projectId: number,
+  level3Id: number,
+  ruleName: string,
+  field: RuleFieldCandidate,
+  publish = false,
+  valueVariant: 'primary' | 'secondary' = 'primary',
+) {
+  const ruleItem = buildRuleItem(field, valueVariant)
   return {
     project_id: projectId,
     tertiary_category_id: level3Id,
@@ -180,12 +246,12 @@ function buildRulePayload(projectId: number, level3Id: number, ruleName: string,
     publish,
     items: [
       {
-        source_field_name: 'print_content',
-        field_type: 'string',
-        field_label: '打印内容',
-        operator: '包含',
-        compare_value: '物流',
-        compare_value_end: '',
+        source_field_name: field.source_field_name,
+        field_type: field.field_type,
+        field_label: field.default_label || field.source_field_name,
+        operator: ruleItem.operator,
+        compare_value: ruleItem.compare_value,
+        compare_value_end: ruleItem.compare_value_end,
         weight: 100,
         logic_relation: '',
         remark: '',
@@ -235,21 +301,26 @@ test('标准规则库完整链路和角色权限', async ({ browser }) => {
       '/api/v1/scene-categories',
       buildScenePayload(project.id, runId),
     )
+    const ruleField = await pickRuleField(adminRole.page.request, project.id)
 
-    await expect(adminRole.page.getByText('标准规则列表')).toBeVisible()
+    await switchCurrentProject(adminRole.page, project.id, '/standard-library')
+    await switchCurrentProject(operatorRole.page, project.id, '/standard-library')
+    await switchCurrentProject(generalRole.page, project.id, '/standard-library')
+
+    await expect(adminRole.page.getByText('规则列表')).toBeVisible()
     await expect(adminRole.page.getByRole('button', { name: /快速创建/ })).toBeVisible()
     await expect(generalRole.page.getByRole('button', { name: /快速创建/ })).toHaveCount(0)
 
     await expectForbidden(
       await generalRole.page.request.post('/api/v1/rules', {
-        data: buildRulePayload(project.id, scene.level_3_id, `PW通用越权规则${runId}`),
+        data: buildRulePayload(project.id, scene.level_3_id, `PW通用越权规则${runId}`, ruleField),
       }),
     )
 
     rule = await postJson<RuleDetail>(
       operatorRole.page.request,
       '/api/v1/rules',
-      buildRulePayload(project.id, scene.level_3_id, `PW标准规则${runId}`),
+      buildRulePayload(project.id, scene.level_3_id, `PW标准规则${runId}`, ruleField),
     )
     expect(rule.status).toBe('unpublished')
     expect(rule.current_version_label).toBe('V1.0')
@@ -281,33 +352,14 @@ test('标准规则库完整链路和角色权限', async ({ browser }) => {
     )
     expect(republished.status).toBe('active')
 
-    const updatePayload = buildRulePayload(project.id, scene.level_3_id, rule.rule_name)
-    updatePayload.items = [
-      {
-        source_field_name: 'print_count',
-        field_type: 'int',
-        field_label: '打印张数',
-        operator: '大于',
-        compare_value: '0',
-        compare_value_end: '',
-        weight: 40,
-        logic_relation: 'and',
-        remark: '',
-        sort_order: 1,
-      },
-      {
-        source_field_name: 'print_content',
-        field_type: 'string',
-        field_label: '打印内容',
-        operator: '包含',
-        compare_value: '物流',
-        compare_value_end: '',
-        weight: 40,
-        logic_relation: '',
-        remark: '',
-        sort_order: 2,
-      },
-    ]
+    const updatePayload = buildRulePayload(
+      project.id,
+      scene.level_3_id,
+      rule.rule_name,
+      ruleField,
+      false,
+      'secondary',
+    )
     rule = await patchJson<RuleDetail>(adminRole.page.request, `/api/v1/rules/${rule.id}`, updatePayload)
     expect(rule.current_version_label).toBe('V1.1')
     expect(rule.versions.length).toBeGreaterThanOrEqual(2)
@@ -315,26 +367,29 @@ test('标准规则库完整链路和角色权限', async ({ browser }) => {
     const validateImport = await postJson<{
       import_batch_id: string
       summary: { total: number; valid: number }
-    }>(operatorRole.page.request, '/api/v1/rules/import/validate', {
-      rows: [
-        {
-          project_id: project.id,
-          project_reference: project.project_code,
-          level_1_name: scene.level_1_name,
-          level_2_name: scene.level_2_name,
-          level_3_name: scene.level_3_name,
-          rule_name: `PW导入标准规则${runId}`,
-          rule_type: '确定性',
-          item_order: 1,
-          source_field_name: 'print_content',
-          operator: '包含',
-          compare_value: '物流',
-          weight: 100,
-          logic_relation: '',
-          remark: '',
-        },
-      ],
-    })
+    }>(
+      operatorRole.page.request,
+      `/api/v1/rules/import/validate?project_id=${project.id}`,
+      {
+        rows: [
+          {
+            project_id: project.id,
+            level_1_name: scene.level_1_name,
+            level_2_name: scene.level_2_name,
+            level_3_name: scene.level_3_name,
+            rule_name: `PW导入标准规则${runId}`,
+            rule_type: '确定性',
+            item_order: 1,
+            source_field_name: ruleField.source_field_name,
+            operator: buildRuleItem(ruleField, 'primary').operator,
+            compare_value: buildImportCompareValue(ruleField, 'primary'),
+            weight: 100,
+            logic_relation: '',
+            reference_text: '',
+          },
+        ],
+      },
+    )
     expect(validateImport.summary.valid).toBe(1)
     await postJson<{ created_rules: number }>(
       operatorRole.page.request,
@@ -350,8 +405,8 @@ test('标准规则库完整链路和角色权限', async ({ browser }) => {
     expect(importedList.total).toBe(1)
     importRule = importedList.items[0]
 
-    await adminRole.page.goto('/standard-library')
-    await expect(adminRole.page.getByText('标准规则列表')).toBeVisible()
+    await switchCurrentProject(adminRole.page, project.id, '/standard-library')
+    await expect(adminRole.page.getByText('规则列表')).toBeVisible()
   } finally {
     await cleanupRule(adminRole.page.request, importRule?.id)
     await cleanupRule(adminRole.page.request, rule?.id)

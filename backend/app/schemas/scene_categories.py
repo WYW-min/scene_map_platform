@@ -6,6 +6,7 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from app.domains.scene_categories import AREA_VALUES, split_keywords
+from app.schemas.imports import ImportErrorItem, ImportWarningItem
 
 
 class ProjectOption(BaseModel):
@@ -68,15 +69,19 @@ class SceneCategoryItem(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
     project_id: int
+    project_code: str
     project_name: str
     project_owner_name: str
     level_1_id: int
+    level_1_code: str
     level_1_name: str
     level_1_definition: str
     level_2_id: int
+    level_2_code: str
     level_2_name: str
     level_2_definition: str
     level_3_id: int
+    level_3_code: str
     level_3_name: str
     level_3_definition: str
     keywords: list[str]
@@ -101,20 +106,8 @@ class CategoryCandidate(BaseModel):
     definition: str
 
 
-class ImportErrorItem(BaseModel):
-    row_number: int
-    field: str
-    message: str
-
-
-class ImportWarningItem(BaseModel):
-    row_number: int
-    field: str
-    message: str
-
-
 class SceneCategoryImportRow(BaseModel):
-    project_id: int
+    project_id: int = 0
     level_1_name: str
     level_1_definition: str = ""
     level_2_name: str

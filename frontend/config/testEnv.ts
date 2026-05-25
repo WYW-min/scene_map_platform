@@ -10,6 +10,8 @@ export const PLAYWRIGHT_LOCAL_TEST_ENV_KEYS = [
   'PW_BACKEND_PORT',
   'PW_BACKEND_URL',
   'APP_PUBLIC_BASE_URL',
+  'SCENE_MAP_BACKEND_CONFIG_FORMAT',
+  'SCENE_MAP_LOCAL_CONFIG_PATH',
   'SCENE_MAP_AUTH_PROVIDER',
   'SCENE_MAP_DATASOURCE_PROVIDER',
   'NO_PROXY',
@@ -99,13 +101,18 @@ export function loadPlaywrightLocalGeneratedEnv(
   loadEnvFile(path.join(rootDir, 'backend/.generated/bootstrap.env'), env)
   loadEnvFile(path.join(rootDir, 'frontend/.generated/env'), env)
   loadEnvFile(path.join(rootDir, 'backend/.env'), env)
-  loadBackendTomlForLocalTests(path.join(rootDir, 'backend/.generated/backend.toml'), env)
+  loadBackendConfigForLocalTests(rootDir, env)
 }
 
-function loadBackendTomlForLocalTests(filePath: string, env: NodeJS.ProcessEnv): void {
+function loadBackendConfigForLocalTests(rootDir: string, env: NodeJS.ProcessEnv): void {
+  const configFormat = (env.SCENE_MAP_BACKEND_CONFIG_FORMAT || 'toml').trim().toLowerCase()
+  const localPath = env.SCENE_MAP_LOCAL_CONFIG_PATH
+  const filePath = localPath
+    ? path.resolve(rootDir, 'backend', localPath)
+    : path.join(rootDir, `backend/.generated/backend.${configFormat === 'yaml' ? 'yaml' : configFormat}`)
   if (!existsSync(filePath)) return
   const content = readFileSync(filePath, 'utf-8')
-  const valueByPath = parseFlatTomlValues(content)
+  const valueByPath = parseFlatConfigValues(content, configFormat)
   const mapping: Record<string, string> = {
     'auth.provider': 'SCENE_MAP_AUTH_PROVIDER',
     'app.public_base_url': 'APP_PUBLIC_BASE_URL',
@@ -129,6 +136,16 @@ function loadBackendTomlForLocalTests(filePath: string, env: NodeJS.ProcessEnv):
   }
 }
 
+function parseFlatConfigValues(content: string, configFormat: string): Record<string, string> {
+  if (configFormat === 'json') {
+    return flattenObject(JSON.parse(content) as Record<string, unknown>)
+  }
+  if (configFormat === 'yaml') {
+    return parseFlatYamlValues(content)
+  }
+  return parseFlatTomlValues(content)
+}
+
 function parseFlatTomlValues(content: string): Record<string, string> {
   const values: Record<string, string> = {}
   let section = ''
@@ -149,9 +166,56 @@ function parseFlatTomlValues(content: string): Record<string, string> {
   return values
 }
 
+function parseFlatYamlValues(content: string): Record<string, string> {
+  const values: Record<string, string> = {}
+  const stack: Array<{ indent: number; key: string }> = []
+  for (const rawLine of content.split(/\r?\n/)) {
+    if (!rawLine.trim() || rawLine.trimStart().startsWith('#')) continue
+    const indent = rawLine.match(/^ */)?.[0].length ?? 0
+    const line = rawLine.trim()
+    const index = line.indexOf(':')
+    if (index < 0) continue
+    const key = line.slice(0, index).trim()
+    const rawValue = line.slice(index + 1).trim()
+    while (stack.length && stack[stack.length - 1].indent >= indent) {
+      stack.pop()
+    }
+    if (!rawValue) {
+      stack.push({ indent, key })
+      continue
+    }
+    const pathKey = [...stack.map((item) => item.key), key].join('.')
+    values[pathKey] = parseYamlScalar(rawValue)
+  }
+  return values
+}
+
+function flattenObject(data: Record<string, unknown>, prefix = ''): Record<string, string> {
+  const values: Record<string, string> = {}
+  for (const [key, value] of Object.entries(data)) {
+    const pathKey = prefix ? `${prefix}.${key}` : key
+    if (value && typeof value === 'object' && !Array.isArray(value)) {
+      Object.assign(values, flattenObject(value as Record<string, unknown>, pathKey))
+    } else if (value !== undefined && value !== null) {
+      values[pathKey] = String(value)
+    }
+  }
+  return values
+}
+
 function parseTomlScalar(rawValue: string): string {
   if (rawValue.startsWith('"') && rawValue.endsWith('"')) {
     return JSON.parse(rawValue) as string
+  }
+  return rawValue
+}
+
+function parseYamlScalar(rawValue: string): string {
+  if (rawValue.startsWith('"') && rawValue.endsWith('"')) {
+    return JSON.parse(rawValue) as string
+  }
+  if (rawValue === 'true' || rawValue === 'false') {
+    return rawValue
   }
   return rawValue
 }

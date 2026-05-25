@@ -1,6 +1,6 @@
 # 场景地图标注平台
 
-当前版本推进到 `标准规则库` 开发版。前端页面风格和应用外壳参考 `https://git.niimbot.info/data001/labelweb`，业务对象、状态、权限、接口和数据口径以 `scene_map_docs/开发设计文档.md` 为准。
+当前版本推进到 `标准规则库` 提测版。前端页面风格和应用外壳参考 `https://git.niimbot.info/data001/labelweb`，业务对象、状态、权限、接口和数据口径以 `scene_map_docs/开发设计文档.md` 为准。
 
 ## 当前范围
 
@@ -29,7 +29,6 @@
 backend/                 FastAPI 服务、Alembic 迁移、后端测试
 frontend/                Vue 前端、静态文件服务镜像、前端测试
 config/dev.toml          本地开发脚手架配置入口
-config/nacos_dev.toml    本地模拟 Nacos 配置适配器的联调示例
 config/bootstrap.env.schema.toml
                          bootstrap、本地密钥和本地测试变量契约
 db/ddl/                 DMS 建表 SQL 生成产物目录，SQL 不提交
@@ -74,7 +73,7 @@ backend FastAPI:  http://127.0.0.1:8000
 local gateway:    http://10.10.13.107:8080
 ```
 
-本地配置由 manager 渲染到 `backend/.generated/bootstrap.env`、`backend/.generated/backend.toml`、`frontend/.generated/env` 和 `docker/.generated/env`。后端只读取 bootstrap env，再通过 local 或 nacos 配置适配器读取完整配置；`provider=nacos` 时，生成的 `backend.toml` 可作为录入 Nacos `Data ID=backend` 的样例。运行态索引写入 `.generated/runtime.json`，日志写入 `logs/<run_id>/`，并通过 `logs/backend.log`、`logs/frontend.log` 指向当前热更新日志。
+本地配置由 manager 渲染到 `backend/.generated/bootstrap.env`、`backend/.generated/backend.<toml|json|yaml>`、`frontend/.generated/env` 和 `docker/.generated/env`。后端只读取 bootstrap env，再通过 local 或 nacos 配置适配器读取完整配置；`provider=nacos` 时，生成的 `backend.<format>` 可作为录入 Nacos 的样例。运行态索引写入 `.generated/runtime.json`，日志写入 `logs/<run_id>/`，并通过 `logs/backend.log`、`logs/frontend.log` 指向当前热更新日志。
 
 `just start` 默认使用 `./config/dev.toml` 生成配置并启动；`just restart` 默认使用上次启动记录的 `run_config_path` 重新生成配置并重启。需要临时手工调整 `.generated`、`backend/.generated`、`frontend/.generated` 或 `docker/.generated` 下的产物进行验证时，可使用 `-nog`、`--no-generate` 或 `--skip-generate` 复用已有生成文件；此时会沿用 `.generated/runtime.json` 中记录的 `generated_config_path`。`-nog` 与 `--config` 互斥：
 
@@ -205,6 +204,8 @@ docs/运维环境变量清单.md
 前后端可以部署在不同主机。后端完整运行配置从 Nacos 读取，其中 `app.public_base_url` 必须配置为浏览器访问平台的统一网关外部入口，认证中心回调 URL 也应注册到该入口下的 `/api/auth/callback`。
 
 frontend 镜像内部的 nginx 只服务 Vite 构建后的 `dist/`，不代理 `/api`，也不是平台统一网关。frontend 容器内部固定监听 `8080`；业务 API 使用相对路径 `/api`，由运维统一网关转发到 backend。
+
+backend 容器内部固定监听 `8000`，该端口由 `backend/Dockerfile` 直接声明，不通过 Nacos、`backend.<format>` 或环境变量配置。本地 `config/dev.toml` 中的 `local.hot_reload.backend_port` 只服务本机热更新进程和本地 gateway 转发。
 
 ## 关键文档
 

@@ -2,7 +2,7 @@
 import { computed, onMounted, ref } from 'vue'
 import { useRoute } from 'vue-router'
 import { CrownOutlined, LoginOutlined, TeamOutlined, UserOutlined } from '@ant-design/icons-vue'
-import { fetchLoginOptions, loginUrl, type LoginRoleOption } from '../api/auth'
+import { fetchLoginOptions, loginUrl, redirectToLogin, type LoginRoleOption } from '../api/auth'
 
 const route = useRoute()
 const loading = ref(true)
@@ -24,6 +24,9 @@ onMounted(async () => {
     const data = await fetchLoginOptions()
     provider.value = data.provider
     roles.value = data.roles
+    if (data.provider === 'unified') {
+      startLogin('')
+    }
   } finally {
     loading.value = false
   }
@@ -36,7 +39,7 @@ function iconName(roleCode: string) {
 }
 
 function startLogin(roleCode: string) {
-  window.location.href = loginUrl(roleCode, nextPath.value)
+  redirectToLogin(roleCode, nextPath.value)
 }
 </script>
 

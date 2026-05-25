@@ -55,3 +55,34 @@ class SysDictItem(Base):
     updated_at: Mapped[datetime] = mapped_column(
         DateTime, default=utc_now, onupdate=utc_now, nullable=False, comment="更新时间"
     )
+
+
+class BusinessCodeSequence(Base):
+    __tablename__ = "scene_map_sys_business_code_sequence"
+    __table_args__ = (
+        UniqueConstraint(
+            "scope_type",
+            "scope_date",
+            "parent_code",
+            name="uq_scene_map_sys_business_code_sequence_scope",
+        ),
+        Index("ix_scene_map_sys_business_code_sequence_scope", "scope_type", "scope_date"),
+        {"comment": "系统业务编号流水表"},
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True, comment="主键ID")
+    scope_type: Mapped[str] = mapped_column(String(64), nullable=False, comment="编号作用域类型")
+    scope_date: Mapped[str] = mapped_column(String(8), nullable=False, comment="编号日期，格式YYYYMMDD")
+    parent_code: Mapped[str] = mapped_column(
+        String(128),
+        default="",
+        nullable=False,
+        comment="父级业务编号；顶层对象为空",
+    )
+    current_value: Mapped[int] = mapped_column(Integer, nullable=False, comment="当前已发流水号")
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime, default=utc_now, nullable=False, comment="创建时间"
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime, default=utc_now, onupdate=utc_now, nullable=False, comment="更新时间"
+    )

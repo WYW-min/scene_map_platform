@@ -122,7 +122,10 @@ def _update_process_metadata(runtime_dir: Path, name: str, metadata: dict) -> No
             "mode": runtime.get("mode", "dev"),
             "run_kind": runtime.get("run_kind", "local"),
             "backend_env_path": str(root / "backend" / ".generated" / "bootstrap.env"),
-            "backend_config_path": str(root / "backend" / ".generated" / "backend.toml"),
+            "backend_config_path": runtime.get(
+                "backend_config_path",
+                str(root / "backend" / ".generated" / "backend.toml"),
+            ),
             "frontend_env_path": str(root / "frontend" / ".generated" / "env"),
             "docker_env_path": str(root / "docker" / ".generated" / "env"),
             "runtime_path": str(_runtime_path(runtime_dir)),

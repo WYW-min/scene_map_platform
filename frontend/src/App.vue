@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { RouterView, useRoute, useRouter } from 'vue-router'
 import { BellOutlined, LogoutOutlined, UserOutlined } from '@ant-design/icons-vue'
 import AppTopBrand from './components/AppTopBrand.vue'
@@ -74,14 +74,42 @@ const visibleInformationTabs = computed(() =>
   informationTabs.filter((item) => hasMenu(item.menuCode)),
 )
 const showInformationTabs = computed(() => route.path.startsWith('/information'))
-const projectScopedRoutePrefixes = ['/information/scenes', '/standard-library']
 const showProjectContextSelector = computed(() =>
-  projectScopedRoutePrefixes.some((prefix) => route.path.startsWith(prefix)),
+  true,
 )
 const selectedProjectId = computed({
   get: () => currentProjectId.value,
   set: (value?: number) => setCurrentProjectId(value),
 })
+const projectDropdownOpen = ref(false)
+const projectTooltipOpen = ref(false)
+const currentProjectTitle = computed(() => formatProjectTitle(currentProject.value))
+const currentProjectDisplayName = computed(() => currentProject.value?.name ?? '')
+const currentProjectSelectStyle = computed(() => ({
+  width: `${estimateProjectSelectWidth(currentProjectDisplayName.value)}px`,
+}))
+
+function formatProjectTitle(project?: { name?: string; project_code?: string }) {
+  if (!project?.name) return ''
+  return project.project_code ? `${project.name}（${project.project_code}）` : project.name
+}
+
+function estimateProjectSelectWidth(text: string) {
+  if (!text) return 150
+  const contentWidth = Array.from(text).reduce((width, char) => {
+    return width + (/[\u2e80-\uffff]/.test(char) ? 13 : 7)
+  }, 0)
+  return Math.min(Math.max(Math.ceil(contentWidth + 46), 160), 400)
+}
+
+function handleProjectDropdownVisibleChange(open: boolean) {
+  projectDropdownOpen.value = open
+  if (open) projectTooltipOpen.value = false
+}
+
+function handleProjectTooltipOpenChange(open: boolean) {
+  projectTooltipOpen.value = open && !projectDropdownOpen.value
+}
 
 watch(
   () => [authenticated.value, showProjectContextSelector.value],
@@ -118,22 +146,36 @@ async function handleLogout() {
       <div class="topbar-right">
         <div v-if="showProjectContextSelector" class="topbar-project-context">
           <span class="topbar-project-label">当前项目</span>
-          <a-select
-            v-model:value="selectedProjectId"
-            class="topbar-project-select"
-            :loading="projectContextLoading"
-            option-filter-prop="children"
-            placeholder="请选择项目"
-            show-search
+          <a-tooltip
+            :open="projectTooltipOpen && !projectDropdownOpen"
+            :title="currentProjectTitle"
+            @open-change="handleProjectTooltipOpenChange"
           >
-            <a-select-option v-for="project in projectOptions" :key="project.id" :value="project.id">
-              <span class="topbar-project-option">
-                <span>{{ project.name }}</span>
-                <em v-if="project.project_code">（{{ project.project_code }}）</em>
-              </span>
-            </a-select-option>
-          </a-select>
-          <em v-if="currentProject?.owner_name" class="topbar-project-owner">
+            <a-select
+              v-model:value="selectedProjectId"
+              class="topbar-project-select"
+              :style="currentProjectSelectStyle"
+              :loading="projectContextLoading"
+              option-filter-prop="children"
+              option-label-prop="label"
+              placeholder="请选择项目"
+              show-search
+              @dropdown-visible-change="handleProjectDropdownVisibleChange"
+            >
+              <a-select-option
+                v-for="project in projectOptions"
+                :key="project.id"
+                :value="project.id"
+                :label="project.name"
+                :title="formatProjectTitle(project)"
+              >
+                <span class="topbar-project-option" :title="formatProjectTitle(project)">
+                  <span>{{ project.name }}</span>
+                </span>
+              </a-select-option>
+            </a-select>
+          </a-tooltip>
+          <em v-if="currentProject?.owner_name" class="topbar-project-owner" :title="currentProject.owner_name">
             负责人：{{ currentProject.owner_name }}
           </em>
         </div>

@@ -1,10 +1,17 @@
 [config]
-provider = "local"
+# provider: 配置适配器，决定了配置的来源和加载方式。常见的值有 "local"（本地文件）、"nacos"（阿里云Nacos配置中心）等。
+provider = "nacos"
 
+# config.backend: 后端运行配置生成格式。local 会读取生成文件；nacos 会将生成文件作为录入 Nacos 的示例。
+[config.backend]
+# format: 支持 toml、json、yaml。生产 Nacos 不支持 TOML 时可改为 yaml 或 json。
+format = "yaml"
+
+# config.nacos: Nacos配置相关的设置，当 provider 设置为 "nacos" 时生效，此时 backend/.generated/backend.<format> 作为 Nacos 示例配置。
 [config.nacos]
-server_addr = ""
-namespace = ""
-group = "DEFAULT_GROUP"
+server_addr = "http://middlend.nacos.jc-dev.cn:8848/"
+namespace = "2cce7d6c-d66c-4f05-bfc4-81c49e17bf99"
+group = "SCENE_MAP_PLATFORM"
 data_id = "backend"
 timeout_seconds = 5
 username_env = "NACOS_USERNAME"
@@ -12,21 +19,11 @@ password_env = "NACOS_PASSWORD"
 access_key_env = "NACOS_ACCESS_KEY"
 secret_key_env = "NACOS_SECRET_KEY"
 
-[local.gateway]
-port = 8080
-container_name = "scene-map-platform-gateway-dev"
-
-[local.backend]
-port = 8000
-container_name = "scene-map-platform-backend-dev"
-
-[local.frontend]
-port = 5173
-container_port = 8080
-container_name = "scene-map-platform-frontend-dev"
-
+# 运行时配置，Nacos 方式启动时，Nacos的配置会覆盖这里的设置
 [runtime.app]
-public_host = "10.10.13.107"
+# public_base_url 对应后端 Settings 的 APP_PUBLIC_BASE_URL。
+# 本地启动时，这里的入口端口需要和 [local.gateway].port 保持一致。
+public_base_url = "http://10.10.13.107:8080"
 log_level = "INFO"
 
 [runtime.mysql]
@@ -59,17 +56,31 @@ stale_after_seconds = 90
 [runtime.clickhouse]
 host = "10.100.16.2"
 port = 8123
-database = "local_niimbot_olap"
+database = "scene_map_platform_adapter"
 username_env = "SCENE_MAP_CLICKHOUSE_USER"
 password_env = "SCENE_MAP_CLICKHOUSE_PASSWORD"
 request_timeout_seconds = 5
 
 [runtime.auth]
-provider = "mock"
+provider = "unified"
 base_url = "https://passport.jc-test.cn"
 timeout_seconds = 5
-client_id_env = "SCENE_MAP_TEST_AUTH_CLIENT_ID"
-client_secret_env = "SCENE_MAP_TEST_AUTH_CLIENT_SECRET"
+client_id_env = "SCENE_MAP_AUTH_CLIENT_ID"
+client_secret_env = "SCENE_MAP_AUTH_CLIENT_SECRET"
 
 [runtime.session]
 cookie_max_age_seconds = 36000
+
+
+# local配置，仅在本地部署时生效
+[local.gateway]
+port = 8080
+container_name = "scene-map-platform-gateway-dev"
+
+[local.container_names]
+backend = "scene-map-platform-backend-dev"
+frontend = "scene-map-platform-frontend-dev"
+
+[local.hot_reload]
+backend_port = 8000
+frontend_port = 5173

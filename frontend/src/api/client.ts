@@ -10,6 +10,14 @@ export async function apiGet<T>(path: string): Promise<ApiResponse<T>> {
   return resp.json() as Promise<ApiResponse<T>>
 }
 
+export async function apiDownloadBlob(path: string): Promise<Blob> {
+  const resp = await fetch(path, { credentials: 'include' })
+  if (!resp.ok) {
+    throw new Error(`Download failed: ${path}`)
+  }
+  return resp.blob()
+}
+
 export async function apiPost<T>(path: string, body?: unknown): Promise<ApiResponse<T>> {
   const resp = await fetch(path, {
     method: 'POST',

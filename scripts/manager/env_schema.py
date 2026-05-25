@@ -11,9 +11,7 @@ SCHEMA_PATH = ROOT / "config" / "bootstrap.env.schema.toml"
 BACKEND_SETTINGS_PATH = ROOT / "backend" / "app" / "core" / "config.py"
 BACKEND_CONFIG_ADAPTER_PATH = ROOT / "backend" / "app" / "adapters" / "config" / "__init__.py"
 MANAGER_CONFIG_PATH = ROOT / "scripts" / "manager" / "config.py"
-FRONTEND_STATIC_SERVER_TEMPLATE = (
-    ROOT / "frontend" / "static-server" / "default.conf.template"
-)
+FRONTEND_STATIC_SERVER_CONFIG = ROOT / "frontend" / "static-server" / "default.conf"
 LOCAL_GATEWAY_TEMPLATE = ROOT / "docker" / "nginx" / "gateway.conf.template"
 FRONTEND_NODE_CONFIG_DIR = ROOT / "frontend" / "config"
 FRONTEND_NODE_ENTRYPOINTS = (
@@ -40,10 +38,13 @@ SCHEMA_META_KEYS = {
 
 LOCAL_MANAGER_ENV_NAMES = {
     "GATEWAY_PORT",
-    "NGINX_PORT",
-    "BACKEND_LISTEN_PORT",
+    "GATEWAY_CONTAINER_NAME",
+    "BACKEND_CONTAINER_NAME",
+    "FRONTEND_CONTAINER_NAME",
+    "BACKEND_CONFIG_FILE_NAME",
     "BACKEND_UPSTREAM",
     "FRONTEND_UPSTREAM",
+    "FRONTEND_DEV_SERVER_PORT",
     "VITE_BACKEND_PROXY_TARGET",
 }
 
@@ -54,7 +55,7 @@ LOCAL_GATEWAY_ENV_NAMES = {
 }
 
 FRONTEND_NODE_LOCAL_ENV_NAMES = {
-    "FRONTEND_STATIC_SERVER_PORT",
+    "FRONTEND_DEV_SERVER_PORT",
     "VITE_BACKEND_PROXY_TARGET",
     "PW_FRONTEND_PORT",
     "PW_BACKEND_PORT",
@@ -63,6 +64,8 @@ FRONTEND_NODE_LOCAL_ENV_NAMES = {
     "APP_PUBLIC_BASE_URL",
     "PW_TEST_MODE",
     "SCENE_MAP_TEST_MODE",
+    "SCENE_MAP_BACKEND_CONFIG_FORMAT",
+    "SCENE_MAP_LOCAL_CONFIG_PATH",
     "SCENE_MAP_AUTH_PROVIDER",
     "SCENE_MAP_AUTH_BASE_URL",
     "SCENE_MAP_AUTH_CLIENT_ID",
@@ -81,6 +84,7 @@ FRONTEND_NODE_LOCAL_ENV_NAMES = {
 
 OPS_BACKEND_BOOTSTRAP_ENV_NAMES = {
     "SCENE_MAP_CONFIG_PROVIDER",
+    "SCENE_MAP_BACKEND_CONFIG_FORMAT",
     "NACOS_SERVER_ADDR",
     "NACOS_NAMESPACE",
     "NACOS_GROUP",
@@ -271,8 +275,8 @@ def _render_ops_doc(items: list[EnvVar]) -> str:
         "# 运维环境变量清单",
         "",
         (
-            "本文由 `config/bootstrap.env.schema.toml` 生成，用于测试/生产发布时录入 "
-            "backend bootstrap 环境变量。完整后端运行配置写入 Nacos。"
+            "本文由 `config/bootstrap.env.schema.toml` 生成，用于维护测试/生产 "
+            "backend bootstrap 配置。完整后端运行配置写入 Nacos。"
         ),
         (
             "测试/生产发布必须显式设置 `SCENE_MAP_CONFIG_PROVIDER=nacos`。"
@@ -280,6 +284,7 @@ def _render_ops_doc(items: list[EnvVar]) -> str:
         ),
         (
             "正式发布只需要 backend、frontend 两个发布单元；统一网关由运维平台配置。"
+            "backend 容器内部固定监听 `8000`，frontend 容器内部固定监听 `8080`。"
         ),
         "",
     ]
@@ -290,7 +295,7 @@ def _render_ops_doc(items: list[EnvVar]) -> str:
             "## 前端变量说明",
             "",
             (
-                "当前前端镜像容器内部固定监听 `8080`，业务 API 使用相对路径 `/api`，"
+                "当前 backend 镜像容器内部固定监听 `8000`，frontend 镜像容器内部固定监听 `8080`。业务 API 使用相对路径 `/api`，"
                 "由运维统一网关转发到 backend。frontend 镜像内部的 nginx 不是平台统一网关，"
                 "不代理 `/api`。"
             ),
@@ -565,12 +570,12 @@ def _validate_frontend_env_names(items: list[EnvVar]) -> tuple[list[str], int]:
 
     static_names = set(
         TEMPLATE_ENV_PATTERN.findall(
-            FRONTEND_STATIC_SERVER_TEMPLATE.read_text(encoding="utf-8")
+            FRONTEND_STATIC_SERVER_CONFIG.read_text(encoding="utf-8")
         )
     )
     for name in sorted(static_names - frontend_schema):
         errors.append(
-            f"frontend static server template uses `{name}`, but it is missing from frontend schema"
+            f"frontend static server config uses `{name}`, but it is missing from frontend schema"
         )
 
     gateway_names = set(

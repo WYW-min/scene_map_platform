@@ -238,7 +238,7 @@ async function expectProjectActions(
   const card = projectCard(page, projectName)
   await expect(card).toBeVisible()
 
-  const createButton = page.getByRole('button', { name: /新增项目/ })
+  const createButton = page.getByRole('button', { name: /快速创建/ })
   if (visibility.create) {
     await expect(createButton).toBeVisible()
   } else {

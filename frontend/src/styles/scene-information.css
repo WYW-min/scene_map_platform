@@ -1,0 +1,249 @@
+/* Scene information styles. */
+
+.wizard-steps {
+  margin: 18px 0 24px;
+}
+
+.wizard-panel {
+  min-height: 246px;
+}
+
+.scene-category-modal-wrap .ant-modal-content,
+.scene-edit-modal-wrap .ant-modal-content {
+  border-radius: 8px;
+  overflow: hidden;
+}
+
+.scene-category-modal-wrap .ant-modal-header,
+.scene-edit-modal-wrap .ant-modal-header {
+  margin: 0 -24px 18px;
+  padding: 18px 24px;
+  border-bottom: 1px solid #eef2f6;
+}
+
+.scene-category-modal-wrap .ant-modal-title,
+.scene-edit-modal-wrap .ant-modal-title {
+  color: #101828;
+  font-size: 18px;
+  font-weight: 700;
+}
+
+.scene-category-modal-wrap .ant-btn-primary,
+.scene-edit-modal-wrap .ant-btn-primary {
+  border-color: var(--brand);
+  background: var(--brand);
+  box-shadow: none;
+}
+
+.scene-category-modal-wrap .ant-btn-primary:hover,
+.scene-edit-modal-wrap .ant-btn-primary:hover {
+  border-color: var(--brand-hover);
+  background: var(--brand-hover);
+}
+
+.scene-category-modal-wrap .ant-steps .ant-steps-item-process .ant-steps-item-icon {
+  border-color: var(--brand);
+  background: var(--brand);
+}
+
+.scene-category-modal-wrap .ant-steps .ant-steps-item-finish .ant-steps-item-icon {
+  border-color: var(--brand);
+  background: #fff7f2;
+}
+
+.scene-category-modal-wrap .ant-steps .ant-steps-item-finish .ant-steps-icon,
+.scene-category-modal-wrap .ant-steps .ant-steps-item-finish .ant-steps-item-title {
+  color: var(--brand);
+}
+
+.scene-category-modal-wrap .ant-steps .ant-steps-item-finish .ant-steps-item-tail::after {
+  background: var(--brand);
+}
+
+.scene-category-modal-wrap .ant-steps .ant-steps-item-process .ant-steps-item-title,
+.scene-category-modal-wrap .ant-steps .ant-steps-item-process .ant-steps-item-description {
+  color: #101828;
+}
+
+.scene-category-modal-wrap .ant-steps .ant-steps-item-wait .ant-steps-item-icon {
+  border-color: #f2f4f7;
+  background: #f2f4f7;
+}
+
+.scene-category-modal-wrap .ant-steps .ant-steps-item-tail::after {
+  background: #eef2f6;
+}
+
+.scene-category-modal-wrap .ant-steps .ant-steps-item-finish .ant-steps-item-tail::after,
+.scene-category-modal-wrap .ant-steps .ant-steps-item-process .ant-steps-item-tail::after {
+  background: var(--brand);
+}
+
+.scene-category-modal-wrap .ant-steps .ant-steps-item-process .ant-steps-item-tail::after {
+  background: #eef2f6;
+  opacity: 1;
+}
+
+.scene-category-modal-wrap .ant-form-item-required::before {
+  margin-inline-end: 5px !important;
+}
+
+.scene-category-modal-wrap .ant-radio-button-wrapper-checked:not(
+    .ant-radio-button-wrapper-disabled
+  ) {
+  border-color: var(--brand);
+  background: var(--brand);
+  color: #fff;
+}
+
+.scene-category-modal-wrap .ant-radio-button-wrapper-checked:not(
+    .ant-radio-button-wrapper-disabled
+  )::before {
+  background-color: var(--brand);
+}
+
+.scene-category-modal-wrap .ant-radio-button-wrapper:hover {
+  color: var(--brand);
+}
+
+.scene-category-modal-wrap .ant-input:focus,
+.scene-category-modal-wrap .ant-input-focused,
+.scene-category-modal-wrap .ant-select-focused .ant-select-selector,
+.scene-edit-modal-wrap .ant-input:focus,
+.scene-edit-modal-wrap .ant-input-focused,
+.scene-edit-modal-wrap .ant-select-focused .ant-select-selector {
+  border-color: var(--brand) !important;
+  box-shadow: 0 0 0 2px rgba(240, 123, 56, 0.12) !important;
+}
+
+.scene-modal-scope {
+  display: flex;
+  gap: 18px;
+  align-items: center;
+  margin-bottom: 14px;
+  padding: 10px 14px;
+  border: 1px solid #e6ebf1;
+  border-radius: 7px;
+  background: #fbfcf8;
+  color: #344054;
+  font-size: 13px;
+}
+
+.scene-modal-scope em {
+  color: #8fa0b7;
+  font-style: normal;
+}
+
+.scene-mode-field {
+  padding: 14px 16px;
+  border: 1px solid #e6ebf1;
+  border-radius: 8px;
+  background: #fff;
+}
+
+.scene-mode-switch .ant-radio-button-wrapper {
+  min-width: 112px;
+  text-align: center;
+}
+
+.scene-modal-form-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px 18px;
+}
+
+.scene-edit-form-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 20px 18px;
+  padding-top: 4px;
+}
+
+.scene-modal-wide-field {
+  grid-column: 1 / -1;
+}
+
+.scene-readonly-control {
+  display: flex;
+  min-height: 34px;
+  align-items: center;
+  padding: 4px 12px;
+  border: 1px solid #e7ebf0;
+  border-radius: 8px;
+  background: #fbfcf8;
+  color: #667085;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+
+.scene-modal-confirmed {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+  min-height: 98px;
+  margin-bottom: 16px;
+  padding: 20px 24px;
+  border: 1px solid #ffcaa8;
+  border-radius: 8px;
+  background: #fff8f4;
+  font-size: 13px;
+}
+
+.scene-confirm-icon {
+  display: inline-grid;
+  flex: 0 0 auto;
+  width: 24px;
+  height: 24px;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--brand);
+  color: #fff;
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.scene-confirm-content {
+  min-width: 0;
+}
+
+.scene-confirm-title {
+  margin-bottom: 12px;
+  color: #101828;
+  font-size: 16px;
+  font-weight: 700;
+}
+
+.scene-confirm-detail {
+  display: grid;
+  grid-template-columns: 72px 1px minmax(0, 1fr);
+  gap: 12px;
+  align-items: center;
+  min-width: 0;
+  color: #101828;
+  line-height: 1.6;
+}
+
+.scene-confirm-detail + .scene-confirm-detail {
+  margin-top: 6px;
+}
+
+.scene-confirm-detail strong {
+  color: #101828;
+  font-weight: 700;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.scene-confirm-detail i {
+  width: 1px;
+  height: 16px;
+  background: #b7c0ce;
+}
+
+.scene-confirm-detail em {
+  color: #667085;
+  font-style: normal;
+  overflow-wrap: anywhere;
+}

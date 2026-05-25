@@ -1,5 +1,5 @@
 export const LOCAL_DEV_SERVER_ENV_KEYS = [
-  'FRONTEND_STATIC_SERVER_PORT',
+  'FRONTEND_DEV_SERVER_PORT',
   'VITE_BACKEND_PROXY_TARGET',
 ] as const
 
@@ -14,7 +14,7 @@ export function loadLocalDevServerEnv(
   env: NodeJS.ProcessEnv = process.env,
 ): LocalDevServerEnv {
   return {
-    frontendPort: readPort(env, 'FRONTEND_STATIC_SERVER_PORT', 5173),
+    frontendPort: readPort(env, 'FRONTEND_DEV_SERVER_PORT', 5173),
     backendProxyTarget: readString(
       env,
       'VITE_BACKEND_PROXY_TARGET',

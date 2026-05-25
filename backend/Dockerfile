@@ -14,4 +14,4 @@ COPY alembic.ini ./
 COPY app ./app
 COPY migration ./migration
 
-CMD ["sh", "-c", "uvicorn app.main:app --host 0.0.0.0 --port ${BACKEND_LISTEN_PORT:-8000}"]
+CMD ["sh", "-c", "uvicorn app.main:app --host 0.0.0.0 --port 8000"]

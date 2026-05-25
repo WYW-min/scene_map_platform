@@ -24,7 +24,9 @@ import {
   type ProjectListItem,
   type ProjectSavePayload,
 } from '../api/projects'
+import { projectStatusOptions } from '../constants/enums'
 import { hasButton } from '../session/sessionState'
+import ModuleListToolbar from '../components/layout/ModuleListToolbar.vue'
 import ProjectDetailModal from './project-information/ProjectDetailModal.vue'
 import ProjectFormModal from './project-information/ProjectFormModal.vue'
 import ProjectListPanel from './project-information/ProjectListPanel.vue'
@@ -86,6 +88,7 @@ const projectForm = reactive<ProjectFormState>({
 const detailOpen = ref(false)
 const detailLoading = ref(false)
 const detail = ref<ProjectDetail | null>(null)
+const statusActionLockedProjectIds = ref<Set<number>>(new Set())
 
 const dataSourceSelectOptions = computed(() =>
   dataSources.value.map((item) => ({
@@ -133,7 +136,6 @@ const fieldSelectOptions = computed(() =>
     value: item.source_field_name,
   })),
 )
-
 const canCreateProject = computed(() => hasButton('button.information.project.create'))
 const canEditProject = computed(() => hasButton('button.information.project.edit'))
 const canChangeProjectStatus = computed(() => hasButton('button.information.project.status'))
@@ -550,14 +552,39 @@ async function toggleProjectStatus(record: ProjectListItem) {
     message.warning('当前角色无项目状态变更权限')
     return
   }
-  const targetDisabled = record.status === 'enabled'
-  const resp = targetDisabled ? await disableProject(record.id) : await enableProject(record.id)
-  if (resp.code !== 'OK') {
-    message.error(resp.message)
+  if (statusActionLockedProjectIds.value.has(record.id)) {
+    message.warning({
+      content: '项目状态正在变更，请稍候',
+      key: `project-status-action-${record.id}`,
+    })
     return
   }
-  message.success(targetDisabled ? '项目已停用' : '项目已启用')
-  await Promise.all([loadRows(), loadFilterOptions()])
+  lockProjectStatusAction(record.id)
+  const targetDisabled = record.status === 'enabled'
+  try {
+    const resp = targetDisabled ? await disableProject(record.id) : await enableProject(record.id)
+    if (resp.code !== 'OK') {
+      message.error(resp.message)
+      return
+    }
+    message.success({
+      content: targetDisabled ? '项目已停用' : '项目已启用',
+      key: `project-status-action-${record.id}`,
+    })
+    await Promise.all([loadRows(), loadFilterOptions()])
+  } finally {
+    unlockProjectStatusAction(record.id)
+  }
+}
+
+function lockProjectStatusAction(projectId: number) {
+  statusActionLockedProjectIds.value = new Set(statusActionLockedProjectIds.value).add(projectId)
+}
+
+function unlockProjectStatusAction(projectId: number) {
+  const next = new Set(statusActionLockedProjectIds.value)
+  next.delete(projectId)
+  statusActionLockedProjectIds.value = next
 }
 
 function confirmDeleteProject(record: ProjectListItem) {
@@ -626,50 +653,64 @@ function ownerOptionLabel(item: ApplicationUserOption) {
 
 <template>
   <section class="page-shell project-page">
-    <div class="project-toolbar">
-      <a-button v-if="canCreateProject" type="primary" @click="openCreateProject">
-        <template #icon><PlusOutlined /></template>
-        新增项目
-      </a-button>
-    </div>
+    <div class="scene-filter-panel project-filter-panel">
+      <ModuleListToolbar title="项目列表" :summary="`共 ${total} 条项目`">
+        <template #actions>
+          <a-button v-if="canCreateProject" type="primary" @click="openCreateProject">
+            <template #icon><PlusOutlined /></template>
+            快速创建
+          </a-button>
+        </template>
+      </ModuleListToolbar>
 
-    <div class="project-filter-row">
-      <label class="project-filter-field">
-        <span>项目名称</span>
-        <a-select
-          v-model:value="filters.projectName"
-          allow-clear
-          show-search
-          option-filter-prop="label"
-          placeholder="请选择或搜索项目名称"
-          :options="projectNameOptions"
-          @change="searchProjects"
-        />
-      </label>
-      <label class="project-filter-field">
-        <span>项目负责人</span>
-        <a-select
-          v-model:value="filters.ownerName"
-          allow-clear
-          show-search
-          option-filter-prop="label"
-          placeholder="请选择或搜索项目负责人"
-          :options="ownerNameOptions"
-          @change="searchProjects"
-        />
-      </label>
-      <label class="project-filter-field">
-        <span>创建人</span>
-        <a-select
-          v-model:value="filters.createdBy"
-          allow-clear
-          show-search
-          option-filter-prop="label"
-          placeholder="请选择或搜索创建人"
-          :options="createdByOptions"
-          @change="searchProjects"
-        />
-      </label>
+      <div class="project-filter-row">
+        <label class="project-filter-field">
+          <span>项目名称</span>
+          <a-select
+            v-model:value="filters.projectName"
+            allow-clear
+            show-search
+            option-filter-prop="label"
+            placeholder="请选择或搜索项目名称"
+            :options="projectNameOptions"
+          />
+        </label>
+        <label class="project-filter-field">
+          <span>项目负责人</span>
+          <a-select
+            v-model:value="filters.ownerName"
+            allow-clear
+            show-search
+            option-filter-prop="label"
+            placeholder="请选择或搜索项目负责人"
+            :options="ownerNameOptions"
+          />
+        </label>
+        <label class="project-filter-field">
+          <span>创建人</span>
+          <a-select
+            v-model:value="filters.createdBy"
+            allow-clear
+            show-search
+            option-filter-prop="label"
+            placeholder="请选择或搜索创建人"
+            :options="createdByOptions"
+          />
+        </label>
+        <label class="project-filter-field">
+          <span>项目状态</span>
+          <a-select
+            v-model:value="filters.status"
+            allow-clear
+            placeholder="请选择状态"
+            :options="projectStatusOptions"
+          />
+        </label>
+        <a-space class="scene-filter-actions project-filter-actions">
+          <a-button type="primary" @click="searchProjects">查询</a-button>
+          <a-button @click="resetFilters">重置</a-button>
+        </a-space>
+      </div>
     </div>
 
     <ProjectListPanel

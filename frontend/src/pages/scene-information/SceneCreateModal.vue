@@ -7,13 +7,11 @@ import {
   fetchLevel2Candidates,
   sceneAreas,
   type CategoryCandidate,
-  type ProjectOption,
   type SceneArea,
 } from '../../api/sceneCategories'
 
 const props = defineProps<{
   open: boolean
-  currentProject?: ProjectOption
   projectId?: number
 }>()
 
@@ -240,13 +238,6 @@ function splitKeywords(value: string): string[] {
     :mask-closable="!createSubmitting"
     @update:open="emit('update:open', $event)"
   >
-    <div class="scene-modal-scope">
-      <span>
-        所属项目：{{ currentProject?.name ?? '未选择项目' }}
-        <em v-if="currentProject?.project_code">（{{ currentProject.project_code }}）</em>
-      </span>
-      <em v-if="currentProject">负责人：{{ currentProject.owner_name }}</em>
-    </div>
     <a-steps :current="createStep" size="small" class="wizard-steps">
       <a-step title="一级分类" description="创建并确定一级" />
       <a-step title="二级分类" description="在一级下创建二级" />

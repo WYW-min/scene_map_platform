@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import json
 import subprocess
-import tomllib
 from copy import deepcopy
 from datetime import datetime
 from pathlib import Path
@@ -66,39 +65,20 @@ def _env_file_values(env_path: Path) -> dict[str, str]:
     return values
 
 
-def _toml_values(path: Path) -> dict:
-    if not path.exists():
-        return {}
-    with path.open("rb") as f:
-        payload = tomllib.load(f)
-    return payload if isinstance(payload, dict) else {}
-
-
 def _cfg_with_generated_local_overrides(cfg: dict) -> dict:
     next_cfg = deepcopy(cfg)
     local = config.local_config(next_cfg)
     docker_env = _env_file_values(config.docker_env_path())
-    frontend_env = _env_file_values(config.frontend_env_path())
-    backend_toml = _toml_values(config.backend_config_path())
 
-    backend_port = (
-        backend_toml.get("backend", {}).get("listen_port")
-        or docker_env.get("BACKEND_LISTEN_PORT")
-    )
-    if backend_port:
-        local["backend"]["port"] = int(backend_port)
-
-    frontend_port = frontend_env.get("FRONTEND_STATIC_SERVER_PORT")
-    if frontend_port:
-        if docker_env.get("FRONTEND_UPSTREAM", "").startswith("host.docker.internal:"):
-            local["frontend"]["port"] = int(frontend_port)
-        else:
-            local["frontend"]["container_port"] = int(frontend_port)
-
-    gateway_port = docker_env.get("GATEWAY_PORT") or docker_env.get("NGINX_PORT")
+    gateway_port = docker_env.get("GATEWAY_PORT")
     if gateway_port:
         local["gateway"]["port"] = int(gateway_port)
     return next_cfg
+
+
+def _hot_reload_port(cfg: dict, target: str) -> int:
+    key = f"{target}_port"
+    return int(config.local_config(cfg)["hot_reload"][key])
 
 
 def _load_config(config_path: str | Path | None = None) -> dict:
@@ -136,7 +116,7 @@ def _load_existing_run_config(
 def _ensure_generated_config(kind: str) -> None:
     required = [
         config.backend_env_path(),
-        config.backend_config_path(),
+        config.generated_backend_config_path(),
         config.frontend_env_path(),
         config.docker_env_path(),
     ]
@@ -151,13 +131,22 @@ def _ensure_generated_config(kind: str) -> None:
         raise SystemExit("--no-generate docker start requires docker/.generated/env")
 
 
+def _ensure_local_dependencies() -> None:
+    vite_bin = ROOT / "frontend" / "node_modules" / ".bin" / "vite"
+    if vite_bin.exists():
+        return
+    raise SystemExit(
+        "frontend dependencies are missing; run `just install frontend` before `just start`."
+    )
+
+
 def _backend_spec(
     cfg: dict,
     *,
     generate: bool,
     config_path: str | Path | None,
 ) -> ManagedProcess:
-    port = int(config.local_config(cfg)["backend"]["port"])
+    port = _hot_reload_port(cfg, "backend")
     command = [
         "uv",
         "run",
@@ -189,7 +178,7 @@ def _frontend_spec(
     generate: bool,
     config_path: str | Path | None,
 ) -> ManagedProcess:
-    port = int(config.local_config(cfg)["frontend"]["port"])
+    port = _hot_reload_port(cfg, "frontend")
     return ManagedProcess(
         name="frontend",
         command=[
@@ -234,13 +223,11 @@ def _gateway_container_name(cfg: dict) -> str:
 
 
 def _backend_container_name(cfg: dict) -> str:
-    backend = config.local_config(cfg).get("backend", {})
-    return str(backend.get("container_name", "scene-map-platform-backend-dev"))
+    return config.local_container_name(cfg, "backend")
 
 
 def _frontend_container_name(cfg: dict) -> str:
-    frontend = config.local_config(cfg).get("frontend", {})
-    return str(frontend.get("container_name", "scene-map-platform-frontend-dev"))
+    return config.local_container_name(cfg, "frontend")
 
 
 def _gateway_service_name() -> str:
@@ -421,8 +408,7 @@ def _local_log_path(cfg: dict, target: str) -> Path:
     alias = _log_dir() / f"{target}.log"
     if alias.exists() or alias.is_symlink():
         return alias
-    local = config.local_config(cfg)
-    current = process_status(target, _runtime_dir(), _log_dir(), int(local[target]["port"]))
+    current = process_status(target, _runtime_dir(), _log_dir(), _hot_reload_port(cfg, target))
     return current.log_path
 
 
@@ -518,25 +504,15 @@ def _docker_status_line(cfg: dict, target: str) -> None:
     local = config.local_config(cfg)
     if target == "backend":
         container_name = _backend_container_name(cfg)
-        port = int(local["backend"]["port"])
-        env_port = _docker_container_env(container_name).get("BACKEND_LISTEN_PORT")
+        port = config.BACKEND_CONTAINER_PORT
         state = _docker_container_state(container_name)
-        detail = ""
-        if state == "running" and env_port != str(port):
-            detail = f", env BACKEND_LISTEN_PORT={env_port or '-'}"
-            state = "running(config-mismatch)"
-        info(f"backend: {state}, container={container_name}, port={port}{detail}")
+        info(f"backend: {state}, container={container_name}, internal_port={port}")
         return
     if target == "frontend":
         container_name = _frontend_container_name(cfg)
-        port = int(local["frontend"].get("container_port", 8080))
-        env_port = _docker_container_env(container_name).get("FRONTEND_STATIC_SERVER_PORT")
+        port = config.FRONTEND_CONTAINER_PORT
         state = _docker_container_state(container_name)
-        detail = ""
-        if state == "running" and env_port != str(port):
-            detail = f", env FRONTEND_STATIC_SERVER_PORT={env_port or '-'}"
-            state = "running(config-mismatch)"
-        info(f"frontend: {state}, container={container_name}, port={port}{detail}")
+        info(f"frontend: {state}, container={container_name}, internal_port={port}")
         return
     if target == "nginx":
         port = int(local["gateway"]["port"])
@@ -546,10 +522,10 @@ def _docker_status_line(cfg: dict, target: str) -> None:
         if running:
             state = "running"
             published_ports = _docker_container_host_ports(container_name)
-            env_port = _docker_container_env(container_name).get("NGINX_PORT")
+            env_port = _docker_container_env(container_name).get("GATEWAY_PORT")
             mismatches: list[str] = []
             if env_port != str(port):
-                mismatches.append(f"env NGINX_PORT={env_port or '-'}")
+                mismatches.append(f"env GATEWAY_PORT={env_port or '-'}")
             if port not in published_ports:
                 ports_text = ",".join(str(item) for item in sorted(published_ports)) or "-"
                 mismatches.append(f"published={ports_text}")
@@ -566,7 +542,7 @@ def _docker_status_line(cfg: dict, target: str) -> None:
 def _local_status_line(cfg: dict, target: str) -> None:
     local = config.local_config(cfg)
     if target in PROCESS_TARGETS:
-        port = int(local[target]["port"])
+        port = _hot_reload_port(cfg, target)
         current = process_status(target, _runtime_dir(), _log_dir(), port)
         pid_text = f", pid={current.pid}" if current.pid is not None else ""
         run_text = f", run_id={current.run_id}" if current.run_id else ""
@@ -583,10 +559,10 @@ def _local_status_line(cfg: dict, target: str) -> None:
         if running:
             state = "running"
             published_ports = _docker_container_host_ports(container_name)
-            env_port = _docker_container_env(container_name).get("NGINX_PORT")
+            env_port = _docker_container_env(container_name).get("GATEWAY_PORT")
             mismatches: list[str] = []
             if env_port != str(port):
-                mismatches.append(f"env NGINX_PORT={env_port or '-'}")
+                mismatches.append(f"env GATEWAY_PORT={env_port or '-'}")
             if port not in published_ports:
                 ports_text = ",".join(str(item) for item in sorted(published_ports)) or "-"
                 mismatches.append(f"published={ports_text}")
@@ -633,9 +609,8 @@ def _docker_app_container_running(cfg: dict) -> bool:
 
 
 def _local_managed_process_running(cfg: dict) -> bool:
-    local = config.local_config(cfg)
     for target in PROCESS_TARGETS:
-        port = int(local[target]["port"])
+        port = _hot_reload_port(cfg, target)
         current = process_status(target, _runtime_dir(), _log_dir(), port)
         if current.state == "running":
             return True
@@ -722,6 +697,8 @@ def start(
     resolved_config_path = _resolve_start_config_path(generate=generate, config_path=config_path)
     if not generate:
         _ensure_generated_config(kind)
+    if kind == "local":
+        _ensure_local_dependencies()
     current_cfg = _cfg_with_generated_local_overrides(
         _load_existing_run_config(fallback_config_path=resolved_config_path)
     )
@@ -751,7 +728,7 @@ def start(
     else:
         env_paths = config.RenderedEnvPaths(
             backend=config.backend_env_path(),
-            backend_config=config.backend_config_path(),
+            backend_config=config.generated_backend_config_path(),
             frontend=config.frontend_env_path(),
             docker=config.docker_env_path(),
             runtime=config.runtime_path(),
@@ -812,10 +789,9 @@ def stop(*, fallback_config_path: str | Path | None = None) -> None:
     if kind == "docker":
         _stop_docker_stack(cfg)
         return
-    local = config.local_config(cfg)
     for item in reversed(SERVICE_TARGETS):
         if item in PROCESS_TARGETS:
-            port = int(local[item]["port"])
+            port = _hot_reload_port(cfg, item)
             current = stop_process(item, _runtime_dir(), _log_dir(), port)
             run_text = f", run_id={current.run_id}" if current.run_id else ""
             info(
@@ -869,5 +845,7 @@ def restart(
     if generate:
         _load_restart_target_config(resolved_config_path)
     kind = _current_run_kind(fallback_config_path=resolved_config_path)
+    if kind == "local":
+        _ensure_local_dependencies()
     stop(fallback_config_path=resolved_config_path)
     start(kind, generate=generate, config_path=resolved_config_path)

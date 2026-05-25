@@ -1,0 +1,6 @@
+/* Standard rule library styles. */
+
+@import "./list.css";
+@import "./modal.css";
+@import "./form.css";
+@import "./detail.css";

@@ -1,12 +1,12 @@
-import { apiGet, apiPatch, apiPost, apiPostForm } from './client'
+import { apiDownloadBlob, apiGet, apiPatch, apiPost, apiPostForm } from './client'
 import {
   fetchProjectOptions as fetchSharedProjectOptions,
   type ProjectOption,
 } from './projects'
+import { sceneAreas, type SceneArea } from '../constants/enums'
 
-export const sceneAreas = ['中国大陆', '中国非大陆', '海外'] as const
-
-export type SceneArea = (typeof sceneAreas)[number]
+export { sceneAreas }
+export type { SceneArea }
 
 export type { ProjectOption }
 
@@ -18,15 +18,19 @@ export type CategoryCandidate = {
 
 export type SceneCategoryItem = {
   project_id: number
+  project_code: string
   project_name: string
   project_owner_name: string
   level_1_id: number
+  level_1_code: string
   level_1_name: string
   level_1_definition: string
   level_2_id: number
+  level_2_code: string
   level_2_name: string
   level_2_definition: string
   level_3_id: number
+  level_3_code: string
   level_3_name: string
   level_3_definition: string
   keywords: string[]
@@ -78,7 +82,6 @@ export type SceneCategoryUpdatePayload = {
 }
 
 export type ImportRow = {
-  project_id: number
   level_1_name: string
   level_1_definition: string
   level_2_name: string
@@ -157,14 +160,18 @@ export async function deleteSceneCategory(level3Id: number) {
   return apiPost<{ deleted: boolean }>(`/api/v1/scene-categories/level-3/${level3Id}/delete`)
 }
 
-export async function validateSceneCategoryImport(rows: ImportRow[]) {
-  return apiPost<ImportValidateResult>('/api/v1/scene-categories/import/validate', { rows })
+export async function downloadSceneCategoryImportTemplate(): Promise<Blob> {
+  return apiDownloadBlob('/api/v1/scene-categories/import-template')
 }
 
-export async function validateSceneCategoryImportFile(file: File) {
+export async function validateSceneCategoryImport(projectId: number, rows: ImportRow[]) {
+  return apiPost<ImportValidateResult>(`/api/v1/scene-categories/import/validate?project_id=${projectId}`, { rows })
+}
+
+export async function validateSceneCategoryImportFile(projectId: number, file: File) {
   const body = new FormData()
   body.append('file', file)
-  return apiPostForm<ImportValidateResult>('/api/v1/scene-categories/import/validate', body)
+  return apiPostForm<ImportValidateResult>(`/api/v1/scene-categories/import/validate?project_id=${projectId}`, body)
 }
 
 export async function commitSceneCategoryImport(importBatchId: string) {

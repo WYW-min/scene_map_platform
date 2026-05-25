@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from io import BytesIO
+import re
 from uuid import uuid4
 
 from fastapi.testclient import TestClient
@@ -24,23 +25,22 @@ from app.models.projects import (
     SceneCategoryTertiary,
 )
 from app.models.rules import StandardRule, StandardRuleItem, StandardRuleVersion
-from app.services.standard_rules import clear_standard_rule_import_batches
+from app.services.standard_rule import clear_standard_rule_import_batches
 
 PROJECT_PREFIX = "规则自测项目-"
 IMPORT_TEMPLATE_HEADERS = [
-    "所属项目",
-    "一级分类",
-    "二级分类",
-    "三级分类",
-    "规则名称",
-    "规则类型",
+    "所属标准规则名称",
+    "所属规则类型",
+    "所属规则一级分类",
+    "所属规则二级分类",
+    "所属规则三级分类",
     "规则项序号",
     "规则项字段",
     "操作符",
     "比较值",
     "权重",
     "规则项连接关系",
-    "备注",
+    "所属规则备注",
 ]
 
 
@@ -259,8 +259,13 @@ def test_rule_create_detail_edit_publish_offline_republish_and_delete() -> None:
     )
     assert create_resp.status_code == 200
     created = create_resp.json()["data"]
+    assert re.fullmatch(
+        rf"{re.escape(project['project_code'])}\.RULE-\d{{8}}-\d{{4,}}",
+        created["rule_code"],
+    )
     assert created["status"] == "unpublished"
     assert created["current_version_label"] == "V1.0"
+    assert created["version_count"] == 1
     assert created["item_count"] == 1
     assert created["weight_total"] == 100
 
@@ -295,9 +300,17 @@ def test_rule_create_detail_edit_publish_offline_republish_and_delete() -> None:
     assert update_resp.status_code == 200
     updated = update_resp.json()["data"]
     assert updated["current_version_label"] == "V1.1"
+    assert updated["version_count"] == 2
     assert updated["status"] == "unpublished"
     assert len(updated["versions"]) == 2
     assert "且" in updated["logic_expression"]
+
+    noop_update_resp = client.patch(f"/api/v1/rules/{created['id']}", json=update_payload)
+    assert noop_update_resp.status_code == 200
+    noop_updated = noop_update_resp.json()["data"]
+    assert noop_updated["current_version_label"] == "V1.1"
+    assert noop_updated["version_count"] == 2
+    assert len(noop_updated["versions"]) == 2
 
     publish_resp = client.post(f"/api/v1/rules/{created['id']}/publish")
     assert publish_resp.status_code == 200
@@ -345,6 +358,7 @@ def test_rule_save_and_publish_list_filters_and_hard_delete_unpublished() -> Non
             "level_1_id": scene["level_1_id"],
             "level_2_id": scene["level_2_id"],
             "level_3_id": scene["level_3_id"],
+            "area": scene["area"],
             "status": "active",
             "created_by": "管理员用户",
             "keyword": "保存并发布",
@@ -352,6 +366,11 @@ def test_rule_save_and_publish_list_filters_and_hard_delete_unpublished() -> Non
     )
     assert list_resp.status_code == 200
     assert list_resp.json()["data"]["total"] == 1
+    listed = list_resp.json()["data"]["items"][0]
+    assert listed["area"] == scene["area"]
+    assert listed["version_count"] == 1
+    assert listed["last_edited_by"] == "管理员用户"
+    assert listed["last_edited_at"]
 
     draft_name = f"待删除未发布规则-{uuid4().hex[:6]}"
     draft = client.post(
@@ -362,6 +381,29 @@ def test_rule_save_and_publish_list_filters_and_hard_delete_unpublished() -> Non
     assert delete_resp.status_code == 200
     assert delete_resp.json()["data"]["delete_mode"] == "hard"
     assert client.get(f"/api/v1/rules/{draft['id']}").status_code == 404
+
+
+def test_rule_list_order_is_stable_after_status_changes() -> None:
+    client = logged_in_client()
+    project = create_project(client)
+    scene = create_scene_category(client, project["id"])
+    older = client.post(
+        "/api/v1/rules",
+        json=make_rule_payload(project["id"], scene["level_3_id"], f"稳定排序旧规则-{uuid4().hex[:6]}"),
+    ).json()["data"]
+    newer = client.post(
+        "/api/v1/rules",
+        json=make_rule_payload(project["id"], scene["level_3_id"], f"稳定排序新规则-{uuid4().hex[:6]}"),
+    ).json()["data"]
+
+    before = client.get("/api/v1/rules", params={"project_id": project["id"]}).json()["data"]["items"]
+    assert [item["id"] for item in before[:2]] == [newer["id"], older["id"]]
+
+    assert client.post(f"/api/v1/rules/{older['id']}/publish").status_code == 200
+    assert client.post(f"/api/v1/rules/{older['id']}/offline").status_code == 200
+
+    after = client.get("/api/v1/rules", params={"project_id": project["id"]}).json()["data"]["items"]
+    assert [item["id"] for item in after[:2]] == [newer["id"], older["id"]]
 
 
 def test_rule_item_validation_blocks_invalid_operator_and_weight() -> None:
@@ -376,6 +418,38 @@ def test_rule_item_validation_blocks_invalid_operator_and_weight() -> None:
     invalid_operator = client.post("/api/v1/rules", json=payload)
     assert invalid_operator.status_code == 400
     assert invalid_operator.json()["code"] == "INVALID_PARAM"
+    assert invalid_operator.json()["message"] == "第 1 条规则项：操作符与字段类型不匹配"
+
+    payload = make_rule_payload(project["id"], scene["level_3_id"], f"数值区间非法规则-{uuid4().hex[:6]}")
+    payload["items"] = [
+        {
+            "source_field_name": "print_count",
+            "field_type": "int",
+            "field_label": "打印张数",
+            "operator": "介于",
+            "compare_value": "10",
+            "compare_value_end": "1",
+            "weight": 40,
+            "logic_relation": "and",
+            "remark": "",
+            "sort_order": 1,
+        },
+        {
+            "source_field_name": "print_content",
+            "field_type": "string",
+            "field_label": "打印内容",
+            "operator": "包含",
+            "compare_value": "物流",
+            "compare_value_end": "",
+            "weight": 40,
+            "logic_relation": "",
+            "remark": "",
+            "sort_order": 2,
+        },
+    ]
+    invalid_range = client.post("/api/v1/rules", json=payload)
+    assert invalid_range.status_code == 400
+    assert invalid_range.json()["message"] == "第 1 条规则项：数值区间下限不能大于上限"
 
     payload = make_rule_payload(project["id"], scene["level_3_id"], f"权重非法规则-{uuid4().hex[:6]}")
     payload["items"][0]["weight"] = 70
@@ -384,7 +458,7 @@ def test_rule_item_validation_blocks_invalid_operator_and_weight() -> None:
     assert invalid_weight.json()["code"] == "INVALID_PARAM"
 
 
-def test_rule_import_template_validate_commit_and_inconsistent_subject() -> None:
+def test_rule_import_template_validate_commit_and_anchor_row_semantics() -> None:
     client = logged_in_client()
     project = create_project(client)
     scene = create_scene_category(client, project["id"])
@@ -396,42 +470,76 @@ def test_rule_import_template_validate_commit_and_inconsistent_subject() -> None
     headers = [sheet.cell(row=1, column=index).value for index in range(1, len(IMPORT_TEMPLATE_HEADERS) + 1)]
     assert headers == IMPORT_TEMPLATE_HEADERS
 
-    workbook_bytes = build_import_workbook(
+    blank_weight_bytes = build_import_workbook(
         [
             [
-                project["project_code"],
+                "空权重导入规则",
+                "确定性",
                 scene["level_1_name"],
                 scene["level_2_name"],
                 scene["level_3_name"],
+                1,
+                "print_content",
+                "包含",
+                "物流",
+                "",
+                "",
+                "",
+            ],
+        ]
+    )
+    blank_weight_resp = client.post(
+        "/api/v1/rules/import/validate",
+        params={"project_id": project["id"]},
+        files={
+            "file": (
+                "standard_rules_blank_weight.xlsx",
+                blank_weight_bytes,
+                "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            )
+        },
+    )
+    blank_weight_body = blank_weight_resp.json()
+    assert blank_weight_resp.status_code == 200
+    assert blank_weight_body["data"]["summary"] == {"total": 1, "valid": 0}
+    assert blank_weight_body["data"]["errors"][0]["field"] == "权重"
+    assert blank_weight_body["data"]["errors"][0]["message"] == "字段不能为空"
+
+    workbook_bytes = build_import_workbook(
+        [
+            [
                 "导入合并规则",
                 "确定性",
+                scene["level_1_name"],
+                scene["level_2_name"],
+                scene["level_3_name"],
                 1,
                 "print_count",
                 "大于",
                 "0",
                 40,
                 "且",
-                "",
+                "导入合并规则备注",
             ],
             [
-                project["project_code"],
-                scene["level_1_name"],
-                scene["level_2_name"],
-                scene["level_3_name"],
                 "导入合并规则",
-                "确定性",
+                "",
+                "",
+                "",
+                "",
                 2,
                 "print_content",
                 "包含",
                 "物流",
                 40,
                 "",
-                "",
+                "第二行备注会被忽略",
             ],
         ]
     )
     validate_resp = client.post(
         "/api/v1/rules/import/validate",
+        params={"project_id": project["id"]},
         files={
             "file": (
                 "standard_rules.xlsx",
@@ -453,18 +561,32 @@ def test_rule_import_template_validate_commit_and_inconsistent_subject() -> None
     assert commit_resp.json()["data"]["created_rules"] == 1
     assert commit_resp.json()["data"]["created_items"] == 2
 
+    list_resp = client.get(
+        "/api/v1/rules",
+        params={"project_id": project["id"], "keyword": "导入合并规则"},
+    )
+    assert list_resp.status_code == 200
+    imported = list_resp.json()["data"]["items"][0]
+    assert imported["level_3_id"] == scene["level_3_id"]
+    assert imported["reference_text"] == "导入合并规则备注"
+
+    detail_resp = client.get(f"/api/v1/rules/{imported['id']}")
+    assert detail_resp.status_code == 200
+    assert [item["remark"] for item in detail_resp.json()["data"]["current_items"]] == ["", ""]
+
     other_scene = create_scene_category(client, project["id"], level_3_name=f"发票开具-{uuid4().hex[:4]}")
-    inconsistent_resp = client.post(
+    anchor_rule_name = f"按名称分组规则-{uuid4().hex[:6]}"
+    anchor_resp = client.post(
         "/api/v1/rules/import/validate",
+        params={"project_id": project["id"]},
         json={
             "rows": [
                 {
                     "project_id": project["id"],
-                    "project_reference": project["project_code"],
                     "level_1_name": scene["level_1_name"],
                     "level_2_name": scene["level_2_name"],
                     "level_3_name": scene["level_3_name"],
-                    "rule_name": "同名主体不一致规则",
+                    "rule_name": anchor_rule_name,
                     "rule_type": "确定性",
                     "item_order": 1,
                     "source_field_name": "print_content",
@@ -472,32 +594,115 @@ def test_rule_import_template_validate_commit_and_inconsistent_subject() -> None
                     "compare_value": "物流",
                     "weight": 50,
                     "logic_relation": "且",
-                    "remark": "",
+                    "reference_text": "只读取第一条规则项的备注",
                 },
                 {
                     "project_id": project["id"],
-                    "project_reference": project["project_code"],
                     "level_1_name": other_scene["level_1_name"],
                     "level_2_name": other_scene["level_2_name"],
                     "level_3_name": other_scene["level_3_name"],
-                    "rule_name": "同名主体不一致规则",
-                    "rule_type": "确定性",
+                    "rule_name": anchor_rule_name,
+                    "rule_type": "非确定性",
                     "item_order": 2,
                     "source_field_name": "print_content",
                     "operator": "包含",
                     "compare_value": "发票",
                     "weight": 50,
                     "logic_relation": "",
-                    "remark": "",
+                    "reference_text": "第二行备注会被忽略",
                 },
             ]
         },
     )
-    assert inconsistent_resp.status_code == 200
-    assert inconsistent_resp.json()["code"] == "IMPORT_VALIDATION_ERROR"
-    assert any(
-        item["field"] == "规则名称" for item in inconsistent_resp.json()["data"]["errors"]
+    assert anchor_resp.status_code == 200
+    anchor_body = anchor_resp.json()
+    assert anchor_body["code"] == "OK"
+    assert anchor_body["data"]["summary"] == {"total": 2, "valid": 2}
+
+    anchor_commit = client.post(
+        "/api/v1/rules/import/commit",
+        json={"import_batch_id": anchor_body["data"]["import_batch_id"]},
     )
+    assert anchor_commit.status_code == 200
+
+    anchor_list = client.get(
+        "/api/v1/rules",
+        params={"project_id": project["id"], "keyword": anchor_rule_name},
+    ).json()["data"]["items"]
+    assert len(anchor_list) == 1
+    assert anchor_list[0]["level_3_id"] == scene["level_3_id"]
+    assert anchor_list[0]["rule_type"] == "deterministic"
+    assert anchor_list[0]["reference_text"] == "只读取第一条规则项的备注"
+
+
+def test_rule_import_errors_are_sorted_and_limited_to_first_error_per_row() -> None:
+    client = logged_in_client()
+    project = create_project(client)
+    scene = create_scene_category(client, project["id"])
+    resp = client.post(
+        "/api/v1/rules/import/validate",
+        params={"project_id": project["id"]},
+        json={
+            "rows": [
+                {
+                    "project_id": project["id"],
+                    "level_1_name": scene["level_1_name"],
+                    "level_2_name": scene["level_2_name"],
+                    "level_3_name": scene["level_3_name"],
+                    "rule_name": "错误排序规则",
+                    "rule_type": "确定性",
+                    "item_order": 1,
+                    "source_field_name": "print_content",
+                    "operator": "包含",
+                    "compare_value": "物流",
+                    "weight": 30,
+                    "logic_relation": "且",
+                    "reference_text": "",
+                    "source_row_number": 12,
+                },
+                {
+                    "project_id": project["id"],
+                    "level_1_name": scene["level_1_name"],
+                    "level_2_name": scene["level_2_name"],
+                    "level_3_name": scene["level_3_name"],
+                    "rule_name": "错误排序规则",
+                    "rule_type": "确定性",
+                    "item_order": 2,
+                    "source_field_name": "missing_field",
+                    "operator": "包含",
+                    "compare_value": "物流",
+                    "weight": 30,
+                    "logic_relation": "并且",
+                    "reference_text": "",
+                    "source_row_number": 10,
+                },
+                {
+                    "project_id": project["id"],
+                    "level_1_name": scene["level_1_name"],
+                    "level_2_name": scene["level_2_name"],
+                    "level_3_name": scene["level_3_name"],
+                    "rule_name": "错误排序规则",
+                    "rule_type": "确定性",
+                    "item_order": 2,
+                    "source_field_name": "print_content",
+                    "operator": "包含",
+                    "compare_value": "物流",
+                    "weight": 30,
+                    "logic_relation": "",
+                    "reference_text": "",
+                    "source_row_number": 11,
+                },
+            ]
+        },
+    )
+    assert resp.status_code == 200
+    errors = resp.json()["data"]["errors"]
+    row_numbers = [item["row_number"] for item in errors]
+    assert row_numbers == sorted(row_numbers)
+    assert len(row_numbers) == len(set(row_numbers))
+    assert row_numbers == [10, 11, 12]
+    assert errors[0]["field"] == "规则项序号"
+    assert resp.json()["data"]["summary"] == {"total": 3, "valid": 0}
 
 
 def test_rule_permissions_and_scene_reference_guard() -> None:
@@ -510,6 +715,9 @@ def test_rule_permissions_and_scene_reference_guard() -> None:
     ).json()["data"]
 
     general = logged_in_client("general")
+    missing_project_resp = general.get("/api/v1/rules")
+    assert missing_project_resp.status_code == 400
+    assert missing_project_resp.json()["message"] == "标准规则列表必须指定项目"
     assert general.get("/api/v1/rules", params={"project_id": project["id"]}).status_code == 200
     create_resp = general.post(
         "/api/v1/rules",

@@ -1,0 +1,344 @@
+/* Shared import workflow styles. */
+
+.scene-import-modal-wrap .ant-modal-content {
+  border-radius: 8px;
+  overflow: hidden;
+}
+
+.scene-import-modal-wrap .ant-modal-header {
+  margin: 0 -24px 18px;
+  padding: 18px 24px;
+  border-bottom: 1px solid #eef2f6;
+}
+
+.scene-import-modal-wrap .ant-modal-title {
+  color: #101828;
+  font-size: 18px;
+  font-weight: 700;
+}
+
+.scene-import-modal-wrap .ant-btn-primary {
+  border-color: var(--brand);
+  background: var(--brand);
+  box-shadow: none;
+}
+
+.scene-import-modal-wrap .ant-btn-primary:hover {
+  border-color: var(--brand-hover);
+  background: var(--brand-hover);
+}
+
+.scene-import-modal-wrap .ant-steps .ant-steps-item-process .ant-steps-item-icon {
+  border-color: var(--brand);
+  background: var(--brand);
+}
+
+.scene-import-modal-wrap .ant-steps .ant-steps-item-finish .ant-steps-item-icon {
+  border-color: var(--brand);
+  background: #fff7f2;
+}
+
+.scene-import-modal-wrap .ant-steps .ant-steps-item-finish .ant-steps-icon,
+.scene-import-modal-wrap .ant-steps .ant-steps-item-finish .ant-steps-item-title {
+  color: var(--brand);
+}
+
+.scene-import-modal-wrap .ant-steps .ant-steps-item-tail::after {
+  background: #eef2f6;
+}
+
+.scene-import-modal-wrap .ant-steps .ant-steps-item-finish .ant-steps-item-tail::after {
+  background: var(--brand);
+}
+
+.import-steps {
+  margin: 18px 0 26px;
+}
+
+.scene-import-modal-wrap {
+  --import-card-height: 224px;
+}
+
+.import-upload-panel {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  height: var(--import-card-height);
+  min-height: var(--import-card-height);
+  border: 1px solid #e6ebf1;
+  border-radius: 8px;
+  overflow: hidden;
+}
+
+.import-upload-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
+  padding: 18px;
+  text-align: center;
+}
+
+.import-upload-card + .import-upload-card {
+  border-left: 1px solid #e6ebf1;
+}
+
+.import-upload-card.selected {
+  background: #f7fbf9;
+}
+
+.import-upload-title {
+  margin-bottom: 12px;
+  color: #344054;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.import-file-mark {
+  display: grid;
+  width: 56px;
+  height: 56px;
+  place-items: center;
+  margin-bottom: 12px;
+  border-radius: 8px;
+  color: #fff;
+  font-weight: 700;
+}
+
+.import-file-mark .anticon {
+  display: none;
+}
+
+.import-file-mark.primary {
+  background: #14804a;
+}
+
+.import-file-mark.muted {
+  background: #9cc7ad;
+}
+
+.import-upload-state {
+  display: flex;
+  max-width: 240px;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0 0 12px;
+  color: #667085;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.import-upload-state strong {
+  overflow: hidden;
+  color: #101828;
+  font-size: 13px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.import-check-panel,
+.import-commit-panel {
+  height: var(--import-card-height);
+  min-height: var(--import-card-height);
+}
+
+.import-ready-card {
+  display: flex;
+  height: 100%;
+  min-height: var(--import-card-height);
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid #e6ebf1;
+  border-radius: 8px;
+  background: #fbfcfe;
+  text-align: center;
+}
+
+.import-ready-card strong {
+  color: #101828;
+  font-size: 16px;
+}
+
+.import-ready-card span {
+  margin-top: 8px;
+  color: #667085;
+}
+
+.import-ready-card.compact {
+  min-height: var(--import-card-height);
+  padding: 18px;
+}
+
+.import-ready-card.compact.checking {
+  border-color: #ffd3b5;
+  background: #fffaf6;
+}
+
+.import-ready-card.compact.failed {
+  border-color: #ffb4a8;
+  background: #fff6f4;
+}
+
+.import-ready-card.compact.passed {
+  border-color: #9fd4b5;
+  background: #f5fbf7;
+}
+
+.import-result-badge {
+  display: inline-flex;
+  align-items: center;
+  min-height: 24px;
+  margin: 0 0 10px;
+  padding: 0 10px;
+  border-radius: 999px;
+  background: #fff;
+  color: #667085;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.import-ready-card.failed .import-result-badge {
+  color: #d92d20;
+}
+
+.import-ready-card.passed .import-result-badge {
+  color: #14804a;
+}
+
+.import-ready-card.passed {
+  border-color: #9fd4b5;
+  background: #f5fbf7;
+}
+
+.import-checking-icon {
+  margin-bottom: 10px;
+  color: var(--brand);
+  font-size: 22px;
+}
+
+.import-footer-row {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  margin: 22px -24px -24px;
+  padding: 16px 24px 18px;
+  border-top: 1px solid #eef2f6;
+  background: #fbfcf8;
+}
+
+.import-footer-row .ant-btn {
+  min-width: 72px;
+  height: 34px;
+  border-radius: 7px;
+}
+
+.import-footer-row .ant-btn-primary {
+  min-width: 112px;
+}
+
+.import-issue-panel {
+  margin-top: 14px;
+}
+
+.import-issue-header {
+  position: relative;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 18px;
+  margin-bottom: 12px;
+  padding: 12px 14px 12px 16px;
+  border: 1px solid #edf0f5;
+  border-radius: 8px;
+  background: linear-gradient(180deg, #ffffff 0%, #fbfcff 100%);
+}
+
+.import-issue-header::before {
+  position: absolute;
+  top: 14px;
+  bottom: 14px;
+  left: 0;
+  width: 3px;
+  border-radius: 0 999px 999px 0;
+  background: #fa8c16;
+  content: "";
+}
+
+.import-issue-heading {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.import-issue-title-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.import-issue-header strong {
+  color: #101828;
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 1.35;
+}
+
+.import-issue-header span {
+  color: #667085;
+  font-size: 12px;
+}
+
+.import-issue-header .import-issue-summary {
+  display: flex;
+  flex-direction: row;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.import-issue-summary-item {
+  display: inline-flex;
+  align-items: center;
+  height: 24px;
+  padding: 0 9px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  font-weight: 600;
+  line-height: 1;
+}
+
+.import-issue-summary-item.total {
+  border-color: #d6e4ff;
+  background: #f0f5ff;
+  color: #1d39c4;
+}
+
+.import-issue-summary-item.error {
+  border-color: #ffc9c9;
+  background: #fff1f0;
+  color: #cf1322;
+}
+
+.import-issue-summary-item.warning {
+  border-color: #ffe0a3;
+  background: #fff7e6;
+  color: #ad6800;
+}
+
+.import-issue-description {
+  line-height: 1.45;
+}
+
+.import-issue-toggle {
+  flex: 0 0 auto;
+  margin-top: 2px;
+}
+
+.issue-table {
+  margin-top: 8px;
+}
+
+.issue-table .ant-table-body {
+  max-height: 220px;
+}

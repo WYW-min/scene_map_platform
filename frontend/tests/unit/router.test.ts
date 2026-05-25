@@ -1,31 +1,80 @@
-import { describe, expect, it } from 'vitest'
-import { router } from '../../src/router'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+
+async function loadFreshRouter() {
+  vi.resetModules()
+  return import('../../src/router')
+}
+
+afterEach(() => {
+  vi.doUnmock('../../src/api/auth')
+  vi.doUnmock('../../src/session/sessionState')
+})
 
 describe('router', () => {
-  it('registers information project route', () => {
+  it('registers information project route', async () => {
+    const { router } = await loadFreshRouter()
     const resolved = router.resolve('/information/projects')
 
     expect(resolved.matched).toHaveLength(1)
     expect(resolved.path).toBe('/information/projects')
   })
 
-  it('registers information scene route', () => {
+  it('registers information scene route', async () => {
+    const { router } = await loadFreshRouter()
     const resolved = router.resolve('/information/scenes')
 
     expect(resolved.matched).toHaveLength(1)
     expect(resolved.path).toBe('/information/scenes')
   })
 
-  it('registers standard rule library route', () => {
+  it('registers standard rule library route', async () => {
+    const { router } = await loadFreshRouter()
     const resolved = router.resolve('/standard-library')
 
     expect(resolved.matched).toHaveLength(1)
     expect(resolved.path).toBe('/standard-library')
   })
 
-  it('keeps information parent route as root redirect target', () => {
+  it('keeps information parent route as root redirect target', async () => {
+    const { router } = await loadFreshRouter()
     const route = router.getRoutes().find((item) => item.path === '/')
 
     expect(route?.redirect).toBe('/information')
+  })
+
+  it('redirects unauthenticated unified auth users to auth center entry', async () => {
+    const redirectToLogin = vi.fn()
+    vi.doMock('../../src/api/auth', () => ({
+      fetchLoginOptions: vi.fn().mockResolvedValue({ provider: 'unified', roles: [] }),
+      loginUrl: vi.fn(),
+      redirectToLogin,
+    }))
+    vi.doMock('../../src/session/sessionState', () => ({
+      hasMenu: vi.fn(),
+      loadSession: vi.fn().mockResolvedValue({ authenticated: false, session: null }),
+    }))
+    const { router } = await loadFreshRouter()
+
+    await router.push('/standard-library')
+
+    expect(redirectToLogin).toHaveBeenCalledWith('', '/standard-library')
+  })
+
+  it('keeps mock auth users on the local login selector', async () => {
+    vi.doMock('../../src/api/auth', () => ({
+      fetchLoginOptions: vi.fn().mockResolvedValue({ provider: 'mock', roles: [] }),
+      loginUrl: vi.fn(),
+      redirectToLogin: vi.fn(),
+    }))
+    vi.doMock('../../src/session/sessionState', () => ({
+      hasMenu: vi.fn(),
+      loadSession: vi.fn().mockResolvedValue({ authenticated: false, session: null }),
+    }))
+    const { router } = await loadFreshRouter()
+
+    await router.push('/standard-library')
+
+    expect(router.currentRoute.value.path).toBe('/login')
+    expect(router.currentRoute.value.query.next).toBe('/standard-library')
   })
 })

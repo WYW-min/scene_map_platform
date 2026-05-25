@@ -160,15 +160,26 @@ def import_template() -> Response:
 async def validate_import(request: Request, db: Session = Depends(get_db)) -> dict:
     service = SceneCategoryService(db)
     content_type = request.headers.get("content-type", "")
+    project_id_text = request.query_params.get("project_id", "").strip()
+    if not project_id_text:
+        raise SceneMapError("INVALID_PARAM", "请选择当前项目后再导入场景分类")
+    try:
+        project_id = int(project_id_text)
+    except ValueError as exc:
+        raise SceneMapError("INVALID_PARAM", "当前项目参数非法") from exc
     if content_type.startswith("multipart/form-data"):
         form = await request.form()
         file = form.get("file")
         if not isinstance(file, UploadFile):
             raise SceneMapError("INVALID_PARAM", "请上传场景分类导入文件")
-        result = service.validate_import_file(content=await file.read(), filename=file.filename or "")
+        result = service.validate_import_file(
+            content=await file.read(),
+            filename=file.filename or "",
+            project_id=project_id,
+        )
     else:
         payload = SceneCategoryImportValidateRequest.model_validate(await request.json())
-        result = service.validate_import(payload.rows)
+        result = service.validate_import(payload.rows, project_id=project_id)
     if not result["valid"]:
         return api_response(result, code="IMPORT_VALIDATION_ERROR", message="导入校验失败")
     return api_response(result)

@@ -17,7 +17,8 @@ type DataSourceOption = {
 test('信息配置-项目信息真实链路最小冒烟', async ({ page }) => {
   await loginByRealAuth(page, 'admin')
 
-  await expect(page.getByRole('button', { name: /新增项目/ })).toBeVisible()
+  const createButton = page.getByRole('button', { name: /快速创建/ })
+  await expect(createButton).toBeVisible()
   const filterRow = page.locator('.project-filter-row')
   await expect(filterRow.getByText('项目名称', { exact: true })).toBeVisible()
   await expect(filterRow.getByText('项目负责人', { exact: true })).toBeVisible()
@@ -32,7 +33,7 @@ test('信息配置-项目信息真实链路最小冒烟', async ({ page }) => {
   expect(dataSourceBody.data.length).toBeGreaterThan(0)
   expect(dataSourceBody.data[0].source_type).toBe('clickhouse')
 
-  await page.getByRole('button', { name: /新增项目/ }).click()
+  await createButton.click()
 
   await expect(page.getByRole('dialog', { name: '新增项目信息' })).toBeVisible()
   await expect(page.getByText('基础信息', { exact: true })).toBeVisible()

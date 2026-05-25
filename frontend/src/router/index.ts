@@ -1,4 +1,5 @@
 import { createRouter, createWebHistory } from 'vue-router'
+import { fetchLoginOptions, redirectToLogin, type LoginOptions } from '../api/auth'
 import { hasMenu, loadSession } from '../session/sessionState'
 import LoginPage from '../pages/LoginPage.vue'
 import ModulePlaceholder from '../pages/ModulePlaceholder.vue'
@@ -7,6 +8,8 @@ import SceneInformationPage from '../pages/SceneInformationPage.vue'
 import StandardRulePage from '../pages/StandardRulePage.vue'
 
 const DEFAULT_ENTRY_PATH = '/information'
+
+let loginOptionsPromise: Promise<LoginOptions> | null = null
 
 const informationRouteCandidates = [
   { path: '/information/projects', menuCode: 'menu.information.projects' },
@@ -84,6 +87,15 @@ function safeNextPath(value: unknown): string {
     : DEFAULT_ENTRY_PATH
 }
 
+async function shouldUseUnifiedAuthEntry(): Promise<boolean> {
+  loginOptionsPromise ??= fetchLoginOptions().catch((error) => {
+    loginOptionsPromise = null
+    throw error
+  })
+  const options = await loginOptionsPromise
+  return options.provider === 'unified'
+}
+
 router.beforeEach(async (to) => {
   const snapshot = await loadSession()
   if (to.meta.public) {
@@ -93,6 +105,16 @@ router.beforeEach(async (to) => {
     return true
   }
   if (!snapshot.authenticated) {
+    let useUnifiedAuthEntry = false
+    try {
+      useUnifiedAuthEntry = await shouldUseUnifiedAuthEntry()
+    } catch {
+      useUnifiedAuthEntry = false
+    }
+    if (useUnifiedAuthEntry) {
+      redirectToLogin('', to.fullPath)
+      return false
+    }
     return { path: '/login', query: { next: to.fullPath } }
   }
   if (to.path === '/information') {

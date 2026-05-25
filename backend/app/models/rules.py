@@ -29,6 +29,7 @@ class StandardRule(Base):
             "active_rule_name",
             name="uq_scene_map_project_standard_rule_project_name",
         ),
+        UniqueConstraint("rule_code", name="uq_scene_map_project_standard_rule_rule_code"),
         Index("ix_scene_map_project_standard_rule_project_status", "project_id", "status"),
         Index(
             "ix_scene_map_project_standard_rule_category",
@@ -50,6 +51,7 @@ class StandardRule(Base):
         nullable=False,
         comment="关联场景三级分类ID",
     )
+    rule_code: Mapped[str] = mapped_column(String(64), nullable=False, comment="标准规则业务编号")
     rule_name: Mapped[str] = mapped_column(String(120), nullable=False, comment="标准规则名称")
     active_rule_name: Mapped[str | None] = mapped_column(
         String(120),

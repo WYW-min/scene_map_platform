@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
+  downloadStandardRuleImportTemplate,
   fetchStandardRules,
   validateStandardRuleImportFile,
   validateStandardRuleImportRows,
@@ -33,6 +34,7 @@ describe('standard rules api client', () => {
       level1Id: 11,
       level2Id: 22,
       level3Id: 33,
+      area: '中国大陆',
       status: 'active',
       createdBy: '管理员用户',
       keyword: '物流',
@@ -47,6 +49,7 @@ describe('standard rules api client', () => {
     expect(decodedUrl).toContain('level_1_id=11')
     expect(decodedUrl).toContain('level_2_id=22')
     expect(decodedUrl).toContain('level_3_id=33')
+    expect(decodedUrl).toContain('area=中国大陆')
     expect(decodedUrl).toContain('status=active')
     expect(decodedUrl).toContain('created_by=管理员用户')
     expect(decodedUrl).toContain('keyword=物流')
@@ -64,10 +67,9 @@ describe('standard rules api client', () => {
       summary: { total: 2, valid: 2 },
     })
 
-    await validateStandardRuleImportRows([
+    await validateStandardRuleImportRows(1, [
       {
         project_id: 1,
-        project_reference: 'PRJ-001',
         level_1_name: '交易服务',
         level_2_name: '订单咨询',
         level_3_name: '物流进度查询',
@@ -79,12 +81,12 @@ describe('standard rules api client', () => {
         compare_value: '物流',
         weight: 100,
         logic_relation: '',
-        remark: '',
+        reference_text: '标准规则级备注',
       },
     ])
 
     const [url, options] = fetchMock.mock.calls[0]
-    expect(url).toBe('/api/v1/rules/import/validate')
+    expect(url).toBe('/api/v1/rules/import/validate?project_id=1')
     expect(options.method).toBe('POST')
     expect(JSON.parse(String(options.body))).toMatchObject({
       rows: [{ rule_name: '物流规则', source_field_name: 'print_content' }],
@@ -103,13 +105,27 @@ describe('standard rules api client', () => {
       type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
     })
 
-    await validateStandardRuleImportFile(file)
+    await validateStandardRuleImportFile(1, file)
 
     const [url, options] = fetchMock.mock.calls[0]
-    expect(url).toBe('/api/v1/rules/import/validate')
+    expect(url).toBe('/api/v1/rules/import/validate?project_id=1')
     expect(options.method).toBe('POST')
     expect(options.credentials).toBe('include')
     expect(options.headers).toBeUndefined()
     expect(options.body).toBeInstanceOf(FormData)
+  })
+
+  it('downloads the standard rule import template from the rules endpoint', async () => {
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      blob: vi.fn().mockResolvedValue(new Blob(['standard-rule-template'])),
+    })
+    vi.stubGlobal('fetch', fetchMock)
+
+    await downloadStandardRuleImportTemplate()
+
+    expect(fetchMock).toHaveBeenCalledWith('/api/v1/rules/import-template', {
+      credentials: 'include',
+    })
   })
 })

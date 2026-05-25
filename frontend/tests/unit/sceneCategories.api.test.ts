@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
+  downloadSceneCategoryImportTemplate,
   fetchSceneCategories,
   validateSceneCategoryImport,
   validateSceneCategoryImportFile,
@@ -56,9 +57,8 @@ describe('scene category api client', () => {
       summary: { total: 1, valid: 1 },
     })
 
-    await validateSceneCategoryImport([
+    await validateSceneCategoryImport(1, [
       {
-        project_id: 1,
         level_1_name: '交易服务',
         level_1_definition: '',
         level_2_name: '订单咨询',
@@ -72,11 +72,11 @@ describe('scene category api client', () => {
     ])
 
     const [url, options] = fetchMock.mock.calls[0]
-    expect(url).toBe('/api/v1/scene-categories/import/validate')
+    expect(url).toBe('/api/v1/scene-categories/import/validate?project_id=1')
     expect(options.method).toBe('POST')
     expect(options.credentials).toBe('include')
     expect(JSON.parse(String(options.body))).toMatchObject({
-      rows: [{ project_id: 1, level_3_name: '发票开具' }],
+      rows: [{ level_3_name: '发票开具' }],
     })
   })
 
@@ -92,13 +92,27 @@ describe('scene category api client', () => {
       type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
     })
 
-    await validateSceneCategoryImportFile(file)
+    await validateSceneCategoryImportFile(1, file)
 
     const [url, options] = fetchMock.mock.calls[0]
-    expect(url).toBe('/api/v1/scene-categories/import/validate')
+    expect(url).toBe('/api/v1/scene-categories/import/validate?project_id=1')
     expect(options.method).toBe('POST')
     expect(options.credentials).toBe('include')
     expect(options.headers).toBeUndefined()
     expect(options.body).toBeInstanceOf(FormData)
+  })
+
+  it('downloads the scene category import template from the scene endpoint', async () => {
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      blob: vi.fn().mockResolvedValue(new Blob(['scene-category-template'])),
+    })
+    vi.stubGlobal('fetch', fetchMock)
+
+    await downloadSceneCategoryImportTemplate()
+
+    expect(fetchMock).toHaveBeenCalledWith('/api/v1/scene-categories/import-template', {
+      credentials: 'include',
+    })
   })
 })

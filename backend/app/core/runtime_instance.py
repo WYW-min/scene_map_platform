@@ -15,6 +15,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from app.core.config import settings
 from app.core.logging import logger
 from app.db import SessionLocal
+from app.domains.enums import RuntimeHealthStatus, RuntimeInstanceStatus
 from app.models.logs import SysLogRuntimeInstance
 
 
@@ -88,11 +89,11 @@ class RuntimeInstanceRecorder:
             instance.host_name = socket.gethostname()[:128]
             instance.process_id = os.getpid()
             instance.container_id = _container_id()
-            instance.status = "running"
+            instance.status = RuntimeInstanceStatus.RUNNING.value
             instance.stopped_at = None
             instance.last_heartbeat_at = now
             instance.heartbeat_expires_at = expires_at
-            instance.last_health_status = "healthy"
+            instance.last_health_status = RuntimeHealthStatus.HEALTHY.value
             instance.last_error_message = ""
             instance.updated_at = now
             db.commit()
@@ -105,10 +106,10 @@ class RuntimeInstanceRecorder:
             instance = self._load_instance(db)
             if instance is None:
                 return
-            instance.status = "running"
+            instance.status = RuntimeInstanceStatus.RUNNING.value
             instance.last_heartbeat_at = now
             instance.heartbeat_expires_at = expires_at
-            instance.last_health_status = "healthy"
+            instance.last_health_status = RuntimeHealthStatus.HEALTHY.value
             instance.last_error_message = ""
             instance.updated_at = now
             db.commit()
@@ -119,11 +120,11 @@ class RuntimeInstanceRecorder:
             instance = self._load_instance(db)
             if instance is None:
                 return
-            instance.status = "stopped"
+            instance.status = RuntimeInstanceStatus.STOPPED.value
             instance.stopped_at = now
             instance.last_heartbeat_at = now
             instance.heartbeat_expires_at = now
-            instance.last_health_status = "stopped"
+            instance.last_health_status = RuntimeHealthStatus.STOPPED.value
             instance.updated_at = now
             db.commit()
 

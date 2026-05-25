@@ -1,0 +1,111 @@
+from __future__ import annotations
+
+import sys
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[3]
+sys.path.insert(0, str(ROOT / "scripts"))
+
+from manager import config as manager_config  # noqa: E402
+
+
+def test_secret_map_uses_configured_source_without_target_fallback(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(
+        manager_config,
+        "_local_secret_env",
+        lambda: {
+            "SCENE_MAP_MYSQL_USER": "standard-mysql-user",
+            "SCENE_MAP_MYSQL_PASSWORD": "standard-mysql-password",
+            "SCENE_MAP_CLICKHOUSE_USER": "standard-clickhouse-user",
+            "CK_USER_ALIAS": "configured-clickhouse-user",
+            "AUTH_ID_ALIAS": "configured-auth-client",
+        },
+    )
+    cfg = {
+        "runtime": {
+            "mysql": {
+                "username_env": "<MYSQL_USERNAME_ENV>",
+                "password_env": "<MYSQL_PASSWORD_ENV>",
+            },
+            "clickhouse": {
+                "username_env": "CK_USER_ALIAS",
+                "password_env": "CK_PASS_ALIAS",
+            },
+            "auth": {
+                "client_id_env": "AUTH_ID_ALIAS",
+                "client_secret_env": "AUTH_SECRET_ALIAS",
+            },
+        }
+    }
+
+    values = manager_config._secret_map(cfg)
+
+    assert values["SCENE_MAP_MYSQL_USER"] == ""
+    assert values["SCENE_MAP_MYSQL_PASSWORD"] == ""
+    assert values["SCENE_MAP_CLICKHOUSE_USER"] == "configured-clickhouse-user"
+    assert values["SCENE_MAP_CLICKHOUSE_PASSWORD"] == ""
+    assert values["SCENE_MAP_AUTH_CLIENT_ID"] == "configured-auth-client"
+    assert values["SCENE_MAP_AUTH_CLIENT_SECRET"] == ""
+
+
+def test_secret_map_defaults_to_target_name_when_source_is_missing(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(
+        manager_config,
+        "_local_secret_env",
+        lambda: {"SCENE_MAP_MYSQL_USER": "standard-mysql-user"},
+    )
+    cfg = {
+        "runtime": {
+            "mysql": {},
+            "clickhouse": {},
+            "auth": {},
+        }
+    }
+
+    values = manager_config._secret_map(cfg)
+
+    assert values["SCENE_MAP_MYSQL_USER"] == "standard-mysql-user"
+
+
+def test_nacos_bootstrap_uses_configured_source_without_target_fallback(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(
+        manager_config,
+        "_local_secret_env",
+        lambda: {
+            "NACOS_USERNAME": "standard-nacos-user",
+            "NACOS_ACCESS_KEY": "standard-ak",
+            "NACOS_USER_ALIAS": "configured-nacos-user",
+            "NACOS_PASS_ALIAS": "configured-nacos-password",
+        },
+    )
+    cfg = {
+        "config": {
+            "backend": {"format": "yaml"},
+            "nacos": {
+                "server_addr": "127.0.0.1:8848",
+                "namespace": "namespace-id",
+                "group": "SCENE_MAP_PLATFORM",
+                "data_id": "backend.yaml",
+                "username_env": "NACOS_USER_ALIAS",
+                "password_env": "NACOS_PASS_ALIAS",
+                "access_key_env": "<NACOS_AK_ENV>",
+                "secret_key_env": "<NACOS_SK_ENV>",
+            },
+        }
+    }
+
+    lines = manager_config._nacos_bootstrap_lines(cfg)
+
+    assert "SCENE_MAP_BACKEND_CONFIG_FORMAT=yaml" in lines
+    assert "NACOS_USERNAME=configured-nacos-user" in lines
+    assert "NACOS_PASSWORD=configured-nacos-password" in lines
+    assert all(not line.startswith("NACOS_ACCESS_KEY=") for line in lines)
+    assert all(not line.startswith("NACOS_SECRET_KEY=") for line in lines)

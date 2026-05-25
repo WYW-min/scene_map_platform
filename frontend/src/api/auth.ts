@@ -33,3 +33,7 @@ export function loginUrl(roleCode: string, nextPath: string): string {
   params.set('next', nextPath || '/information')
   return `/api/auth/login?${params.toString()}`
 }
+
+export function redirectToLogin(roleCode: string, nextPath: string): void {
+  window.location.href = loginUrl(roleCode, nextPath)
+}

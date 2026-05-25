@@ -1,7 +1,6 @@
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref, watch } from 'vue'
+import { computed, h, onMounted, reactive, ref, watch } from 'vue'
 import { message, Modal } from 'ant-design-vue'
-import { PlusOutlined, UploadOutlined } from '@ant-design/icons-vue'
 import {
   deleteStandardRule,
   fetchRuleCategoryPaths,
@@ -10,7 +9,6 @@ import {
   fetchStandardRules,
   offlineStandardRule,
   publishStandardRule,
-  ruleStatusOptions,
   type RuleCategoryPath,
   type RuleFieldCandidate,
   type RuleStatus,
@@ -18,13 +16,15 @@ import {
   type StandardRuleListItem,
 } from '../api/standardRules'
 import {
-  currentProject,
   currentProjectId,
   hasCurrentProject,
   loadProjectContext,
 } from '../session/projectContext'
 import { hasButton } from '../session/sessionState'
+import { showFeatureUnavailable } from '../utils/featureUnavailable'
+import RuleCardList from './standard-rules/RuleCardList.vue'
 import RuleDetailModal from './standard-rules/RuleDetailModal.vue'
+import RuleFilterPanel from './standard-rules/RuleFilterPanel.vue'
 import RuleFormModal from './standard-rules/RuleFormModal.vue'
 import RuleImportModal from './standard-rules/RuleImportModal.vue'
 
@@ -34,14 +34,17 @@ const rows = ref<StandardRuleListItem[]>([])
 const filterOptionRows = ref<StandardRuleListItem[]>([])
 const total = ref(0)
 const loading = ref(false)
+const ruleDetailCache = reactive<Record<number, StandardRuleDetail>>({})
 const page = ref(1)
 const pageSize = ref(10)
 const projectContextReady = ref(false)
+const ruleFilterOptionPageSize = 500
 
 const filters = reactive<{
   level1Id?: number
   level2Id?: number
   level3Id?: number
+  area?: string
   status?: RuleStatus
   createdBy?: string
   keyword?: string
@@ -49,33 +52,18 @@ const filters = reactive<{
   level1Id: undefined,
   level2Id: undefined,
   level3Id: undefined,
+  area: undefined,
   status: undefined,
   createdBy: undefined,
   keyword: undefined,
 })
-
-const columns = [
-  { title: '序号', key: 'row_index', width: 70, className: 'scene-index-column' },
-  { title: '规则名称', dataIndex: 'rule_name', key: 'rule_name', width: 180 },
-  { title: '规则类型', dataIndex: 'rule_type_label', key: 'rule_type_label', width: 110 },
-  { title: '一级分类', dataIndex: 'level_1_name', key: 'level_1_name', width: 130 },
-  { title: '二级分类', dataIndex: 'level_2_name', key: 'level_2_name', width: 130 },
-  { title: '三级分类', dataIndex: 'level_3_name', key: 'level_3_name', width: 150 },
-  { title: '状态', dataIndex: 'status_label', key: 'status', width: 100 },
-  { title: '当前版本', dataIndex: 'current_version_label', key: 'current_version_label', width: 100 },
-  { title: '规则项数', dataIndex: 'item_count', key: 'item_count', width: 90 },
-  { title: '权重合计', dataIndex: 'weight_total', key: 'weight_total', width: 90 },
-  { title: '逻辑表达式', dataIndex: 'logic_expression', key: 'logic_expression', width: 280 },
-  { title: '创建人', dataIndex: 'created_by', key: 'created_by', width: 120 },
-  { title: '更新时间', dataIndex: 'updated_at', key: 'updated_at', width: 150 },
-  { title: '操作', key: 'actions', width: 260, fixed: 'right' },
-]
 
 const createOpen = ref(false)
 const editOpen = ref(false)
 const detailOpen = ref(false)
 const importOpen = ref(false)
 const selectedDetail = ref<StandardRuleDetail | null>(null)
+const statusActionLockedRuleIds = ref<Set<number>>(new Set())
 
 const hasSelectedProject = computed(() => Boolean(currentProjectId.value && hasCurrentProject.value))
 const canCreate = computed(() => hasSelectedProject.value && hasButton('button.standard_library.create'))
@@ -83,35 +71,47 @@ const canImport = computed(() => hasSelectedProject.value && hasButton('button.s
 const canEdit = computed(() => hasButton('button.standard_library.edit'))
 const canChangeStatus = computed(() => hasButton('button.standard_library.status'))
 const canDelete = computed(() => hasButton('button.standard_library.delete'))
-const tablePagination = computed(() => ({
-  current: page.value,
-  pageSize: pageSize.value,
-  total: total.value,
-  showSizeChanger: false,
-  onChange(nextPage: number) {
-    page.value = nextPage
-    void loadRows()
-  },
-}))
-const tableLocale = computed(() => ({
-  emptyText: hasSelectedProject.value ? '暂无标准规则' : '请先创建或选择项目',
-}))
+const ruleListEmptyText = computed(() => (hasSelectedProject.value ? '暂无标准规则' : '请先创建或选择项目'))
+const ruleNameOptions = computed(() =>
+  uniqueOptions(filterOptionRows.value.map((item) => item.rule_name)),
+)
+const statusOptions = computed(() =>
+  uniqueBy(filterOptionRows.value, 'status').map((item) => ({
+    label: item.status_label,
+    value: item.status,
+  })),
+)
 const level1Options = computed(() =>
-  uniqueBy(categoryPaths.value, 'level_1_id').map((item) => ({
+  uniqueBy(filterOptionRows.value, 'level_1_id').map((item) => ({
     label: item.level_1_name,
     value: item.level_1_id,
   })),
 )
 const level2Options = computed(() =>
-  uniqueBy(
-    categoryPaths.value.filter((item) => !filters.level1Id || item.level_1_id === filters.level1Id),
-    'level_2_id',
-  ).map((item) => ({ label: item.level_2_name, value: item.level_2_id })),
+  filters.level1Id
+    ? uniqueBy(
+        filterOptionRows.value.filter((item) => item.level_1_id === filters.level1Id),
+        'level_2_id',
+      ).map((item) => ({ label: item.level_2_name, value: item.level_2_id }))
+    : [],
 )
 const level3Options = computed(() =>
-  categoryPaths.value
-    .filter((item) => !filters.level2Id || item.level_2_id === filters.level2Id)
-    .map((item) => ({ label: item.level_3_name, value: item.level_3_id })),
+  filters.level2Id
+    ? filterOptionRows.value
+        .filter((item) => item.level_2_id === filters.level2Id)
+        .map((item) => ({ label: item.level_3_name, value: item.level_3_id }))
+    : [],
+)
+const areaOptions = computed(() =>
+  uniqueBy(
+    filterOptionRows.value.filter((item) => {
+      if (filters.level1Id && item.level_1_id !== filters.level1Id) return false
+      if (filters.level2Id && item.level_2_id !== filters.level2Id) return false
+      if (filters.level3Id && item.level_3_id !== filters.level3Id) return false
+      return true
+    }),
+    'area',
+  ).map((item) => ({ label: item.area, value: item.area })),
 )
 const createdByOptions = computed(() =>
   uniqueOptions(filterOptionRows.value.map((item) => item.created_by)),
@@ -127,6 +127,7 @@ onMounted(async () => {
 watch(currentProjectId, async (nextProjectId, previousProjectId) => {
   if (!projectContextReady.value || nextProjectId === previousProjectId) return
   resetFilters(false)
+  clearRuleDetailCache()
   await loadProjectDependentOptions()
   await loadRows()
 })
@@ -140,12 +141,26 @@ async function loadProjectDependentOptions() {
   }
   categoryPaths.value = await fetchRuleCategoryPaths(currentProjectId.value!)
   fieldCandidates.value = await fetchRuleFieldCandidates(currentProjectId.value!)
-  const options = await fetchStandardRules({
-    projectId: currentProjectId.value,
+  filterOptionRows.value = await loadAllRuleFilterOptions(currentProjectId.value!)
+}
+
+async function loadAllRuleFilterOptions(projectId: number) {
+  const firstPage = await fetchStandardRules({
+    projectId,
     page: 1,
-    pageSize: 500,
+    pageSize: ruleFilterOptionPageSize,
   })
-  filterOptionRows.value = options.items
+  const items = [...firstPage.items]
+  const totalPages = Math.ceil(firstPage.total / ruleFilterOptionPageSize)
+  for (let nextPage = 2; nextPage <= totalPages; nextPage += 1) {
+    const data = await fetchStandardRules({
+      projectId,
+      page: nextPage,
+      pageSize: ruleFilterOptionPageSize,
+    })
+    items.push(...data.items)
+  }
+  return items
 }
 
 async function loadRows() {
@@ -157,10 +172,11 @@ async function loadRows() {
   loading.value = true
   try {
     const data = await fetchStandardRules({
-      projectId: currentProjectId.value,
+      projectId: currentProjectId.value!,
       level1Id: filters.level1Id,
       level2Id: filters.level2Id,
       level3Id: filters.level3Id,
+      area: filters.area,
       status: filters.status,
       createdBy: filters.createdBy?.trim() || undefined,
       keyword: filters.keyword?.trim() || undefined,
@@ -175,6 +191,7 @@ async function loadRows() {
 }
 
 async function reloadRuleData() {
+  clearRuleDetailCache()
   await loadProjectDependentOptions()
   await loadRows()
 }
@@ -182,21 +199,66 @@ async function reloadRuleData() {
 function handleLevel1Change() {
   filters.level2Id = undefined
   filters.level3Id = undefined
+  filters.area = undefined
 }
 
 function handleLevel2Change() {
   filters.level3Id = undefined
+  filters.area = undefined
+}
+
+function handleLevel3Change() {
+  filters.area = undefined
 }
 
 function resetFilters(reload = true) {
   filters.level1Id = undefined
   filters.level2Id = undefined
   filters.level3Id = undefined
+  filters.area = undefined
   filters.status = undefined
   filters.createdBy = undefined
   filters.keyword = undefined
   page.value = 1
   if (reload) void loadRows()
+}
+
+function handlePageChange(nextPage: number) {
+  page.value = nextPage
+  void loadRows()
+}
+
+function clearRuleDetailCache() {
+  Object.keys(ruleDetailCache).forEach((key) => {
+    delete ruleDetailCache[Number(key)]
+  })
+}
+
+function clearRuleDetailCacheById(ruleId: number) {
+  delete ruleDetailCache[ruleId]
+}
+
+function patchRuleRow(ruleId: number, patch: Partial<StandardRuleListItem>) {
+  rows.value = rows.value.map((item) => (item.id === ruleId ? { ...item, ...patch } : item))
+  filterOptionRows.value = filterOptionRows.value.map((item) =>
+    item.id === ruleId ? { ...item, ...patch } : item,
+  )
+}
+
+function removeRuleRow(ruleId: number) {
+  rows.value = rows.value.filter((item) => item.id !== ruleId)
+  filterOptionRows.value = filterOptionRows.value.filter((item) => item.id !== ruleId)
+  total.value = Math.max(total.value - 1, 0)
+}
+
+async function handleRuleSaved(detail: StandardRuleDetail) {
+  ruleDetailCache[detail.id] = detail
+  if (rows.value.some((item) => item.id === detail.id)) {
+    patchRuleRow(detail.id, detail)
+    selectedDetail.value = detail
+    return
+  }
+  await reloadRuleData()
 }
 
 function openCreate() {
@@ -217,7 +279,7 @@ function openCreate() {
 }
 
 async function openDetail(record: StandardRuleListItem) {
-  selectedDetail.value = await fetchStandardRuleDetail(record.id)
+  selectedDetail.value = await loadRuleDetail(record)
   detailOpen.value = true
 }
 
@@ -226,8 +288,24 @@ async function openEdit(record: StandardRuleListItem) {
     message.warning('当前角色无编辑规则权限')
     return
   }
-  selectedDetail.value = await fetchStandardRuleDetail(record.id)
+  selectedDetail.value = await loadRuleDetail(record)
   editOpen.value = true
+}
+
+function openEditFromDetail() {
+  if (!canEdit.value) {
+    message.warning('当前角色无编辑规则权限')
+    return
+  }
+  detailOpen.value = false
+  editOpen.value = true
+}
+
+async function loadRuleDetail(record: StandardRuleListItem) {
+  if (!ruleDetailCache[record.id]) {
+    ruleDetailCache[record.id] = await fetchStandardRuleDetail(record.id)
+  }
+  return ruleDetailCache[record.id]
 }
 
 function confirmPublish(record: StandardRuleListItem) {
@@ -235,17 +313,39 @@ function confirmPublish(record: StandardRuleListItem) {
     message.warning('当前角色无规则状态变更权限')
     return
   }
-  const title = record.status === 'offline' ? '重新发布标准规则' : '发布标准规则'
+  if (statusActionLockedRuleIds.value.has(record.id)) {
+    message.warning({
+      content: '标准规则状态正在变更，请稍候',
+      key: `standard-rule-status-action-${record.id}`,
+    })
+    return
+  }
+  lockRuleStatusAction(record.id)
+  const title = '发布标准规则'
   Modal.confirm({
     title,
-    content: `确认${record.status === 'offline' ? '重新发布' : '发布'}“${record.rule_name}”？`,
+    content: `确认发布“${record.rule_name}”？`,
     okText: '确认',
     cancelText: '取消',
+    onCancel() {
+      unlockRuleStatusAction(record.id)
+    },
     async onOk() {
-      const resp = await publishStandardRule(record.id)
-      if (resp.code !== 'OK') return message.error(resp.message)
-      message.success(record.status === 'offline' ? '标准规则已重新发布' : '标准规则已发布')
-      await reloadRuleData()
+      try {
+        const resp = await publishStandardRule(record.id)
+        if (resp.code !== 'OK') return message.error(resp.message)
+        message.success({
+          content: '标准规则已发布',
+          key: `standard-rule-status-action-${record.id}`,
+        })
+        patchRuleRow(record.id, resp.data)
+        clearRuleDetailCacheById(record.id)
+        if (selectedDetail.value?.id === record.id) {
+          selectedDetail.value = { ...selectedDetail.value, ...resp.data }
+        }
+      } finally {
+        unlockRuleStatusAction(record.id)
+      }
     },
   })
 }
@@ -255,18 +355,50 @@ function confirmOffline(record: StandardRuleListItem) {
     message.warning('当前角色无规则状态变更权限')
     return
   }
+  if (statusActionLockedRuleIds.value.has(record.id)) {
+    message.warning({
+      content: '标准规则状态正在变更，请稍候',
+      key: `standard-rule-status-action-${record.id}`,
+    })
+    return
+  }
+  lockRuleStatusAction(record.id)
   Modal.confirm({
     title: '下线标准规则',
     content: `确认下线“${record.rule_name}”？`,
     okText: '下线',
     cancelText: '取消',
+    onCancel() {
+      unlockRuleStatusAction(record.id)
+    },
     async onOk() {
-      const resp = await offlineStandardRule(record.id)
-      if (resp.code !== 'OK') return message.error(resp.message)
-      message.success('标准规则已下线')
-      await reloadRuleData()
+      try {
+        const resp = await offlineStandardRule(record.id)
+        if (resp.code !== 'OK') return message.error(resp.message)
+        message.success({
+          content: '标准规则已下线',
+          key: `standard-rule-status-action-${record.id}`,
+        })
+        patchRuleRow(record.id, resp.data)
+        clearRuleDetailCacheById(record.id)
+        if (selectedDetail.value?.id === record.id) {
+          selectedDetail.value = { ...selectedDetail.value, ...resp.data }
+        }
+      } finally {
+        unlockRuleStatusAction(record.id)
+      }
     },
   })
+}
+
+function lockRuleStatusAction(ruleId: number) {
+  statusActionLockedRuleIds.value = new Set(statusActionLockedRuleIds.value).add(ruleId)
+}
+
+function unlockRuleStatusAction(ruleId: number) {
+  const next = new Set(statusActionLockedRuleIds.value)
+  next.delete(ruleId)
+  statusActionLockedRuleIds.value = next
 }
 
 function confirmDelete(record: StandardRuleListItem) {
@@ -274,9 +406,21 @@ function confirmDelete(record: StandardRuleListItem) {
     message.warning('当前角色无规则删除权限')
     return
   }
+  if (record.status === 'active') {
+    message.warning({
+      content: '生效中的标准规则不可删除，请先下线后再删除',
+      key: 'standard-rule-active-delete-blocked',
+    })
+    return
+  }
   Modal.confirm({
     title: '删除标准规则',
-    content: `确认删除“${record.rule_name}”？未发布规则将硬删除，已下线规则将隐藏保留追溯。`,
+    content: h('div', { class: 'rule-delete-confirm' }, [
+      h('div', `确认删除“${record.rule_name}”？`),
+      record.status === 'unpublished'
+        ? h('div', { class: 'rule-delete-confirm-warning' }, '警告！未发布规则被删除将不可追溯！')
+        : null,
+    ]),
     okText: '删除',
     okType: 'danger',
     cancelText: '取消',
@@ -284,7 +428,13 @@ function confirmDelete(record: StandardRuleListItem) {
       const resp = await deleteStandardRule(record.id)
       if (resp.code !== 'OK') return message.error(resp.message)
       message.success('标准规则已删除')
-      await reloadRuleData()
+      removeRuleRow(record.id)
+      clearRuleDetailCacheById(record.id)
+      if (selectedDetail.value?.id === record.id) {
+        selectedDetail.value = null
+        detailOpen.value = false
+        editOpen.value = false
+      }
     },
   })
 }
@@ -294,7 +444,19 @@ function openImport() {
     message.warning('当前角色无批量导入规则权限')
     return
   }
+  if (!categoryPaths.value.length) {
+    message.warning('当前项目暂无三级分类，请先维护场景信息')
+    return
+  }
+  if (!fieldCandidates.value.length) {
+    message.warning('当前项目暂无数据源字段，请先维护项目信息')
+    return
+  }
   importOpen.value = true
+}
+
+function openAiExpansion() {
+  showFeatureUnavailable()
 }
 
 function uniqueOptions(values: string[]) {
@@ -311,223 +473,76 @@ function uniqueBy<T extends Record<string, unknown>>(values: T[], key: keyof T) 
   })
 }
 
-function formatCell(record: StandardRuleListItem, dataIndex?: string) {
-  if (!dataIndex) return '-'
-  const value = record[dataIndex as keyof StandardRuleListItem]
-  if (value === undefined || value === null || value === '') return '-'
-  return String(value)
-}
-
-function formatDateTime(value: string) {
-  if (!value) return '-'
-  const date = new Date(value)
-  if (Number.isNaN(date.getTime())) return value
-  const pad = (part: number) => String(part).padStart(2, '0')
-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(
-    date.getHours(),
-  )}:${pad(date.getMinutes())}`
-}
 </script>
 
 <template>
   <section class="page-shell scene-page rule-page">
-    <div class="scene-filter-panel">
-      <div class="scene-list-toolbar">
-        <div class="scene-list-title">
-          <strong>标准规则列表</strong>
-          <span>共 {{ total }} 条标准规则</span>
-        </div>
-        <a-space>
-          <a-button v-if="canImport" @click="openImport">
-            <template #icon><UploadOutlined /></template>
-            批量导入
-          </a-button>
-          <a-button v-if="canCreate" type="primary" @click="openCreate">
-            <template #icon><PlusOutlined /></template>
-            快速创建
-          </a-button>
-        </a-space>
-      </div>
+    <RuleFilterPanel
+      :total="total"
+      :filters="filters"
+      :can-create="canCreate"
+      :can-import="canImport"
+      :rule-name-options="ruleNameOptions"
+      :created-by-options="createdByOptions"
+      :status-options="statusOptions"
+      :level1-options="level1Options"
+      :level2-options="level2Options"
+      :level3-options="level3Options"
+      :area-options="areaOptions"
+      @create="openCreate"
+      @batch-import="openImport"
+      @ai="openAiExpansion"
+      @query="loadRows"
+      @reset="resetFilters()"
+      @level1-change="handleLevel1Change"
+      @level2-change="handleLevel2Change"
+      @level3-change="handleLevel3Change"
+    />
 
-      <div class="rule-filter-band">
-        <label class="scene-filter-field">
-          <span>一级分类</span>
-          <a-select
-            v-model:value="filters.level1Id"
-            allow-clear
-            class="scene-filter-control"
-            option-filter-prop="children"
-            placeholder="请选择一级分类"
-            show-search
-            @change="handleLevel1Change"
-          >
-            <a-select-option v-for="item in level1Options" :key="item.value" :value="item.value">
-              {{ item.label }}
-            </a-select-option>
-          </a-select>
-        </label>
-        <label class="scene-filter-field">
-          <span>二级分类</span>
-          <a-select
-            v-model:value="filters.level2Id"
-            allow-clear
-            class="scene-filter-control"
-            option-filter-prop="children"
-            placeholder="请选择二级分类"
-            show-search
-            @change="handleLevel2Change"
-          >
-            <a-select-option v-for="item in level2Options" :key="item.value" :value="item.value">
-              {{ item.label }}
-            </a-select-option>
-          </a-select>
-        </label>
-        <label class="scene-filter-field">
-          <span>三级分类</span>
-          <a-select
-            v-model:value="filters.level3Id"
-            allow-clear
-            class="scene-filter-control"
-            option-filter-prop="children"
-            placeholder="请选择三级分类"
-            show-search
-          >
-            <a-select-option v-for="item in level3Options" :key="item.value" :value="item.value">
-              {{ item.label }}
-            </a-select-option>
-          </a-select>
-        </label>
-        <label class="scene-filter-field">
-          <span>规则状态</span>
-          <a-select
-            v-model:value="filters.status"
-            allow-clear
-            class="scene-filter-control"
-            placeholder="请选择状态"
-          >
-            <a-select-option v-for="item in ruleStatusOptions" :key="item.value" :value="item.value">
-              {{ item.label }}
-            </a-select-option>
-          </a-select>
-        </label>
-        <label class="scene-filter-field">
-          <span>创建人</span>
-          <a-select
-            v-model:value="filters.createdBy"
-            allow-clear
-            class="scene-filter-control"
-            option-filter-prop="children"
-            placeholder="请选择创建人"
-            show-search
-          >
-            <a-select-option v-for="item in createdByOptions" :key="item.value" :value="item.value">
-              {{ item.label }}
-            </a-select-option>
-          </a-select>
-        </label>
-        <label class="scene-filter-field">
-          <span>关键字</span>
-          <a-input v-model:value="filters.keyword" placeholder="规则名称 / 参考数据" />
-        </label>
-        <a-space class="scene-filter-actions">
-          <a-button type="primary" @click="loadRows">查询</a-button>
-          <a-button @click="resetFilters()">重置</a-button>
-        </a-space>
-      </div>
-    </div>
-
-    <div class="scene-table-band">
-      <a-table
-        class="scene-data-table rule-data-table"
-        :columns="columns"
-        :data-source="rows"
-        :loading="loading"
-        :locale="tableLocale"
-        :pagination="tablePagination"
-        :scroll="{ x: 2220 }"
-        row-key="id"
-        size="middle"
-      >
-        <template #bodyCell="{ column, record, index }">
-          <template v-if="column.key === 'row_index'">
-            <span class="scene-row-index">{{ (page - 1) * pageSize + Number(index ?? 0) + 1 }}</span>
-          </template>
-          <template v-else-if="column.key === 'rule_name'">
-            <a-button class="rule-name-button" type="link" @click="openDetail(record)">
-              {{ record.rule_name }}
-            </a-button>
-          </template>
-          <template v-else-if="column.key === 'status'">
-            <span :class="`rule-status-badge ${record.status}`">{{ record.status_label }}</span>
-          </template>
-          <template v-else-if="column.key === 'updated_at'">
-            <a-tooltip :title="formatDateTime(record.updated_at)">
-              <span class="scene-table-cell-text">{{ formatDateTime(record.updated_at) }}</span>
-            </a-tooltip>
-          </template>
-          <template v-else-if="column.key === 'actions'">
-            <a-space class="scene-action-buttons rule-action-buttons">
-              <a-button type="link" size="small" @click="openDetail(record)">详情</a-button>
-              <a-button v-if="canEdit" type="link" size="small" @click="openEdit(record)">编辑</a-button>
-              <a-button
-                v-if="canChangeStatus && record.status !== 'active'"
-                type="link"
-                size="small"
-                @click="confirmPublish(record)"
-              >
-                {{ record.status === 'offline' ? '重新发布' : '发布' }}
-              </a-button>
-              <a-button
-                v-if="canChangeStatus && record.status === 'active'"
-                type="link"
-                size="small"
-                @click="confirmOffline(record)"
-              >
-                下线
-              </a-button>
-              <a-button
-                v-if="canDelete && record.status !== 'active'"
-                type="link"
-                size="small"
-                danger
-                @click="confirmDelete(record)"
-              >
-                删除
-              </a-button>
-            </a-space>
-          </template>
-          <template v-else>
-            <a-tooltip :title="formatCell(record, column.dataIndex)">
-              <span class="scene-table-cell-text">{{ formatCell(record, column.dataIndex) }}</span>
-            </a-tooltip>
-          </template>
-        </template>
-      </a-table>
-    </div>
+    <RuleCardList
+      :rows="rows"
+      :loading="loading"
+      :empty-text="ruleListEmptyText"
+      :total="total"
+      :page="page"
+      :page-size="pageSize"
+      :can-edit="canEdit"
+      :can-change-status="canChangeStatus"
+      :can-delete="canDelete"
+      @detail="openDetail"
+      @edit="openEdit"
+      @publish="confirmPublish"
+      @offline="confirmOffline"
+      @delete="confirmDelete"
+      @page-change="handlePageChange"
+    />
 
     <RuleFormModal
       v-model:open="createOpen"
       mode="create"
-      :current-project="currentProject"
       :project-id="currentProjectId"
       :category-paths="categoryPaths"
       :field-candidates="fieldCandidates"
-      @saved="reloadRuleData"
+      @saved="handleRuleSaved"
     />
 
     <RuleFormModal
       v-model:open="editOpen"
       mode="edit"
-      :current-project="currentProject"
       :project-id="selectedDetail?.project_id"
       :category-paths="categoryPaths"
       :field-candidates="fieldCandidates"
       :detail="selectedDetail"
-      @saved="reloadRuleData"
+      @saved="handleRuleSaved"
     />
 
-    <RuleDetailModal v-model:open="detailOpen" :detail="selectedDetail" />
+    <RuleDetailModal
+      v-model:open="detailOpen"
+      :detail="selectedDetail"
+      :can-edit="canEdit"
+      @edit="openEditFromDetail"
+    />
 
-    <RuleImportModal v-model:open="importOpen" @imported="reloadRuleData" />
+    <RuleImportModal v-model:open="importOpen" :project-id="currentProjectId" @imported="reloadRuleData" />
   </section>
 </template>

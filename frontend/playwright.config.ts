@@ -42,7 +42,7 @@ const managedWebServer = managedServer
       {
         command:
           `SCENE_MAP_TEST_MODE=dev ` +
-          `FRONTEND_STATIC_SERVER_PORT=${frontendPort} ` +
+          `FRONTEND_DEV_SERVER_PORT=${frontendPort} ` +
           `VITE_BACKEND_PROXY_TARGET=${backendURL} ` +
           `npm run dev -- --host 127.0.0.1 --port ${frontendPort}`,
         url: baseURL,

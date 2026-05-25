@@ -5,12 +5,12 @@ import base64
 import hmac
 import hashlib
 import time
-import tomllib
 from dataclasses import dataclass
 from urllib.parse import urlencode
 from urllib.request import Request, urlopen
 
 from app.adapters.config.base import ConfigHealthStatus, ConfigProvider
+from app.adapters.config.pure_functions import normalize_config_format, parse_config_text
 
 
 @dataclass(frozen=True)
@@ -45,15 +45,13 @@ class NacosBootstrap:
 class NacosConfigProvider(ConfigProvider):
     provider_name = "nacos"
 
-    def __init__(self, bootstrap: NacosBootstrap) -> None:
+    def __init__(self, bootstrap: NacosBootstrap, config_format: str = "toml") -> None:
         self.bootstrap = bootstrap
+        self.config_format = normalize_config_format(config_format)
 
     def load(self) -> dict:
         content = self._get_config_text()
-        payload = tomllib.loads(content)
-        if not isinstance(payload, dict):
-            raise ValueError("nacos config must be a TOML object")
-        return payload
+        return parse_config_text(content, self.config_format)
 
     def health_check(self) -> ConfigHealthStatus:
         start = time.perf_counter()
@@ -70,6 +68,7 @@ class NacosConfigProvider(ConfigProvider):
                     "namespace": self.bootstrap.namespace,
                     "group": self.bootstrap.group,
                     "data_id": self.bootstrap.data_id,
+                    "config_format": self.config_format,
                     "error_type": type(exc).__name__,
                 },
             )
@@ -83,6 +82,7 @@ class NacosConfigProvider(ConfigProvider):
                 "namespace": self.bootstrap.namespace,
                 "group": self.bootstrap.group,
                 "data_id": self.bootstrap.data_id,
+                "config_format": self.config_format,
             },
         )
 

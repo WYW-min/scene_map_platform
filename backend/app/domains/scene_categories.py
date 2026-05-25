@@ -1,15 +1,9 @@
 from __future__ import annotations
 
-from enum import StrEnum
+from app.domains.enums import SCENE_CATEGORY_AREA_OPTIONS, SceneCategoryArea
 
 
-class SceneCategoryArea(StrEnum):
-    MAINLAND_CHINA = "中国大陆"
-    NON_MAINLAND_CHINA = "中国非大陆"
-    OVERSEAS = "海外"
-
-
-AREA_VALUES = tuple(area.value for area in SceneCategoryArea)
+AREA_VALUES = tuple(item.value for item in SCENE_CATEGORY_AREA_OPTIONS)
 
 
 def normalize_name(value: str) -> str:
@@ -27,3 +21,6 @@ def split_keywords(value: str | list[str] | None) -> list[str]:
 
 def join_keywords(value: str | list[str] | None) -> str:
     return ";".join(split_keywords(value))
+
+
+__all__ = ["AREA_VALUES", "SceneCategoryArea", "join_keywords", "normalize_name", "split_keywords"]

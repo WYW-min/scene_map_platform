@@ -3,7 +3,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from sqlalchemy import Select, func, select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, aliased
 
 from app.models.logs import AuditOperationLog
 from app.models.projects import (
@@ -31,6 +31,7 @@ class StandardRuleFlatRecord:
     secondary: SceneCategorySecondary
     tertiary: SceneCategoryTertiary
     current_version: StandardRuleVersion | None
+    version_count: int
 
 
 class StandardRuleRepository:
@@ -135,10 +136,11 @@ class StandardRuleRepository:
     def list_rules(
         self,
         *,
-        project_id: int | None = None,
+        project_id: int,
         level_1_id: int | None = None,
         level_2_id: int | None = None,
         level_3_id: int | None = None,
+        area: str | None = None,
         status: str | None = None,
         created_by: str | None = None,
         keyword: str | None = None,
@@ -153,15 +155,16 @@ class StandardRuleRepository:
             SceneCategoryPrimary.is_deleted.is_(False),
             SceneCategorySecondary.is_deleted.is_(False),
             SceneCategoryTertiary.is_deleted.is_(False),
+            Project.id == project_id,
         ]
-        if project_id is not None:
-            conditions.append(Project.id == project_id)
         if level_1_id is not None:
             conditions.append(SceneCategoryPrimary.id == level_1_id)
         if level_2_id is not None:
             conditions.append(SceneCategorySecondary.id == level_2_id)
         if level_3_id is not None:
             conditions.append(SceneCategoryTertiary.id == level_3_id)
+        if area:
+            conditions.append(SceneCategoryTertiary.area == area)
         if status:
             conditions.append(StandardRule.status == status)
         if created_by:
@@ -174,7 +177,7 @@ class StandardRuleRepository:
             )
         stmt = stmt.where(*conditions)
         count_stmt = count_stmt.where(*conditions)
-        stmt = stmt.order_by(StandardRule.updated_at.desc(), StandardRule.id.desc()).offset(offset).limit(limit)
+        stmt = stmt.order_by(StandardRule.created_at.desc(), StandardRule.id.desc()).offset(offset).limit(limit)
         rows = [StandardRuleFlatRecord(*row) for row in self.db.execute(stmt).all()]
         return rows, int(self.db.scalar(count_stmt) or 0)
 
@@ -273,7 +276,14 @@ class StandardRuleRepository:
 
     def _flat_select(
         self,
-    ) -> Select[tuple[StandardRule, Project, SceneCategoryPrimary, SceneCategorySecondary, SceneCategoryTertiary, StandardRuleVersion | None]]:
+    ) -> Select[tuple[StandardRule, Project, SceneCategoryPrimary, SceneCategorySecondary, SceneCategoryTertiary, StandardRuleVersion | None, int]]:
+        version_count_table = aliased(StandardRuleVersion)
+        version_count = (
+            select(func.count(version_count_table.id))
+            .where(version_count_table.rule_id == StandardRule.id)
+            .correlate(StandardRule)
+            .scalar_subquery()
+        )
         return (
             select(
                 StandardRule,
@@ -282,6 +292,7 @@ class StandardRuleRepository:
                 SceneCategorySecondary,
                 SceneCategoryTertiary,
                 StandardRuleVersion,
+                version_count,
             )
             .join(Project, StandardRule.project_id == Project.id)
             .join(SceneCategoryTertiary, StandardRule.tertiary_category_id == SceneCategoryTertiary.id)
