@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import { reactive, ref, watch } from 'vue'
-import { message } from 'ant-design-vue'
 import {
   sceneAreas,
   updateSceneCategory,
@@ -8,6 +7,8 @@ import {
   type SceneArea,
   type SceneCategoryItem,
 } from '../../api/sceneCategories'
+import { feedback } from '../../utils/feedback'
+import { useActionGuard } from '../../utils/useActionGuard'
 
 const props = defineProps<{
   open: boolean
@@ -29,6 +30,7 @@ const editForm = reactive({
 })
 
 const editSubmitting = ref(false)
+const { runOnce } = useActionGuard()
 
 watch(
   () => props.record,
@@ -46,34 +48,36 @@ watch(
 )
 
 async function submitEdit() {
-  if (!props.record) return
-  if (!editForm.level3Name.trim()) {
-    message.warning('请填写三级分类名称')
-    return
-  }
-  if (splitKeywords(editForm.keywordsText).length === 0) {
-    message.warning('请填写场景关键词')
-    return
-  }
-  editSubmitting.value = true
-  try {
-    const resp = await updateSceneCategory(props.record.level_3_id, {
-      level_3_name: editForm.level3Name,
-      level_3_definition: editForm.level3Definition,
-      keywords: splitKeywords(editForm.keywordsText),
-      area: editForm.area,
-      remark: editForm.remark,
-    })
-    if (resp.code !== 'OK') {
-      message.error(resp.message)
+  await runOnce('scene-edit-submit', async () => {
+    if (!props.record || editSubmitting.value) return
+    if (!editForm.level3Name.trim()) {
+      feedback.warning('请填写三级分类名称', { scope: 'scene-edit-submit' })
       return
     }
-    message.success('三级分类已更新')
-    emit('update:open', false)
-    emit('updated')
-  } finally {
-    editSubmitting.value = false
-  }
+    if (splitKeywords(editForm.keywordsText).length === 0) {
+      feedback.warning('请填写场景关键词', { scope: 'scene-edit-submit' })
+      return
+    }
+    editSubmitting.value = true
+    try {
+      const resp = await updateSceneCategory(props.record.level_3_id, {
+        level_3_name: editForm.level3Name,
+        level_3_definition: editForm.level3Definition,
+        keywords: splitKeywords(editForm.keywordsText),
+        area: editForm.area,
+        remark: editForm.remark,
+      })
+      if (resp.code !== 'OK') {
+        feedback.error(resp.message, { scope: 'scene-edit-submit' })
+        return
+      }
+      feedback.success('三级分类已更新', { scope: 'scene-edit-submit' })
+      emit('update:open', false)
+      emit('updated')
+    } finally {
+      editSubmitting.value = false
+    }
+  })
 }
 
 function splitKeywords(value: string): string[] {

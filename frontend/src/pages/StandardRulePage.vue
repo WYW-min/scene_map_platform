@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, h, onMounted, reactive, ref, watch } from 'vue'
-import { message, Modal } from 'ant-design-vue'
+import { Modal } from 'ant-design-vue'
 import {
   deleteStandardRule,
   fetchRuleCategoryPaths,
@@ -21,6 +21,7 @@ import {
   loadProjectContext,
 } from '../session/projectContext'
 import { hasButton } from '../session/sessionState'
+import { feedback } from '../utils/feedback'
 import { showFeatureUnavailable } from '../utils/featureUnavailable'
 import RuleCardList from './standard-rules/RuleCardList.vue'
 import RuleDetailModal from './standard-rules/RuleDetailModal.vue'
@@ -263,15 +264,15 @@ async function handleRuleSaved(detail: StandardRuleDetail) {
 
 function openCreate() {
   if (!canCreate.value) {
-    message.warning('当前角色无快速创建规则权限')
+    feedback.warning('当前角色无快速创建规则权限', { scope: 'standard-rule-create' })
     return
   }
   if (!categoryPaths.value.length) {
-    message.warning('当前项目暂无三级分类，请先维护场景信息')
+    feedback.warning('当前项目暂无三级分类，请先维护场景信息', { scope: 'standard-rule-create' })
     return
   }
   if (!fieldCandidates.value.length) {
-    message.warning('当前项目暂无数据源字段，请先维护项目信息')
+    feedback.warning('当前项目暂无数据源字段，请先维护项目信息', { scope: 'standard-rule-create' })
     return
   }
   selectedDetail.value = null
@@ -285,7 +286,7 @@ async function openDetail(record: StandardRuleListItem) {
 
 async function openEdit(record: StandardRuleListItem) {
   if (!canEdit.value) {
-    message.warning('当前角色无编辑规则权限')
+    feedback.warning('当前角色无编辑规则权限', { scope: 'standard-rule-edit' })
     return
   }
   selectedDetail.value = await loadRuleDetail(record)
@@ -294,7 +295,7 @@ async function openEdit(record: StandardRuleListItem) {
 
 function openEditFromDetail() {
   if (!canEdit.value) {
-    message.warning('当前角色无编辑规则权限')
+    feedback.warning('当前角色无编辑规则权限', { scope: 'standard-rule-edit' })
     return
   }
   detailOpen.value = false
@@ -310,12 +311,11 @@ async function loadRuleDetail(record: StandardRuleListItem) {
 
 function confirmPublish(record: StandardRuleListItem) {
   if (!canChangeStatus.value) {
-    message.warning('当前角色无规则状态变更权限')
+    feedback.warning('当前角色无规则状态变更权限', { scope: 'standard-rule-status' })
     return
   }
   if (statusActionLockedRuleIds.value.has(record.id)) {
-    message.warning({
-      content: '标准规则状态正在变更，请稍候',
+    feedback.warning('标准规则状态正在变更，请稍候', {
       key: `standard-rule-status-action-${record.id}`,
     })
     return
@@ -333,9 +333,11 @@ function confirmPublish(record: StandardRuleListItem) {
     async onOk() {
       try {
         const resp = await publishStandardRule(record.id)
-        if (resp.code !== 'OK') return message.error(resp.message)
-        message.success({
-          content: '标准规则已发布',
+        if (resp.code !== 'OK') {
+          feedback.error(resp.message, { key: `standard-rule-status-action-${record.id}` })
+          return
+        }
+        feedback.success('标准规则已发布', {
           key: `standard-rule-status-action-${record.id}`,
         })
         patchRuleRow(record.id, resp.data)
@@ -352,12 +354,11 @@ function confirmPublish(record: StandardRuleListItem) {
 
 function confirmOffline(record: StandardRuleListItem) {
   if (!canChangeStatus.value) {
-    message.warning('当前角色无规则状态变更权限')
+    feedback.warning('当前角色无规则状态变更权限', { scope: 'standard-rule-status' })
     return
   }
   if (statusActionLockedRuleIds.value.has(record.id)) {
-    message.warning({
-      content: '标准规则状态正在变更，请稍候',
+    feedback.warning('标准规则状态正在变更，请稍候', {
       key: `standard-rule-status-action-${record.id}`,
     })
     return
@@ -374,9 +375,11 @@ function confirmOffline(record: StandardRuleListItem) {
     async onOk() {
       try {
         const resp = await offlineStandardRule(record.id)
-        if (resp.code !== 'OK') return message.error(resp.message)
-        message.success({
-          content: '标准规则已下线',
+        if (resp.code !== 'OK') {
+          feedback.error(resp.message, { key: `standard-rule-status-action-${record.id}` })
+          return
+        }
+        feedback.success('标准规则已下线', {
           key: `standard-rule-status-action-${record.id}`,
         })
         patchRuleRow(record.id, resp.data)
@@ -403,12 +406,11 @@ function unlockRuleStatusAction(ruleId: number) {
 
 function confirmDelete(record: StandardRuleListItem) {
   if (!canDelete.value) {
-    message.warning('当前角色无规则删除权限')
+    feedback.warning('当前角色无规则删除权限', { scope: 'standard-rule-delete' })
     return
   }
   if (record.status === 'active') {
-    message.warning({
-      content: '生效中的标准规则不可删除，请先下线后再删除',
+    feedback.warning('生效中的标准规则不可删除，请先下线后再删除', {
       key: 'standard-rule-active-delete-blocked',
     })
     return
@@ -426,8 +428,11 @@ function confirmDelete(record: StandardRuleListItem) {
     cancelText: '取消',
     async onOk() {
       const resp = await deleteStandardRule(record.id)
-      if (resp.code !== 'OK') return message.error(resp.message)
-      message.success('标准规则已删除')
+      if (resp.code !== 'OK') {
+        feedback.error(resp.message, { scope: 'standard-rule-delete' })
+        return
+      }
+      feedback.success('标准规则已删除', { scope: 'standard-rule-delete' })
       removeRuleRow(record.id)
       clearRuleDetailCacheById(record.id)
       if (selectedDetail.value?.id === record.id) {
@@ -441,15 +446,15 @@ function confirmDelete(record: StandardRuleListItem) {
 
 function openImport() {
   if (!canImport.value) {
-    message.warning('当前角色无批量导入规则权限')
+    feedback.warning('当前角色无批量导入规则权限', { scope: 'standard-rule-import' })
     return
   }
   if (!categoryPaths.value.length) {
-    message.warning('当前项目暂无三级分类，请先维护场景信息')
+    feedback.warning('当前项目暂无三级分类，请先维护场景信息', { scope: 'standard-rule-import' })
     return
   }
   if (!fieldCandidates.value.length) {
-    message.warning('当前项目暂无数据源字段，请先维护项目信息')
+    feedback.warning('当前项目暂无数据源字段，请先维护项目信息', { scope: 'standard-rule-import' })
     return
   }
   importOpen.value = true

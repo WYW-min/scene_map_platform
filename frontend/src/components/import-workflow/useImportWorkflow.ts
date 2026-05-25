@@ -1,6 +1,7 @@
 import { computed, ref, watch, type Ref } from 'vue'
-import { message } from 'ant-design-vue'
 import { saveBlobAsFile } from '../../utils/downloadFile'
+import { feedback } from '../../utils/feedback'
+import { useActionGuard } from '../../utils/useActionGuard'
 import type { ImportCommitOutcome, ImportIssue, ImportIssueRow, ImportValidateResult } from './types'
 
 export type ImportWorkflowOptions = {
@@ -31,6 +32,7 @@ export function useImportWorkflow(options: ImportWorkflowOptions) {
   const templateDownloading = ref(false)
   const issuesExpanded = ref(true)
   const validatedFileKey = ref('')
+  const { runOnce } = useActionGuard()
 
   const busy = computed(() => validating.value || committing.value)
   const issues = computed<ImportIssueRow[]>(() => [
@@ -102,7 +104,7 @@ export function useImportWorkflow(options: ImportWorkflowOptions) {
 
   function beforeUpload(nextFile: File) {
     if (!nextFile.name.toLowerCase().endsWith('.xlsx')) {
-      message.warning('请上传 .xlsx 格式的 Excel 文件')
+      feedback.warning('请上传 .xlsx 格式的 Excel 文件', { scope: 'import-workflow-upload' })
       return false
     }
     file.value = nextFile
@@ -119,76 +121,85 @@ export function useImportWorkflow(options: ImportWorkflowOptions) {
   }
 
   async function downloadTemplate() {
-    templateDownloading.value = true
-    try {
-      const blob = await options.downloadTemplate()
-      saveBlobAsFile(blob, options.templateFileName)
-    } catch {
-      message.error('导入模板下载失败')
-    } finally {
-      templateDownloading.value = false
-    }
+    await runOnce('import-workflow-download-template', async () => {
+      if (templateDownloading.value) return
+      templateDownloading.value = true
+      try {
+        const blob = await options.downloadTemplate()
+        saveBlobAsFile(blob, options.templateFileName)
+      } catch {
+        feedback.error('导入模板下载失败', { scope: 'import-workflow-download' })
+      } finally {
+        templateDownloading.value = false
+      }
+    })
   }
 
   async function validateImport() {
-    if (!options.projectId.value) {
-      message.warning(options.missingProjectMessage)
-      return
-    }
-    if (!file.value) {
-      message.warning('请先上传文件')
-      return
-    }
-    const fileKey = currentFileKey()
-    if (validatedFileKey.value === fileKey) {
-      return
-    }
-    validating.value = true
-    errors.value = []
-    warnings.value = []
-    batchId.value = ''
-    summary.value = '正在校验文件内容，请稍候'
-    committed.value = false
-    commitSummaryText.value = ''
-    issuesExpanded.value = true
-    try {
-      const data = await options.validateFile(options.projectId.value, file.value)
-      errors.value = data.errors
-      warnings.value = data.warnings
-      batchId.value = data.import_batch_id ?? ''
-      validatedFileKey.value = fileKey
-      totalRows.value = data.summary.total
-      summary.value = `共 ${data.summary.total} 行，通过 ${data.summary.valid} 行`
-      step.value = 1
-    } finally {
-      validating.value = false
-    }
+    await runOnce('import-workflow-validate', async () => {
+      if (busy.value) return
+      if (!options.projectId.value) {
+        feedback.warning(options.missingProjectMessage, { scope: 'import-workflow-validate' })
+        return
+      }
+      if (!file.value) {
+        feedback.warning('请先上传文件', { scope: 'import-workflow-validate' })
+        return
+      }
+      const fileKey = currentFileKey()
+      if (validatedFileKey.value === fileKey) {
+        return
+      }
+      validating.value = true
+      errors.value = []
+      warnings.value = []
+      batchId.value = ''
+      summary.value = '正在校验文件内容，请稍候'
+      committed.value = false
+      commitSummaryText.value = ''
+      issuesExpanded.value = true
+      try {
+        const data = await options.validateFile(options.projectId.value, file.value)
+        errors.value = data.errors
+        warnings.value = data.warnings
+        batchId.value = data.import_batch_id ?? ''
+        validatedFileKey.value = fileKey
+        totalRows.value = data.summary.total
+        summary.value = `共 ${data.summary.total} 行，通过 ${data.summary.valid} 行`
+        step.value = 1
+      } finally {
+        validating.value = false
+      }
+    })
   }
 
   async function commitImport() {
-    if (!batchId.value) {
-      message.warning('请先完成导入校验')
-      return
-    }
-    committing.value = true
-    try {
-      const outcome = await options.commitImport(batchId.value, totalRows.value)
-      if (!outcome.ok) {
-        message.error(outcome.message || '导入写入失败')
+    await runOnce('import-workflow-commit', async () => {
+      if (busy.value) return
+      if (!batchId.value) {
+        feedback.warning('请先完成导入校验', { scope: 'import-workflow-commit' })
         return
       }
-      committed.value = true
-      commitSummaryText.value = outcome.summary ?? `共 ${totalRows.value} 行，已写入 ${totalRows.value} 行`
-      options.onImported()
-    } finally {
-      committing.value = false
-    }
+      committing.value = true
+      try {
+        const outcome = await options.commitImport(batchId.value, totalRows.value)
+        if (!outcome.ok) {
+          feedback.error(outcome.message || '导入写入失败', { scope: 'import-workflow-commit' })
+          return
+        }
+        committed.value = true
+        commitSummaryText.value = outcome.summary ?? `共 ${totalRows.value} 行，已写入 ${totalRows.value} 行`
+        options.onImported()
+      } finally {
+        committing.value = false
+      }
+    })
   }
 
   function nextStep() {
     if (step.value === 0) {
       if (!file.value) {
-        message.warning('请先上传文件')
+        feedback.warning('请先上传文件', { scope: 'import-workflow-next' })
         return
       }
       step.value = 1

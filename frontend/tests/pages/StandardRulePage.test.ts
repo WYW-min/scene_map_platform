@@ -11,6 +11,7 @@ const confirmMock = vi.hoisted(() => vi.fn())
 const messageMock = vi.hoisted(() => ({
   error: vi.fn(),
   info: vi.fn(),
+  open: vi.fn(),
   success: vi.fn(),
   warning: vi.fn(),
 }))
@@ -306,10 +307,15 @@ describe('StandardRulePage', () => {
       .find((button) => button.text().includes('批量导入'))
     await missingCategoryImportButton?.trigger('click')
 
-    expect(messageMock.warning).toHaveBeenCalledWith('当前项目暂无三级分类，请先维护场景信息')
+    expect(messageMock.open).toHaveBeenCalledWith({
+      type: 'warning',
+      content: '当前项目暂无三级分类，请先维护场景信息',
+      key: 'scene-map-feedback-standard-rule-import',
+      duration: undefined,
+    })
     expect(missingCategoryWrapper.text()).not.toContain('RuleImportModal open')
 
-    messageMock.warning.mockClear()
+    messageMock.open.mockClear()
     vi.mocked(ruleApi.fetchRuleCategoryPaths).mockResolvedValue([
       {
         project_id: 1,
@@ -331,7 +337,12 @@ describe('StandardRulePage', () => {
       .find((button) => button.text().includes('批量导入'))
     await missingFieldImportButton?.trigger('click')
 
-    expect(messageMock.warning).toHaveBeenCalledWith('当前项目暂无数据源字段，请先维护项目信息')
+    expect(messageMock.open).toHaveBeenCalledWith({
+      type: 'warning',
+      content: '当前项目暂无数据源字段，请先维护项目信息',
+      key: 'scene-map-feedback-standard-rule-import',
+      duration: undefined,
+    })
     expect(missingFieldWrapper.text()).not.toContain('RuleImportModal open')
   })
 
@@ -423,9 +434,11 @@ describe('StandardRulePage', () => {
     expect(deleteButton?.exists()).toBe(true)
     await deleteButton?.trigger('click')
 
-    expect(messageMock.warning).toHaveBeenCalledWith({
+    expect(messageMock.open).toHaveBeenCalledWith({
+      type: 'warning',
       content: '生效中的标准规则不可删除，请先下线后再删除',
       key: 'standard-rule-active-delete-blocked',
+      duration: undefined,
     })
     expect(confirmMock).not.toHaveBeenCalled()
   })

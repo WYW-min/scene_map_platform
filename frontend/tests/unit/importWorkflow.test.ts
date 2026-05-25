@@ -6,6 +6,7 @@ import type { ImportCommitOutcome, ImportValidateResult } from '../../src/compon
 
 const messageMock = vi.hoisted(() => ({
   error: vi.fn(),
+  open: vi.fn(),
   warning: vi.fn(),
 }))
 
@@ -131,6 +132,11 @@ describe('useImportWorkflow', () => {
     await flushPromises()
 
     expect(validateFile).not.toHaveBeenCalled()
-    expect(messageMock.warning).toHaveBeenCalledWith('请先选择当前项目')
+    expect(messageMock.open).toHaveBeenCalledWith({
+      type: 'warning',
+      content: '请先选择当前项目',
+      key: 'scene-map-feedback-import-workflow-validate',
+      duration: undefined,
+    })
   })
 })

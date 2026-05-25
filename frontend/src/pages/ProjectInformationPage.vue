@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref } from 'vue'
 import dayjs from 'dayjs'
-import { message, Modal } from 'ant-design-vue'
+import { Modal } from 'ant-design-vue'
 import { PlusOutlined } from '@ant-design/icons-vue'
 import {
   createProject,
@@ -34,6 +34,8 @@ import type {
   EditableDisplayField,
   ProjectFormState,
 } from './project-information/types'
+import { feedback } from '../utils/feedback'
+import { useActionGuard } from '../utils/useActionGuard'
 
 const rows = ref<ProjectListItem[]>([])
 const filterOptionRows = ref<ProjectListItem[]>([])
@@ -65,6 +67,7 @@ const pagination = reactive({
 const projectModalOpen = ref(false)
 const projectModalMode = ref<'create' | 'edit'>('create')
 const projectSubmitting = ref(false)
+const { runOnce: runActionOnce } = useActionGuard()
 const editingProjectId = ref<number | null>(null)
 const rowSeed = ref(20)
 const draggedDisplayFieldName = ref<string | null>(null)
@@ -229,7 +232,7 @@ function resetProjectForm() {
 
 async function openCreateProject() {
   if (!canCreateProject.value) {
-    message.warning('当前角色无新增项目权限')
+    feedback.warning('当前角色无新增项目权限', { scope: 'project-create' })
     return
   }
   projectModalMode.value = 'create'
@@ -245,7 +248,7 @@ async function openCreateProject() {
 
 async function openEditProject(record: ProjectListItem) {
   if (!canEditProject.value) {
-    message.warning('当前角色无编辑项目权限')
+    feedback.warning('当前角色无编辑项目权限', { scope: 'project-edit' })
     return
   }
   projectModalMode.value = 'edit'
@@ -438,24 +441,29 @@ function removeResultRow(rowId: number) {
 }
 
 async function submitProject() {
-  const payload = buildSavePayload()
-  if (!payload) return
-  projectSubmitting.value = true
-  try {
-    const resp =
-      projectModalMode.value === 'create'
-        ? await createProject(payload)
-        : await updateProject(editingProjectId.value as number, payload)
-    if (resp.code !== 'OK') {
-      message.error(resp.message)
-      return
+  await runActionOnce('project-submit', async () => {
+    if (projectSubmitting.value) return
+    const payload = buildSavePayload()
+    if (!payload) return
+    projectSubmitting.value = true
+    try {
+      const resp =
+        projectModalMode.value === 'create'
+          ? await createProject(payload)
+          : await updateProject(editingProjectId.value as number, payload)
+      if (resp.code !== 'OK') {
+        feedback.error(resp.message, { scope: 'project-submit' })
+        return
+      }
+      feedback.success(projectModalMode.value === 'create' ? '项目信息已新增' : '项目信息已更新', {
+        scope: 'project-submit',
+      })
+      projectModalOpen.value = false
+      await Promise.all([loadRows(), loadFilterOptions()])
+    } finally {
+      projectSubmitting.value = false
     }
-    message.success(projectModalMode.value === 'create' ? '项目信息已新增' : '项目信息已更新')
-    projectModalOpen.value = false
-    await Promise.all([loadRows(), loadFilterOptions()])
-  } finally {
-    projectSubmitting.value = false
-  }
+  })
 }
 
 function buildSavePayload(): ProjectSavePayload | null {
@@ -464,33 +472,33 @@ function buildSavePayload(): ProjectSavePayload | null {
   const ownerId = (selectedOwner?.external_uid ?? projectForm.ownerId).trim()
   const ownerName = (selectedOwner?.display_name ?? projectForm.ownerName).trim()
   if (!projectName) {
-    message.warning('请输入项目名称')
+    feedback.warning('请输入项目名称', { scope: 'project-submit' })
     return null
   }
   if (!ownerName) {
-    message.warning('请输入项目负责人')
+    feedback.warning('请输入项目负责人', { scope: 'project-submit' })
     return null
   }
   if (!projectForm.dateRange?.[0] || !projectForm.dateRange?.[1]) {
-    message.warning('请选择项目时间范围')
+    feedback.warning('请选择项目时间范围', { scope: 'project-submit' })
     return null
   }
   if (!projectForm.sourceTable) {
-    message.warning('请选择依赖数据源')
+    feedback.warning('请选择依赖数据源', { scope: 'project-submit' })
     return null
   }
   const displayFields = projectForm.displayFieldRows.filter((item) => item.checked)
   if (displayFields.length === 0) {
-    message.warning('请至少勾选一个任务列表展示字段')
+    feedback.warning('请至少勾选一个任务列表展示字段', { scope: 'project-submit' })
     return null
   }
   const annotationRows = projectForm.annotationRows.filter((item) => item.source_field_name)
   if (annotationRows.length === 0) {
-    message.warning('请至少配置一个标注项')
+    feedback.warning('请至少配置一个标注项', { scope: 'project-submit' })
     return null
   }
   if (hasDuplicates(annotationRows.map((item) => item.source_field_name as string))) {
-    message.warning('标注项不能选择重复字段')
+    feedback.warning('标注项不能选择重复字段', { scope: 'project-submit' })
     return null
   }
   const resultRows = projectForm.resultRows
@@ -500,11 +508,11 @@ function buildSavePayload(): ProjectSavePayload | null {
     }))
     .filter((item) => item.result_name)
   if (resultRows.length === 0) {
-    message.warning('请至少配置一个标注结果')
+    feedback.warning('请至少配置一个标注结果', { scope: 'project-submit' })
     return null
   }
   if (hasDuplicates(resultRows.map((item) => item.result_name))) {
-    message.warning('标注结果不能重复')
+    feedback.warning('标注结果不能重复', { scope: 'project-submit' })
     return null
   }
 
@@ -549,12 +557,11 @@ function buildSavePayload(): ProjectSavePayload | null {
 
 async function toggleProjectStatus(record: ProjectListItem) {
   if (!canChangeProjectStatus.value) {
-    message.warning('当前角色无项目状态变更权限')
+    feedback.warning('当前角色无项目状态变更权限', { scope: 'project-status' })
     return
   }
   if (statusActionLockedProjectIds.value.has(record.id)) {
-    message.warning({
-      content: '项目状态正在变更，请稍候',
+    feedback.warning('项目状态正在变更，请稍候', {
       key: `project-status-action-${record.id}`,
     })
     return
@@ -564,11 +571,10 @@ async function toggleProjectStatus(record: ProjectListItem) {
   try {
     const resp = targetDisabled ? await disableProject(record.id) : await enableProject(record.id)
     if (resp.code !== 'OK') {
-      message.error(resp.message)
+      feedback.error(resp.message, { key: `project-status-action-${record.id}` })
       return
     }
-    message.success({
-      content: targetDisabled ? '项目已停用' : '项目已启用',
+    feedback.success(targetDisabled ? '项目已停用' : '项目已启用', {
       key: `project-status-action-${record.id}`,
     })
     await Promise.all([loadRows(), loadFilterOptions()])
@@ -589,11 +595,11 @@ function unlockProjectStatusAction(projectId: number) {
 
 function confirmDeleteProject(record: ProjectListItem) {
   if (!canDeleteProject.value) {
-    message.warning('当前角色无删除项目权限')
+    feedback.warning('当前角色无删除项目权限', { scope: 'project-delete' })
     return
   }
   if (record.status === 'enabled') {
-    message.warning('请先停用项目后再删除')
+    feedback.warning('请先停用项目后再删除', { scope: 'project-delete' })
     return
   }
   Modal.confirm({
@@ -605,10 +611,10 @@ function confirmDeleteProject(record: ProjectListItem) {
     async onOk() {
       const resp = await deleteProject(record.id)
       if (resp.code !== 'OK') {
-        message.error(resp.message)
+        feedback.error(resp.message, { scope: 'project-delete' })
         return
       }
-      message.success('项目已删除')
+      feedback.success('项目已删除', { scope: 'project-delete' })
       await Promise.all([loadRows(), loadFilterOptions()])
     },
   })

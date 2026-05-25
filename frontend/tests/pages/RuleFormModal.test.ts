@@ -11,6 +11,7 @@ import type {
 const messageMock = vi.hoisted(() => ({
   error: vi.fn(),
   info: vi.fn(),
+  open: vi.fn(),
   success: vi.fn(),
   warning: vi.fn(),
 }))
@@ -194,6 +195,23 @@ async function mountOpenModal(detail: StandardRuleDetail) {
   return wrapper
 }
 
+async function mountOpenCreateModal() {
+  const wrapper = mount(RuleFormModal, {
+    props: {
+      open: false,
+      mode: 'create',
+      projectId: 1,
+      categoryPaths,
+      fieldCandidates,
+      detail: null,
+    },
+    global: { stubs },
+  })
+  await wrapper.setProps({ open: true })
+  await flushPromises()
+  return wrapper
+}
+
 function validateButton(wrapper: ReturnType<typeof mount>) {
   const button = wrapper.findAll('button').find((item) => item.text().trim() === '校验')
   expect(button).toBeTruthy()
@@ -224,6 +242,7 @@ describe('RuleFormModal rule item validation', () => {
 
     expect(messageMock.success).not.toHaveBeenCalled()
     expect(messageMock.warning).not.toHaveBeenCalled()
+    expect(messageMock.open).not.toHaveBeenCalled()
     expect(wrapper.text()).toContain('校验未通过：1/2 条通过，1 条异常')
     expect(wrapper.text()).toContain('比较值不能为空')
     expect(wrapper.text()).not.toContain('第 2 条规则项：比较值不能为空')
@@ -257,5 +276,23 @@ describe('RuleFormModal rule item validation', () => {
     expect(wrapper.text()).toContain('待校验：共 1 条')
     expect(wrapper.findAll('.rule-item-group-valid')).toHaveLength(0)
     expect(wrapper.findAll('.rule-item-group-invalid')).toHaveLength(0)
+  })
+
+  it('dedupes rapid invalid submit warnings', async () => {
+    const wrapper = await mountOpenCreateModal()
+    const submitButton = wrapper.findAll('button').find((item) => item.text().includes('保存并发布'))
+    expect(submitButton).toBeTruthy()
+
+    for (let index = 0; index < 5; index += 1) {
+      await submitButton!.trigger('click')
+    }
+
+    expect(messageMock.open).toHaveBeenCalledTimes(1)
+    expect(messageMock.open).toHaveBeenCalledWith({
+      type: 'warning',
+      content: '请选择三级分类',
+      key: 'scene-map-feedback-rule-form-submit',
+      duration: undefined,
+    })
   })
 })

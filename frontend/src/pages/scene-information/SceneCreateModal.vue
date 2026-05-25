@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import { computed, reactive, ref, watch } from 'vue'
-import { message } from 'ant-design-vue'
 import {
   createSceneCategory,
   fetchLevel1Candidates,
@@ -9,6 +8,8 @@ import {
   type CategoryCandidate,
   type SceneArea,
 } from '../../api/sceneCategories'
+import { feedback } from '../../utils/feedback'
+import { useActionGuard } from '../../utils/useActionGuard'
 
 const props = defineProps<{
   open: boolean
@@ -24,6 +25,7 @@ const createStep = ref(0)
 const level1Options = ref<CategoryCandidate[]>([])
 const level2Options = ref<CategoryCandidate[]>([])
 const createSubmitting = ref(false)
+const { runOnce } = useActionGuard()
 const createForm = reactive({
   projectId: undefined as number | undefined,
   level1Mode: 'existing' as 'existing' | 'new',
@@ -148,73 +150,76 @@ function setLevel2Mode(mode: 'existing' | 'new') {
 
 function nextCreateStep() {
   if (createStep.value === 0) {
-    if (!createForm.projectId) return message.warning('请选择所属项目')
+    if (!createForm.projectId) return feedback.warning('请选择所属项目', { scope: 'scene-create-step' })
     if (createForm.level1Mode === 'existing' && !createForm.level1Id) {
-      return message.warning('请选择一级分类')
+      return feedback.warning('请选择一级分类', { scope: 'scene-create-step' })
     }
     if (createForm.level1Mode === 'new' && !createForm.level1Name.trim()) {
-      return message.warning('请填写一级分类名称')
+      return feedback.warning('请填写一级分类名称', { scope: 'scene-create-step' })
     }
   }
   if (createStep.value === 1) {
     if (createForm.level2Mode === 'existing' && !createForm.level2Id) {
-      return message.warning('请选择二级分类')
+      return feedback.warning('请选择二级分类', { scope: 'scene-create-step' })
     }
     if (createForm.level2Mode === 'new' && !createForm.level2Name.trim()) {
-      return message.warning('请填写二级分类名称')
+      return feedback.warning('请填写二级分类名称', { scope: 'scene-create-step' })
     }
     if (createForm.level2Mode === 'new' && !createForm.level2Definition.trim()) {
-      return message.warning('请填写二级分类定义')
+      return feedback.warning('请填写二级分类定义', { scope: 'scene-create-step' })
     }
   }
   createStep.value += 1
 }
 
 async function submitCreate() {
-  if (!createForm.projectId || !createForm.level3Name.trim()) {
-    message.warning('请补全三级分类名称')
-    return
-  }
-  if (splitKeywords(createForm.keywordsText).length === 0) {
-    message.warning('请填写场景关键词')
-    return
-  }
-  createSubmitting.value = true
-  try {
-    const resp = await createSceneCategory({
-      project_id: createForm.projectId,
-      level_1:
-        createForm.level1Mode === 'existing'
-          ? { mode: 'existing', id: createForm.level1Id }
-          : {
-              mode: 'new',
-              name: createForm.level1Name,
-              definition: createForm.level1Definition,
-            },
-      level_2:
-        createForm.level2Mode === 'existing'
-          ? { mode: 'existing', id: createForm.level2Id }
-          : {
-              mode: 'new',
-              name: createForm.level2Name,
-              definition: createForm.level2Definition,
-            },
-      level_3_name: createForm.level3Name,
-      level_3_definition: createForm.level3Definition,
-      keywords: splitKeywords(createForm.keywordsText),
-      area: createForm.area,
-      remark: createForm.remark,
-    })
-    if (resp.code !== 'OK') {
-      message.error(resp.message)
+  await runOnce('scene-create-submit', async () => {
+    if (createSubmitting.value) return
+    if (!createForm.projectId || !createForm.level3Name.trim()) {
+      feedback.warning('请补全三级分类名称', { scope: 'scene-create-submit' })
       return
     }
-    message.success('场景分类已新增')
-    emit('update:open', false)
-    emit('created')
-  } finally {
-    createSubmitting.value = false
-  }
+    if (splitKeywords(createForm.keywordsText).length === 0) {
+      feedback.warning('请填写场景关键词', { scope: 'scene-create-submit' })
+      return
+    }
+    createSubmitting.value = true
+    try {
+      const resp = await createSceneCategory({
+        project_id: createForm.projectId,
+        level_1:
+          createForm.level1Mode === 'existing'
+            ? { mode: 'existing', id: createForm.level1Id }
+            : {
+                mode: 'new',
+                name: createForm.level1Name,
+                definition: createForm.level1Definition,
+              },
+        level_2:
+          createForm.level2Mode === 'existing'
+            ? { mode: 'existing', id: createForm.level2Id }
+            : {
+                mode: 'new',
+                name: createForm.level2Name,
+                definition: createForm.level2Definition,
+              },
+        level_3_name: createForm.level3Name,
+        level_3_definition: createForm.level3Definition,
+        keywords: splitKeywords(createForm.keywordsText),
+        area: createForm.area,
+        remark: createForm.remark,
+      })
+      if (resp.code !== 'OK') {
+        feedback.error(resp.message, { scope: 'scene-create-submit' })
+        return
+      }
+      feedback.success('场景分类已新增', { scope: 'scene-create-submit' })
+      emit('update:open', false)
+      emit('created')
+    } finally {
+      createSubmitting.value = false
+    }
+  })
 }
 
 function splitKeywords(value: string): string[] {

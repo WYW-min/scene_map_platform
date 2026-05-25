@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, h, onMounted, reactive, ref, watch } from 'vue'
-import { message, Modal } from 'ant-design-vue'
+import { Modal } from 'ant-design-vue'
 import { PlusOutlined, UploadOutlined } from '@ant-design/icons-vue'
 import {
   deleteSceneCategory,
@@ -21,6 +21,7 @@ import ModuleListToolbar from '../components/layout/ModuleListToolbar.vue'
 import SceneCreateModal from './scene-information/SceneCreateModal.vue'
 import SceneEditModal from './scene-information/SceneEditModal.vue'
 import SceneImportModal from './scene-information/SceneImportModal.vue'
+import { feedback } from '../utils/feedback'
 
 const rows = ref<SceneCategoryItem[]>([])
 const filterOptionRows = ref<SceneCategoryItem[]>([])
@@ -161,7 +162,7 @@ function resetFilters() {
 
 function openCreate() {
   if (!canCreateScene.value) {
-    message.warning('当前角色无新增场景分类权限')
+    feedback.warning('当前角色无新增场景分类权限', { scope: 'scene-create-permission' })
     return
   }
   createOpen.value = true
@@ -169,7 +170,7 @@ function openCreate() {
 
 function openEdit(record: SceneCategoryItem) {
   if (!canEditScene.value) {
-    message.warning('当前角色无编辑场景分类权限')
+    feedback.warning('当前角色无编辑场景分类权限', { scope: 'scene-edit-permission' })
     return
   }
   editContext.value = record
@@ -183,7 +184,7 @@ async function reloadSceneData() {
 
 function confirmDelete(record: SceneCategoryItem) {
   if (!canDeleteScene.value) {
-    message.warning('当前角色无删除场景分类权限')
+    feedback.warning('当前角色无删除场景分类权限', { scope: 'scene-delete-permission' })
     return
   }
   Modal.confirm({
@@ -195,10 +196,10 @@ function confirmDelete(record: SceneCategoryItem) {
     async onOk() {
       const resp = await deleteSceneCategory(record.level_3_id)
       if (resp.code !== 'OK') {
-        message.error(resp.message)
+        feedback.error(resp.message, { scope: 'scene-delete' })
         return
       }
-      message.success('三级分类已删除')
+      feedback.success('三级分类已删除', { scope: 'scene-delete' })
       await reloadSceneData()
     },
   })
@@ -206,7 +207,7 @@ function confirmDelete(record: SceneCategoryItem) {
 
 function openImport() {
   if (!canImportScene.value) {
-    message.warning('当前角色无批量导入权限')
+    feedback.warning('当前角色无批量导入权限', { scope: 'scene-import-permission' })
     return
   }
   importOpen.value = true

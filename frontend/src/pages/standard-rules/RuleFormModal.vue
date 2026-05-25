@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import { computed, reactive, ref, watch } from 'vue'
-import { message } from 'ant-design-vue'
 import { CheckCircleOutlined, ClearOutlined, DeleteOutlined, PlusOutlined } from '@ant-design/icons-vue'
 import {
   createStandardRule,
@@ -16,7 +15,9 @@ import {
   isEmptyOperatorValue,
   validateRuleItemContract,
 } from './ruleItemContract'
+import { feedback } from '../../utils/feedback'
 import { showFeatureUnavailable } from '../../utils/featureUnavailable'
+import { useActionGuard } from '../../utils/useActionGuard'
 
 const props = defineProps<{
   open: boolean
@@ -33,6 +34,7 @@ const emit = defineEmits<{
 }>()
 
 const submitting = ref(false)
+const { runOnce: runSubmitOnce } = useActionGuard()
 const itemValidationStatus = ref<'pending' | 'valid' | 'invalid'>('pending')
 const itemValidationMessage = ref('规则项待校验')
 const itemValidationErrors = ref<Record<number, string>>({})
@@ -334,7 +336,7 @@ function addRuleItem() {
 
 function removeRuleItem(index: number) {
   if (form.items.length === 1) {
-    message.warning('至少保留一条规则项')
+    feedback.warning('至少保留一条规则项', { scope: 'rule-form-items' })
     return
   }
   form.items.splice(index, 1)
@@ -437,36 +439,41 @@ function validateBeforeSubmit() {
 }
 
 async function submit(publish: boolean) {
-  const error = validateBeforeSubmit()
-  if (error) {
-    message.warning(error)
-    return
-  }
-  submitting.value = true
-  try {
-    normalizeSortOrders()
-    const payload = {
-      project_id: form.projectId!,
-      tertiary_category_id: form.tertiaryCategoryId!,
-      rule_name: form.ruleName,
-      rule_type: form.ruleType!,
-      reference_text: form.referenceText,
-      items: form.items,
-    }
-    const resp =
-      props.mode === 'create'
-        ? await createStandardRule({ ...payload, publish })
-        : await updateStandardRule(props.detail!.id, payload)
-    if (resp.code !== 'OK') {
-      message.error(resp.message)
+  await runSubmitOnce('rule-form-submit', async () => {
+    if (submitting.value) return
+    const error = validateBeforeSubmit()
+    if (error) {
+      feedback.warning(error, { scope: 'rule-form-submit' })
       return
     }
-    message.success(props.mode === 'create' ? '标准规则已创建' : '标准规则已更新')
-    emit('update:open', false)
-    emit('saved', resp.data)
-  } finally {
-    submitting.value = false
-  }
+    submitting.value = true
+    try {
+      normalizeSortOrders()
+      const payload = {
+        project_id: form.projectId!,
+        tertiary_category_id: form.tertiaryCategoryId!,
+        rule_name: form.ruleName,
+        rule_type: form.ruleType!,
+        reference_text: form.referenceText,
+        items: form.items,
+      }
+      const resp =
+        props.mode === 'create'
+          ? await createStandardRule({ ...payload, publish })
+          : await updateStandardRule(props.detail!.id, payload)
+      if (resp.code !== 'OK') {
+        feedback.error(resp.message, { scope: 'rule-form-submit' })
+        return
+      }
+      feedback.success(props.mode === 'create' ? '标准规则已创建' : '标准规则已更新', {
+        scope: 'rule-form-submit',
+      })
+      emit('update:open', false)
+      emit('saved', resp.data)
+    } finally {
+      submitting.value = false
+    }
+  })
 }
 </script>
 
