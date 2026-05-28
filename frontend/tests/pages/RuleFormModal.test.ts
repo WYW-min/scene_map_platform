@@ -39,14 +39,14 @@ const fieldCandidates: RuleFieldCandidate[] = [
     field_type: 'string',
     default_label: '打印内容',
     field_kind: 'text',
-    operators: ['包含', '不包含', '等于', '不等于', '为空'],
+    operators: ['包含', '不包含', '等于', '不等于', '为空', '不为空'],
   },
   {
     source_field_name: 'sn',
     field_type: 'string',
     default_label: '序列号',
     field_kind: 'text',
-    operators: ['包含', '不包含', '等于', '不等于', '为空'],
+    operators: ['包含', '不包含', '等于', '不等于', '为空', '不为空'],
   },
 ]
 
@@ -268,7 +268,7 @@ describe('RuleFormModal rule item validation', () => {
     await flushPromises()
     expect(wrapper.text()).toContain('校验通过：1/1 条')
 
-    const compareInput = wrapper.find('input[placeholder="填写结果条件"]')
+    const compareInput = wrapper.find('input[placeholder="请输入比较值"]')
     expect(compareInput.exists()).toBe(true)
     await compareInput.setValue('订单')
     await flushPromises()
@@ -276,6 +276,12 @@ describe('RuleFormModal rule item validation', () => {
     expect(wrapper.text()).toContain('待校验：共 1 条')
     expect(wrapper.findAll('.rule-item-group-valid')).toHaveLength(0)
     expect(wrapper.findAll('.rule-item-group-invalid')).toHaveLength(0)
+  })
+
+  it('uses the same empty-value hint as sample conditions for text rule items', async () => {
+    const wrapper = await mountOpenModal(makeDetail([makeItem({ operator: '为空', compare_value: '' })]))
+
+    expect(wrapper.find('input[placeholder="匹配 NULL 或空字符串，无需填写比较值"]').exists()).toBe(true)
   })
 
   it('dedupes rapid invalid submit warnings', async () => {

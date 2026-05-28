@@ -3,7 +3,10 @@ from __future__ import annotations
 from abc import ABC, abstractmethod
 from dataclasses import asdict, dataclass, field
 from datetime import UTC, datetime
-from typing import Literal
+from typing import TYPE_CHECKING, Any, Literal, Sequence
+
+if TYPE_CHECKING:
+    from app.schemas.annotation import AnnotationConditionPayload
 
 
 @dataclass(frozen=True)
@@ -25,6 +28,19 @@ class DataSourceHealthStatus:
         return data
 
 
+@dataclass(frozen=True)
+class DataSourceSample:
+    source_sample_id: str
+    values: dict[str, Any]
+    prediction_method: str
+    predicted_level_2: str
+    predicted_level_3: str
+
+    @property
+    def prediction_result(self) -> str:
+        return self.predicted_level_3
+
+
 class DataSourceProvider(ABC):
     provider_name: str
 
@@ -34,4 +50,25 @@ class DataSourceProvider(ABC):
 
     @abstractmethod
     def list_data_sources(self) -> list[dict]:
+        ...
+
+    @abstractmethod
+    def matching_sample_count(
+        self,
+        data_source: str,
+        conditions: Sequence[AnnotationConditionPayload],
+        *,
+        limit: int,
+    ) -> int:
+        ...
+
+    @abstractmethod
+    def matching_samples(
+        self,
+        data_source: str,
+        conditions: Sequence[AnnotationConditionPayload],
+        *,
+        limit: int,
+        fields: Sequence[str] | None = None,
+    ) -> list[DataSourceSample]:
         ...

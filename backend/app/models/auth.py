@@ -10,10 +10,10 @@ from app.models.time import utc_now
 
 
 class AuthUserSnapshot(Base):
-    __tablename__ = "scene_map_auth_user_snapshot"
+    __tablename__ = "scm_auth_user_snapshot"
     __table_args__ = (
-        UniqueConstraint("provider", "external_uid", name="uq_scene_map_auth_user_snapshot_uid"),
-        Index("ix_scene_map_auth_user_snapshot_provider_name", "provider", "display_name"),
+        UniqueConstraint("provider", "external_uid", name="uq_scm_auth_user_snapshot_uid"),
+        Index("ix_scm_auth_user_snapshot_provider_name", "provider", "display_name"),
         {"comment": "认证中心应用用户快照表"},
     )
 

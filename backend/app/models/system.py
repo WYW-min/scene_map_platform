@@ -58,15 +58,15 @@ class SysDictItem(Base):
 
 
 class BusinessCodeSequence(Base):
-    __tablename__ = "scene_map_sys_business_code_sequence"
+    __tablename__ = "scm_sys_business_code_sequence"
     __table_args__ = (
         UniqueConstraint(
             "scope_type",
             "scope_date",
             "parent_code",
-            name="uq_scene_map_sys_business_code_sequence_scope",
+            name="uq_scm_sys_business_code_sequence_scope",
         ),
-        Index("ix_scene_map_sys_business_code_sequence_scope", "scope_type", "scope_date"),
+        Index("ix_scm_sys_business_code_sequence_scope", "scope_type", "scope_date"),
         {"comment": "系统业务编号流水表"},
     )
 

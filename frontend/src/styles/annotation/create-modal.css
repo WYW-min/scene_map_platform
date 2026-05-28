@@ -1,0 +1,173 @@
+.annotation-create-modal-wrap .ant-modal-content {
+  border-radius: 8px;
+  overflow: hidden;
+}
+
+.annotation-create-modal-wrap .ant-modal-header {
+  margin: 0 -24px 18px;
+  padding: 18px 24px;
+  border-bottom: 1px solid #eef2f6;
+}
+
+.annotation-create-modal-wrap .ant-modal-title {
+  color: #101828;
+  font-size: 18px;
+  font-weight: 700;
+}
+
+.annotation-create-modal-wrap .ant-btn-primary {
+  border-color: var(--brand);
+  background: var(--brand);
+  box-shadow: none;
+}
+
+.annotation-create-modal-wrap .ant-btn-primary:hover {
+  border-color: var(--brand-hover);
+  background: var(--brand-hover);
+}
+
+.annotation-create-modal-wrap .ant-input:focus,
+.annotation-create-modal-wrap .ant-input-focused,
+.annotation-create-modal-wrap .ant-input-number-focused,
+.annotation-create-modal-wrap .ant-picker-focused,
+.annotation-create-modal-wrap .ant-select-focused .ant-select-selector {
+  border-color: var(--brand) !important;
+  box-shadow: 0 0 0 2px rgba(240, 123, 56, 0.12) !important;
+}
+
+.annotation-create-section {
+  padding: 18px;
+  border: 1px solid #e6ebf1;
+  border-radius: 8px;
+  background: #fff;
+}
+
+.annotation-create-section + .annotation-create-section {
+  margin-top: 16px;
+}
+
+.annotation-create-section-title {
+  position: relative;
+  display: flex;
+  align-items: center;
+  min-height: 22px;
+  padding-left: 12px;
+  color: #101828;
+  font-size: 15px;
+  font-weight: 800;
+}
+
+.annotation-create-section-title::before {
+  position: absolute;
+  left: 0;
+  width: 3px;
+  height: 16px;
+  border-radius: 2px;
+  background: var(--brand);
+  content: "";
+}
+
+.annotation-create-section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 14px;
+}
+
+.annotation-create-section-title-row {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.annotation-create-section-head p {
+  margin: 6px 0 0;
+  color: #667085;
+  font-size: 12px;
+}
+
+.annotation-create-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 180px;
+  gap: 14px 18px;
+  margin-top: 16px;
+  padding-top: 16px;
+  border-top: 1px solid #eef2f6;
+}
+
+.annotation-create-field {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 8px;
+  color: #344054;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.annotation-create-field em {
+  color: #ff4d4f;
+  font-style: normal;
+}
+
+.annotation-field-error {
+  color: #d92d20;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 18px;
+}
+
+.annotation-create-wide {
+  width: 100%;
+  grid-column: 1 / -1;
+}
+
+.annotation-count-input {
+  width: 100%;
+}
+
+.annotation-batch-create-modal-wrap .annotation-condition-row {
+  grid-template-columns: 22px 170px 102px 210px 82px;
+  min-width: 0;
+}
+
+.annotation-batch-create-modal-wrap .annotation-condition-field {
+  width: 170px;
+}
+
+.annotation-batch-create-modal-wrap .annotation-condition-operator {
+  width: 102px;
+}
+
+.annotation-batch-create-modal-wrap .annotation-condition-value,
+.annotation-batch-create-modal-wrap .annotation-date-range-picker {
+  width: 210px;
+}
+
+.annotation-batch-create-modal-wrap .annotation-between-inputs {
+  width: 210px;
+  grid-template-columns: minmax(0, 1fr) 15px minmax(0, 1fr);
+}
+
+.annotation-batch-create-modal-wrap .annotation-condition-empty-row {
+  width: 100%;
+  min-width: 0;
+}
+
+@media (max-width: 760px) {
+  .annotation-create-grid,
+  .annotation-batch-create-modal-wrap .annotation-condition-row {
+    grid-template-columns: 1fr;
+  }
+
+  .annotation-create-wide,
+  .annotation-batch-create-modal-wrap .annotation-condition-field,
+  .annotation-batch-create-modal-wrap .annotation-condition-operator,
+  .annotation-batch-create-modal-wrap .annotation-condition-value,
+  .annotation-batch-create-modal-wrap .annotation-date-range-picker {
+    width: 100%;
+  }
+}

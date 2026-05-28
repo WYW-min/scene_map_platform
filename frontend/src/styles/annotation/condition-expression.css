@@ -1,0 +1,152 @@
+.annotation-condition-expression {
+  display: flex;
+  max-width: 100%;
+  flex-direction: column;
+  gap: 8px;
+  color: #344054;
+}
+
+.annotation-condition-expression-popover .ant-popover-inner {
+  border: 1px solid #ffd3b5;
+  border-radius: 8px;
+  background: #fffaf6;
+  box-shadow: 0 12px 30px rgba(16, 24, 40, 0.14);
+}
+
+.annotation-condition-expression-popover .ant-popover-arrow::before {
+  background: #fffaf6;
+}
+
+.annotation-condition-expression-popover .ant-popover-inner-content {
+  padding: 10px 12px;
+}
+
+.annotation-condition-expression-popover-content {
+  max-width: 560px;
+  max-height: 260px;
+  overflow: auto;
+  font-size: 13px;
+  line-height: 20px;
+}
+
+.annotation-condition-expression-popover-content > span {
+  color: #7e8ea8;
+  font-size: 12px;
+}
+
+.annotation-condition-expression-line {
+  display: flex;
+  min-width: 0;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+  justify-content: center;
+}
+
+.annotation-condition-expression-group {
+  display: inline-flex;
+  max-width: 100%;
+  align-items: center;
+  justify-content: center;
+}
+
+.annotation-condition-expression-group.wrapped {
+  padding: 3px 5px;
+  border-radius: 7px;
+  background: rgba(248, 250, 252, 0.72);
+}
+
+.annotation-condition-expression-group-body {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 7px;
+  align-items: stretch;
+  justify-content: center;
+}
+
+.annotation-condition-expression-row {
+  display: flex;
+  width: 100%;
+  min-width: 0;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+  justify-content: center;
+}
+
+.annotation-condition-expression-paren {
+  display: inline-flex;
+  min-height: 24px;
+  align-items: center;
+  color: #7e8ea8;
+  font-size: 18px;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.annotation-condition-expression-item {
+  display: inline-flex;
+  flex: 0 0 auto;
+  max-width: 100%;
+  align-items: center;
+  overflow: visible;
+  border: 1px solid #e6ebf1;
+  border-radius: 6px;
+  background: #fff;
+}
+
+.annotation-condition-expression-field,
+.annotation-condition-expression-operator,
+.annotation-condition-expression-value {
+  display: inline-flex;
+  min-height: 24px;
+  align-items: center;
+  padding: 0 7px;
+  overflow: visible;
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.annotation-condition-expression-field {
+  max-width: 180px;
+  color: #101828;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.annotation-condition-expression-operator {
+  border-right: 1px solid #eef2f6;
+  border-left: 1px solid #eef2f6;
+  background: #fff8f4;
+  color: var(--brand);
+  font-weight: 600;
+}
+
+.annotation-condition-expression-value {
+  color: #344054;
+}
+
+.annotation-condition-expression-connector {
+  display: inline-flex;
+  min-width: 26px;
+  min-height: 24px;
+  align-items: center;
+  justify-content: center;
+  border-radius: 999px;
+  background: #eef4ff;
+  color: #175cd3;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.annotation-condition-expression-connector.and {
+  background: #f2f4f7;
+  color: #475467;
+}
+
+.annotation-condition-expression-empty {
+  color: #98a2b3;
+  font-size: 12px;
+}

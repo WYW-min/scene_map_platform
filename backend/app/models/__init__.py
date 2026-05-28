@@ -1,6 +1,13 @@
 from __future__ import annotations
 
 from app.models.auth import AuthUserSnapshot
+from app.models.annotation import (
+    AnnotationBatch,
+    AnnotationBatchCondition,
+    AnnotationTaskResult,
+    AnnotationTask,
+    AnnotationTaskAssignment,
+)
 from app.models.logs import AuditOperationLog, SysLogRuntimeInstance
 from app.models.projects import (
     AnnotationItem,
@@ -18,7 +25,12 @@ from app.models.system import BusinessCodeSequence, SysDictItem, SysDictType
 
 __all__ = [
     "AnnotationItem",
+    "AnnotationBatch",
+    "AnnotationBatchCondition",
+    "AnnotationTaskResult",
     "AnnotationResultOption",
+    "AnnotationTask",
+    "AnnotationTaskAssignment",
     "AuditOperationLog",
     "AuthUserSnapshot",
     "BusinessCodeSequence",

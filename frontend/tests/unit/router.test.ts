@@ -35,6 +35,23 @@ describe('router', () => {
     expect(resolved.path).toBe('/standard-library')
   })
 
+  it('registers annotation route', async () => {
+    const { router } = await loadFreshRouter()
+    const resolved = router.resolve('/annotation')
+
+    expect(resolved.matched).toHaveLength(1)
+    expect(resolved.path).toBe('/annotation')
+  })
+
+  it('registers annotation batch detail route', async () => {
+    const { router } = await loadFreshRouter()
+    const resolved = router.resolve('/annotation/batches/12')
+
+    expect(resolved.matched).toHaveLength(1)
+    expect(resolved.path).toBe('/annotation/batches/12')
+    expect(resolved.params.batchId).toBe('12')
+  })
+
   it('keeps information parent route as root redirect target', async () => {
     const { router } = await loadFreshRouter()
     const route = router.getRoutes().find((item) => item.path === '/')

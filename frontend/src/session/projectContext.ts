@@ -43,12 +43,16 @@ export async function loadProjectContext(force = false): Promise<void> {
   }
 }
 
-async function loadProjectContextOptions(): Promise<void> {
+export async function refreshProjectContext(preferredProjectId?: number): Promise<void> {
+  await loadProjectContextOptions(preferredProjectId)
+}
+
+async function loadProjectContextOptions(preferredProjectId?: number): Promise<void> {
   projectContextLoading.value = true
   try {
     const options = await fetchProjectOptions()
     projectOptions.value = options
-    const selectedId = currentProjectId.value ?? readStoredProjectId()
+    const selectedId = preferredProjectId ?? currentProjectId.value ?? readStoredProjectId()
     const selectedExists = options.some((project) => project.id === selectedId)
     setCurrentProjectId(selectedExists ? selectedId : options[0]?.id)
     projectContextLoaded = true

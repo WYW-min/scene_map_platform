@@ -3,9 +3,11 @@ import {
   DeleteOutlined,
   HolderOutlined,
   PlusOutlined,
+  SaveOutlined,
 } from '@ant-design/icons-vue'
 import type { SelectProps } from 'ant-design-vue'
 import type { EditableDisplayField, ProjectFormState } from './types'
+import { fieldDisplayKind, fieldInfoText } from '../../utils/fieldLabels'
 
 defineProps<{
   open: boolean
@@ -42,12 +44,10 @@ const emit = defineEmits<{
   <a-modal
     :open="open"
     :title="mode === 'create' ? '新增项目信息' : '编辑项目信息'"
-    :confirm-loading="submitting"
-    width="900px"
-    ok-text="保存"
-    cancel-text="取消"
+    width="1040px"
+    wrap-class-name="project-form-modal-wrap"
+    :footer="null"
     @update:open="emit('update:open', $event)"
-    @ok="emit('ok')"
   >
     <a-form class="project-config-form" layout="vertical">
       <div class="form-section">
@@ -167,8 +167,12 @@ const emit = defineEmits<{
                         <HolderOutlined />
                       </span>
                       <a-checkbox v-model:checked="field.checked" />
-                      <div class="field-tech-name">
+                      <div
+                        class="field-tech-name"
+                        :title="fieldInfoText(field.source_field_name, field.field_type, field.default_label)"
+                      >
                         <strong>{{ field.source_field_name }}</strong>
+                        <em class="field-type-pill">{{ fieldDisplayKind(field.field_type) }}</em>
                       </div>
                       <a-input
                         v-model:value="field.display_alias"
@@ -183,7 +187,12 @@ const emit = defineEmits<{
               </div>
             </div>
           </div>
+        </div>
+      </div>
 
+      <div v-if="projectForm.sourceTable" class="form-section">
+        <div class="form-section-title">标注配置</div>
+        <div class="business-config-expanded">
           <div class="modal-form-row config-row">
             <div class="modal-field required">
               <span>标注项</span>
@@ -260,5 +269,12 @@ const emit = defineEmits<{
         </div>
       </div>
     </a-form>
+    <div class="modal-footer-row">
+      <a-button @click="emit('update:open', false)">取消</a-button>
+      <a-button type="primary" :loading="submitting" @click="emit('ok')">
+        <template #icon><SaveOutlined /></template>
+        保存
+      </a-button>
+    </div>
   </a-modal>
 </template>

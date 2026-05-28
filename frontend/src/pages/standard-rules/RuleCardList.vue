@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import ModuleEmptyState from '../../components/layout/ModuleEmptyState.vue'
 import type { StandardRuleListItem } from '../../api/standardRules'
+import { shortBusinessCode } from '../../utils/businessCode'
 
 const props = defineProps<{
   rows: StandardRuleListItem[]
@@ -59,11 +60,14 @@ function formatDateTime(value: string) {
             <span class="rule-name-button">
               {{ record.rule_name }}
             </span>
-            <span>
+            <span class="rule-version-line">
               <strong>{{ record.current_version_label || '-' }}</strong>
               <i>·</i>
               <em>共 {{ record.version_count || 1 }} 版</em>
             </span>
+            <a-tooltip :title="record.rule_code">
+              <span class="rule-card-code">{{ shortBusinessCode(record.rule_code) }}</span>
+            </a-tooltip>
           </div>
         </div>
         <div class="rule-card-body">

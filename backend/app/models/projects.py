@@ -10,11 +10,11 @@ from app.models.time import utc_now
 
 
 class Project(Base):
-    __tablename__ = "scene_map_project"
+    __tablename__ = "scm_project"
     __table_args__ = (
-        UniqueConstraint("project_code", name="uq_scene_map_project_project_code"),
-        UniqueConstraint("active_project_name", name="uq_scene_map_project_active_name"),
-        Index("ix_scene_map_project_status_owner", "status", "owner_name"),
+        UniqueConstraint("project_code", name="uq_scm_project_project_code"),
+        UniqueConstraint("active_project_name", name="uq_scm_project_active_name"),
+        Index("ix_scm_project_status_owner", "status", "owner_name"),
         {"comment": "项目信息主表"},
     )
 
@@ -62,16 +62,16 @@ class Project(Base):
 
 
 class DataSource(Base):
-    __tablename__ = "scene_map_project_data_source"
+    __tablename__ = "scm_project_data_source"
     __table_args__ = (
-        UniqueConstraint("project_id", name="uq_scene_map_project_data_source_project"),
-        Index("ix_scene_map_project_data_source_type_name", "source_type", "source_name"),
+        UniqueConstraint("project_id", name="uq_scm_project_data_source_project"),
+        Index("ix_scm_project_data_source_type_name", "source_type", "source_name"),
         {"comment": "项目依赖数据源配置表"},
     )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True, comment="主键ID")
     project_id: Mapped[int] = mapped_column(
-        ForeignKey("scene_map_project.id", ondelete="CASCADE"), nullable=False, comment="关联项目ID"
+        ForeignKey("scm_project.id", ondelete="CASCADE"), nullable=False, comment="关联项目ID"
     )
     source_type: Mapped[str] = mapped_column(String(32), default="clickhouse", nullable=False, comment="数据源类型")
     source_name: Mapped[str] = mapped_column(String(120), nullable=False, comment="数据源名称")
@@ -87,24 +87,24 @@ class DataSource(Base):
 
 
 class ProjectDisplayField(Base):
-    __tablename__ = "scene_map_project_display_field"
+    __tablename__ = "scm_project_display_field"
     __table_args__ = (
         UniqueConstraint(
             "project_id",
             "source_field_name",
-            name="uq_scene_map_project_display_field_project_field",
+            name="uq_scm_project_display_field_project_field",
         ),
-        Index("ix_scene_map_project_display_field_project_sort", "project_id", "sort_order"),
-        Index("ix_scene_map_project_display_field_data_source", "data_source_id"),
+        Index("ix_scm_project_display_field_project_sort", "project_id", "sort_order"),
+        Index("ix_scm_project_display_field_data_source", "data_source_id"),
         {"comment": "项目任务列表展示字段配置表"},
     )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True, comment="主键ID")
     project_id: Mapped[int] = mapped_column(
-        ForeignKey("scene_map_project.id", ondelete="CASCADE"), nullable=False, comment="关联项目ID"
+        ForeignKey("scm_project.id", ondelete="CASCADE"), nullable=False, comment="关联项目ID"
     )
     data_source_id: Mapped[int] = mapped_column(
-        ForeignKey("scene_map_project_data_source.id", ondelete="CASCADE"),
+        ForeignKey("scm_project_data_source.id", ondelete="CASCADE"),
         nullable=False,
         comment="关联数据源配置ID",
     )
@@ -122,24 +122,24 @@ class ProjectDisplayField(Base):
 
 
 class AnnotationItem(Base):
-    __tablename__ = "scene_map_project_annotation_item"
+    __tablename__ = "scm_project_annotation_item"
     __table_args__ = (
         UniqueConstraint(
             "project_id",
             "source_field_name",
-            name="uq_scene_map_project_annotation_item_project_field",
+            name="uq_scm_project_annotation_item_project_field",
         ),
-        Index("ix_scene_map_project_annotation_item_project_sort", "project_id", "sort_order"),
-        Index("ix_scene_map_project_annotation_item_data_source", "data_source_id"),
+        Index("ix_scm_project_annotation_item_project_sort", "project_id", "sort_order"),
+        Index("ix_scm_project_annotation_item_data_source", "data_source_id"),
         {"comment": "项目标注项字段配置表"},
     )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True, comment="主键ID")
     project_id: Mapped[int] = mapped_column(
-        ForeignKey("scene_map_project.id", ondelete="CASCADE"), nullable=False, comment="关联项目ID"
+        ForeignKey("scm_project.id", ondelete="CASCADE"), nullable=False, comment="关联项目ID"
     )
     data_source_id: Mapped[int] = mapped_column(
-        ForeignKey("scene_map_project_data_source.id", ondelete="CASCADE"),
+        ForeignKey("scm_project_data_source.id", ondelete="CASCADE"),
         nullable=False,
         comment="关联数据源配置ID",
     )
@@ -157,25 +157,25 @@ class AnnotationItem(Base):
 
 
 class AnnotationResultOption(Base):
-    __tablename__ = "scene_map_project_annotation_result_option"
+    __tablename__ = "scm_project_annotation_result_option"
     __table_args__ = (
         UniqueConstraint(
             "project_id",
             "result_code",
-            name="uq_scene_map_project_annotation_result_option_project_code",
+            name="uq_scm_project_annotation_result_option_project_code",
         ),
         UniqueConstraint(
             "project_id",
             "result_name",
-            name="uq_scene_map_project_annotation_result_option_project_name",
+            name="uq_scm_project_annotation_result_option_project_name",
         ),
-        Index("ix_scene_map_project_annotation_result_option_project_sort", "project_id", "sort_order"),
+        Index("ix_scm_project_annotation_result_option_project_sort", "project_id", "sort_order"),
         {"comment": "项目标注结果选项配置表"},
     )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True, comment="主键ID")
     project_id: Mapped[int] = mapped_column(
-        ForeignKey("scene_map_project.id", ondelete="CASCADE"), nullable=False, comment="关联项目ID"
+        ForeignKey("scm_project.id", ondelete="CASCADE"), nullable=False, comment="关联项目ID"
     )
     result_name: Mapped[str] = mapped_column(String(80), nullable=False, comment="标注结果名称")
     result_code: Mapped[str] = mapped_column(String(80), nullable=False, comment="标注结果编码")
@@ -190,15 +190,15 @@ class AnnotationResultOption(Base):
 
 
 class DataSourceFieldSnapshot(Base):
-    __tablename__ = "scene_map_project_data_source_field_snapshot"
+    __tablename__ = "scm_project_data_source_field_snapshot"
     __table_args__ = (
         UniqueConstraint(
             "data_source_id",
             "source_field_name",
-            name="uq_scene_map_project_data_source_field_snapshot_field",
+            name="uq_scm_project_data_source_field_snapshot_field",
         ),
         Index(
-            "ix_scene_map_project_data_source_field_snapshot_project_sort",
+            "ix_scm_project_data_source_field_snapshot_project_sort",
             "project_id",
             "data_source_id",
             "sort_order",
@@ -208,10 +208,10 @@ class DataSourceFieldSnapshot(Base):
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True, comment="主键ID")
     project_id: Mapped[int] = mapped_column(
-        ForeignKey("scene_map_project.id", ondelete="CASCADE"), nullable=False, comment="关联项目ID"
+        ForeignKey("scm_project.id", ondelete="CASCADE"), nullable=False, comment="关联项目ID"
     )
     data_source_id: Mapped[int] = mapped_column(
-        ForeignKey("scene_map_project_data_source.id", ondelete="CASCADE"),
+        ForeignKey("scm_project_data_source.id", ondelete="CASCADE"),
         nullable=False,
         comment="关联数据源配置ID",
     )
@@ -230,25 +230,25 @@ class DataSourceFieldSnapshot(Base):
 
 
 class SceneCategoryPrimary(Base):
-    __tablename__ = "scene_map_project_scene_category_primary"
+    __tablename__ = "scm_scene_category_primary"
     __table_args__ = (
         UniqueConstraint(
             "project_id",
             "active_category_name",
-            name="uq_scene_map_project_scene_category_primary_project_name",
+            name="uq_scm_scene_category_primary_project_name",
         ),
         UniqueConstraint(
             "category_code",
-            name="uq_scene_map_project_scene_category_primary_category_code",
+            name="uq_scm_scene_category_primary_category_code",
         ),
-        Index("ix_scene_map_project_scene_category_primary_project_sort", "project_id", "sort_order"),
-        Index("ix_scene_map_project_scene_category_primary_project_created", "project_id", "created_at"),
+        Index("ix_scm_scene_category_primary_project_sort", "project_id", "sort_order"),
+        Index("ix_scm_scene_category_primary_project_created", "project_id", "created_at"),
         {"comment": "场景分类树一级分类表"},
     )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True, comment="主键ID")
     project_id: Mapped[int] = mapped_column(
-        ForeignKey("scene_map_project.id", ondelete="CASCADE"), nullable=False, comment="关联项目ID"
+        ForeignKey("scm_project.id", ondelete="CASCADE"), nullable=False, comment="关联项目ID"
     )
     category_code: Mapped[str] = mapped_column(String(64), nullable=False, comment="一级分类业务编号")
     category_name: Mapped[str] = mapped_column(String(80), nullable=False, comment="一级分类名称")
@@ -282,25 +282,25 @@ class SceneCategoryPrimary(Base):
 
 
 class SceneCategorySecondary(Base):
-    __tablename__ = "scene_map_project_scene_category_secondary"
+    __tablename__ = "scm_scene_category_secondary"
     __table_args__ = (
         UniqueConstraint(
             "primary_category_id",
             "active_category_name",
-            name="uq_scene_map_project_scene_category_secondary_parent_name",
+            name="uq_scm_scene_category_secondary_parent_name",
         ),
         UniqueConstraint(
             "category_code",
-            name="uq_scene_map_project_scene_category_secondary_category_code",
+            name="uq_scm_scene_category_secondary_category_code",
         ),
-        Index("ix_scene_map_project_scene_category_secondary_parent_sort", "primary_category_id", "sort_order"),
-        Index("ix_scene_map_project_scene_category_secondary_parent_created", "primary_category_id", "created_at"),
+        Index("ix_scm_scene_category_secondary_parent_sort", "primary_category_id", "sort_order"),
+        Index("ix_scm_scene_category_secondary_parent_created", "primary_category_id", "created_at"),
         {"comment": "场景分类树二级分类表"},
     )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True, comment="主键ID")
     primary_category_id: Mapped[int] = mapped_column(
-        ForeignKey("scene_map_project_scene_category_primary.id", ondelete="CASCADE"),
+        ForeignKey("scm_scene_category_primary.id", ondelete="CASCADE"),
         nullable=False,
         comment="关联一级分类ID",
     )
@@ -336,26 +336,26 @@ class SceneCategorySecondary(Base):
 
 
 class SceneCategoryTertiary(Base):
-    __tablename__ = "scene_map_project_scene_category_tertiary"
+    __tablename__ = "scm_scene_category_tertiary"
     __table_args__ = (
         UniqueConstraint(
             "secondary_category_id",
             "active_category_name",
-            name="uq_scene_map_project_scene_category_tertiary_parent_name",
+            name="uq_scm_scene_category_tertiary_parent_name",
         ),
         UniqueConstraint(
             "category_code",
-            name="uq_scene_map_project_scene_category_tertiary_category_code",
+            name="uq_scm_scene_category_tertiary_category_code",
         ),
-        Index("ix_scene_map_project_scene_category_tertiary_parent_sort", "secondary_category_id", "sort_order"),
-        Index("ix_scene_map_project_scene_category_tertiary_area", "area"),
-        Index("ix_scene_map_project_scene_category_tertiary_created", "created_at"),
+        Index("ix_scm_scene_category_tertiary_parent_sort", "secondary_category_id", "sort_order"),
+        Index("ix_scm_scene_category_tertiary_area", "area"),
+        Index("ix_scm_scene_category_tertiary_created", "created_at"),
         {"comment": "场景分类树三级分类表"},
     )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True, comment="主键ID")
     secondary_category_id: Mapped[int] = mapped_column(
-        ForeignKey("scene_map_project_scene_category_secondary.id", ondelete="CASCADE"),
+        ForeignKey("scm_scene_category_secondary.id", ondelete="CASCADE"),
         nullable=False,
         comment="关联二级分类ID",
     )

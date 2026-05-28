@@ -11,6 +11,8 @@ class BusinessCodeScope(StrEnum):
     SCENE_CATEGORY_SECONDARY = "scene_category_secondary"
     SCENE_CATEGORY_TERTIARY = "scene_category_tertiary"
     STANDARD_RULE = "standard_rule"
+    ANNOTATION_BATCH = "annotation_batch"
+    ANNOTATION_TASK = "annotation_task"
 
 
 @dataclass(frozen=True)
@@ -25,6 +27,8 @@ SCENE_PRIMARY_CODE_SPEC = BusinessCodeSpec(BusinessCodeScope.SCENE_CATEGORY_PRIM
 SCENE_SECONDARY_CODE_SPEC = BusinessCodeSpec(BusinessCodeScope.SCENE_CATEGORY_SECONDARY, "SCN2", True)
 SCENE_TERTIARY_CODE_SPEC = BusinessCodeSpec(BusinessCodeScope.SCENE_CATEGORY_TERTIARY, "SCN3", True)
 STANDARD_RULE_CODE_SPEC = BusinessCodeSpec(BusinessCodeScope.STANDARD_RULE, "RULE", True)
+ANNOTATION_BATCH_CODE_SPEC = BusinessCodeSpec(BusinessCodeScope.ANNOTATION_BATCH, "BATCH", True)
+ANNOTATION_TASK_CODE_SPEC = BusinessCodeSpec(BusinessCodeScope.ANNOTATION_TASK, "TASK", True)
 
 MIN_SEQUENCE_WIDTH = 4
 
@@ -61,6 +65,8 @@ def format_business_code(
 __all__ = [
     "BusinessCodeScope",
     "BusinessCodeSpec",
+    "ANNOTATION_BATCH_CODE_SPEC",
+    "ANNOTATION_TASK_CODE_SPEC",
     "PROJECT_CODE_SPEC",
     "SCENE_PRIMARY_CODE_SPEC",
     "SCENE_SECONDARY_CODE_SPEC",

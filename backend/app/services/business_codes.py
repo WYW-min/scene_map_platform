@@ -11,6 +11,8 @@ from app.domains.business_codes import (
     SCENE_SECONDARY_CODE_SPEC,
     SCENE_TERTIARY_CODE_SPEC,
     STANDARD_RULE_CODE_SPEC,
+    ANNOTATION_BATCH_CODE_SPEC,
+    ANNOTATION_TASK_CODE_SPEC,
     BusinessCodeSpec,
     business_date_value,
     format_business_code,
@@ -69,6 +71,28 @@ class BusinessCodeService:
             business_date=business_date,
         )
 
+    def next_annotation_batch_code(
+        self,
+        project_code: str,
+        business_date: date | datetime | None = None,
+    ) -> str:
+        return self.next_code(
+            ANNOTATION_BATCH_CODE_SPEC,
+            parent_code=project_code,
+            business_date=business_date,
+        )
+
+    def next_annotation_task_code(
+        self,
+        batch_code: str,
+        business_date: date | datetime | None = None,
+    ) -> str:
+        return self.next_code(
+            ANNOTATION_TASK_CODE_SPEC,
+            parent_code=batch_code,
+            business_date=business_date,
+        )
+
     def next_code(
         self,
         spec: BusinessCodeSpec,
@@ -98,10 +122,10 @@ class BusinessCodeService:
         parent_code: str,
     ) -> int:
         if self._dialect_name() == "mysql":
-            self.db.execute(
+            result = self.db.execute(
                 text(
                     """
-                    INSERT INTO scene_map_sys_business_code_sequence (
+                    INSERT INTO scm_sys_business_code_sequence (
                         scope_type,
                         scope_date,
                         parent_code,
@@ -128,6 +152,8 @@ class BusinessCodeService:
                     "parent_code": parent_code,
                 },
             )
+            if result.rowcount == 1:
+                return 1
             return int(self.db.scalar(text("SELECT LAST_INSERT_ID()")) or 1)
 
         row = self.db.scalar(

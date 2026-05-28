@@ -1,0 +1,280 @@
+.annotation-publish-modal {
+  display: flex;
+  min-height: 0;
+  max-height: calc(100vh - 150px);
+  flex: 1;
+  flex-direction: column;
+  gap: 14px;
+  overflow: hidden;
+}
+
+.annotation-publish-modal-wrap .ant-modal-content {
+  max-height: calc(100vh - 48px);
+}
+
+.annotation-publish-modal-wrap .ant-modal-body {
+  display: flex;
+  max-height: calc(100vh - 148px);
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.annotation-publish-summary {
+  display: flex;
+  flex-shrink: 0;
+  min-height: 42px;
+  align-items: center;
+  gap: 14px;
+  padding: 10px 14px;
+  border: 1px solid #e6ebf1;
+  border-radius: 8px;
+  background: #fbfcf8;
+}
+
+.annotation-publish-summary-title {
+  max-width: 260px;
+  min-width: 0;
+  overflow: hidden;
+  color: #101828;
+  font-size: 14px;
+  font-weight: 800;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.annotation-publish-summary span {
+  position: relative;
+  color: #667085;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.annotation-publish-summary span::before {
+  margin-right: 14px;
+  color: #d0d5dd;
+  content: "|";
+}
+
+.annotation-publish-list {
+  display: flex;
+  min-height: 0;
+  flex: 1;
+  flex-direction: column;
+  gap: 12px;
+  overflow: auto;
+  padding-right: 4px;
+}
+
+.annotation-publish-card {
+  padding: 14px 16px;
+  border: 1px solid #e6ebf1;
+  border-radius: 8px;
+  background: #fff;
+}
+
+.annotation-publish-card-valid {
+  border-color: #bdeccf;
+  background: #fcfffd;
+}
+
+.annotation-publish-card-invalid {
+  border-color: #fecdca;
+  background: #fffbfa;
+}
+
+.annotation-publish-card-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.annotation-publish-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+}
+
+.annotation-publish-card-title-wrap {
+  min-width: 0;
+}
+
+.annotation-publish-card-title {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 10px;
+}
+
+.annotation-publish-card-title strong {
+  flex-shrink: 0;
+  color: #101828;
+  font-size: 15px;
+  font-weight: 800;
+}
+
+.annotation-publish-card-title .annotation-condition-validation-status {
+  max-width: 220px;
+}
+
+.annotation-publish-card-message {
+  margin: 6px 0 0 34px;
+  color: #d92d20;
+  font-size: 12px;
+  line-height: 18px;
+}
+
+.annotation-publish-control-row {
+  display: flex;
+  gap: 12px;
+  align-items: end;
+  margin-top: 12px;
+}
+
+.annotation-publish-inline-fields {
+  display: grid;
+  min-width: 0;
+  grid-template-columns: 260px 140px;
+  gap: 12px;
+  align-items: end;
+}
+
+.annotation-publish-inline-field {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 5px;
+  color: #344054;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.annotation-publish-inline-field em {
+  color: #ff4d4f;
+  font-style: normal;
+}
+
+.annotation-publish-card-actions,
+.annotation-publish-footer-actions {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 8px;
+}
+
+.annotation-publish-calculate-button {
+  min-width: 82px;
+  margin-left: auto;
+}
+
+.annotation-publish-condition-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid #eef2f6;
+  cursor: pointer;
+}
+
+.annotation-publish-condition-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  color: #101828;
+  font-size: 14px;
+  font-weight: 800;
+}
+
+.annotation-publish-condition-chevron {
+  display: inline-flex;
+  width: 16px;
+  height: 16px;
+  align-items: center;
+  justify-content: center;
+  border-radius: 4px;
+  background: #fff4ec;
+  color: var(--brand);
+  font-size: 10px;
+  transition: transform 0.16s ease;
+}
+
+.annotation-publish-condition-chevron-open {
+  transform: rotate(90deg);
+}
+
+.annotation-publish-condition-summary {
+  overflow: hidden;
+  color: #667085;
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.annotation-publish-condition-body {
+  margin-top: 10px;
+}
+
+.annotation-publish-condition-body .annotation-condition-row {
+  grid-template-columns: 34px 200px 116px 240px 82px;
+  min-width: 0;
+}
+
+.annotation-publish-condition-body .annotation-condition-field {
+  width: 200px;
+}
+
+.annotation-publish-condition-body .annotation-condition-operator {
+  width: 116px;
+}
+
+.annotation-publish-condition-body .annotation-condition-value,
+.annotation-publish-condition-body .annotation-date-range-picker {
+  width: 240px;
+}
+
+.annotation-publish-condition-body .annotation-between-inputs {
+  grid-template-columns: 106px 18px 106px;
+}
+
+.annotation-publish-footer {
+  flex-shrink: 0;
+  padding-top: 2px;
+}
+
+.annotation-publish-modal-wrap .ant-btn-primary {
+  border-color: var(--brand);
+  background: var(--brand);
+  box-shadow: none;
+}
+
+.annotation-publish-modal-wrap .ant-btn-primary:hover {
+  border-color: var(--brand-hover);
+  background: var(--brand-hover);
+}
+
+@media (max-width: 760px) {
+  .annotation-publish-summary,
+  .annotation-publish-card-heading,
+  .annotation-publish-control-row,
+  .annotation-publish-inline-fields,
+  .annotation-publish-condition-body .annotation-condition-row {
+    align-items: flex-start;
+    flex-direction: column;
+    grid-template-columns: 1fr;
+  }
+
+  .annotation-publish-condition-body .annotation-condition-field,
+  .annotation-publish-condition-body .annotation-condition-operator,
+  .annotation-publish-condition-body .annotation-condition-value,
+  .annotation-publish-condition-body .annotation-date-range-picker {
+    width: 100%;
+  }
+
+  .annotation-publish-footer {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+}

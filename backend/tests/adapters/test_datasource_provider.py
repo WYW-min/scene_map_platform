@@ -1,9 +1,10 @@
 from __future__ import annotations
 
-from typing import cast
+from typing import Sequence, cast
 
 from sqlalchemy.orm import Session
 
+from app.adapters.datasource.base import DataSourceSample
 from app.adapters.datasource import (
     ClickHouseProvider,
     DataSourceProvider,
@@ -35,6 +36,29 @@ class FakeDataSourceProvider(DataSourceProvider):
                 "default_label": "fake id",
             }
         ]
+
+    def matching_sample_count(self, data_source: str, conditions: Sequence, *, limit: int) -> int:
+        del data_source, conditions
+        return limit
+
+    def matching_samples(
+        self,
+        data_source: str,
+        conditions: Sequence,
+        *,
+        limit: int,
+        fields: Sequence[str] | None = None,
+    ) -> list[DataSourceSample]:
+        del conditions, fields
+        return [
+            DataSourceSample(
+                source_sample_id=f"{data_source}-1",
+                values={},
+                prediction_method="",
+                predicted_level_2="",
+                predicted_level_3="",
+            )
+        ][:limit]
 
 
 def test_datasource_factory_uses_static_provider_by_config(monkeypatch) -> None:

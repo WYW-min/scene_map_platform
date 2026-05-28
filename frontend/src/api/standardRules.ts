@@ -24,7 +24,7 @@ export type RuleFieldCandidate = {
   source_field_name: string
   field_type: string
   default_label: string
-  field_kind: 'text' | 'numeric' | 'datetime' | 'boolean' | string
+  field_kind: 'text' | 'numeric' | 'datetime' | 'boolean' | 'string' | 'decimal' | 'date' | 'bool' | string
   operators: string[]
 }
 

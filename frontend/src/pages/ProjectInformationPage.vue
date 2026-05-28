@@ -25,6 +25,11 @@ import {
   type ProjectSavePayload,
 } from '../api/projects'
 import { projectStatusOptions } from '../constants/enums'
+import {
+  currentProject,
+  currentProjectId,
+  refreshProjectContext,
+} from '../session/projectContext'
 import { hasButton } from '../session/sessionState'
 import ModuleListToolbar from '../components/layout/ModuleListToolbar.vue'
 import ProjectDetailModal from './project-information/ProjectDetailModal.vue'
@@ -35,6 +40,7 @@ import type {
   ProjectFormState,
 } from './project-information/types'
 import { feedback } from '../utils/feedback'
+import { cleanFieldDisplayName, fieldInfoText } from '../utils/fieldLabels'
 import { useActionGuard } from '../utils/useActionGuard'
 
 const rows = ref<ProjectListItem[]>([])
@@ -131,13 +137,13 @@ const createdByOptions = computed(() => {
 })
 
 const fieldSelectOptions = computed(() =>
-  sourceFields.value.map((item) => ({
-    label:
-      item.default_label && item.default_label !== item.source_field_name
-        ? `${item.source_field_name}（${item.default_label}）`
-        : item.source_field_name,
-    value: item.source_field_name,
-  })),
+  sourceFields.value.map((item) => {
+    return {
+      label: item.source_field_name,
+      title: fieldInfoText(item.source_field_name, item.field_type, item.default_label),
+      value: item.source_field_name,
+    }
+  }),
 )
 const canCreateProject = computed(() => hasButton('button.information.project.create'))
 const canEditProject = computed(() => hasButton('button.information.project.edit'))
@@ -341,7 +347,7 @@ async function loadFieldsForSource(
       return {
         ...item,
         checked: Boolean(selected),
-        display_alias: selected?.display_alias ?? item.default_label,
+        display_alias: cleanFieldDisplayName(selected?.display_alias ?? item.default_label, item.source_field_name),
       }
     })
     if (selectedRows.length === 0) {
@@ -539,7 +545,7 @@ function buildSavePayload(): ProjectSavePayload | null {
     display_fields: displayFields.map((item, index) => ({
       source_field_name: item.source_field_name,
       field_type: item.field_type,
-      display_alias: item.display_alias.trim() || item.default_label,
+      display_alias: cleanFieldDisplayName(item.display_alias, cleanFieldDisplayName(item.default_label, item.source_field_name)),
       sort_order: index + 1,
     })),
     annotation_items: annotationRows.map((item, index) => {
@@ -547,7 +553,10 @@ function buildSavePayload(): ProjectSavePayload | null {
       return {
         source_field_name: item.source_field_name as string,
         field_type: field?.field_type ?? 'string',
-        item_alias: item.item_alias.trim() || field?.default_label || (item.source_field_name as string),
+        item_alias: cleanFieldDisplayName(
+          item.item_alias,
+          cleanFieldDisplayName(field?.default_label, item.source_field_name as string),
+        ),
         sort_order: index + 1,
       }
     }),
@@ -568,19 +577,42 @@ async function toggleProjectStatus(record: ProjectListItem) {
   }
   lockProjectStatusAction(record.id)
   const targetDisabled = record.status === 'enabled'
+  const wasCurrentProject = currentProjectId.value === record.id
+  const hadCurrentProject = Boolean(currentProjectId.value)
   try {
     const resp = targetDisabled ? await disableProject(record.id) : await enableProject(record.id)
     if (resp.code !== 'OK') {
       feedback.error(resp.message, { key: `project-status-action-${record.id}` })
       return
     }
-    feedback.success(targetDisabled ? '项目已停用' : '项目已启用', {
+    patchProjectStatus(record.id, resp.data.status as ProjectListItem['status'], resp.data.status_label)
+    await refreshProjectContext(!targetDisabled && !hadCurrentProject ? record.id : undefined)
+    feedback.success(projectStatusFeedback(targetDisabled, wasCurrentProject), {
       key: `project-status-action-${record.id}`,
     })
-    await Promise.all([loadRows(), loadFilterOptions()])
   } finally {
     unlockProjectStatusAction(record.id)
   }
+}
+
+function patchProjectStatus(projectId: number, status: ProjectListItem['status'], statusLabel: string) {
+  rows.value = rows.value.map((item) =>
+    item.id === projectId ? { ...item, status, status_label: statusLabel } : item,
+  )
+  filterOptionRows.value = filterOptionRows.value.map((item) =>
+    item.id === projectId ? { ...item, status, status_label: statusLabel } : item,
+  )
+  if (detail.value?.id === projectId) {
+    detail.value = { ...detail.value, status, status_label: statusLabel }
+  }
+}
+
+function projectStatusFeedback(targetDisabled: boolean, wasCurrentProject: boolean) {
+  if (!targetDisabled) return '项目已启用'
+  if (!wasCurrentProject) return '项目已停用'
+  return currentProject.value
+    ? `项目已停用，当前项目已切换为 ${currentProject.value.name}`
+    : '项目已停用，当前暂无可用项目'
 }
 
 function lockProjectStatusAction(projectId: number) {

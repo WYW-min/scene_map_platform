@@ -79,7 +79,11 @@ IMPORT_COLUMNS = [
         required="all",
         width=12,
         example="包含",
-        description="文本：包含/不包含/为空/等于/不等于；数字：介于/不介于/大于/大于等于/小于/小于等于；日期时间：介于。",
+        description=(
+            "文本：包含/不包含/等于/不等于/为空/不为空；数字、日期时间："
+            "等于/不等于/大于/大于等于/小于/小于等于/介于/不介于/为空/不为空；"
+            "布尔：等于/不等于/为空/不为空。"
+        ),
     ),
     ImportColumn(
         header="比较值",
@@ -88,7 +92,7 @@ IMPORT_COLUMNS = [
         required="never",
         width=24,
         example="物流",
-        description="介于类操作符可用“开始~结束”填写。",
+        description="为空/不为空无需填写；文本空值按 NULL 或空字符串判断；介于类操作符可用“开始~结束”填写。",
     ),
     ImportColumn(
         header="权重",

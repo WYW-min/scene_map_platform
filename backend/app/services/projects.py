@@ -11,7 +11,7 @@ from app.adapters.datasource import DataSourceProvider, get_data_source_provider
 from app.core.exceptions import SceneMapError
 from app.core.logging import logger
 from app.domains.enums import PROJECT_STATUS_LABELS, ProjectStatus
-from app.domains.projects import make_result_code
+from app.domains.projects import clean_field_display_name, make_result_code
 from app.models.projects import (
     AnnotationItem as AnnotationItemModel,
     AnnotationResultOption as AnnotationResultOptionModel,
@@ -65,7 +65,7 @@ class ProjectService:
         return [DataSourceOption(**item) for item in self.data_source_provider.list_data_sources()]
 
     def list_source_fields(self, source_identifier: str) -> list[DataSourceField]:
-        return [DataSourceField(**item) for item in self.data_source_provider.list_fields(source_identifier)]
+        return [self._to_data_source_field(item) for item in self.data_source_provider.list_fields(source_identifier)]
 
     def list_project_source_fields(self, project_id: int) -> list[DataSourceField]:
         _project, data_source = self._require_project_with_data_source(project_id)
@@ -334,7 +334,7 @@ class ProjectService:
                 data_source_id=source.id,
                 source_field_name=item.source_field_name.strip(),
                 field_type=item.field_type.strip(),
-                display_alias=(item.display_alias or item.source_field_name).strip(),
+                display_alias=clean_field_display_name(item.display_alias, item.source_field_name),
                 sort_order=index,
                 is_deleted=False,
             )
@@ -346,7 +346,7 @@ class ProjectService:
                 data_source_id=source.id,
                 source_field_name=item.source_field_name.strip(),
                 field_type=item.field_type.strip(),
-                item_alias=(item.item_alias or item.source_field_name).strip(),
+                item_alias=clean_field_display_name(item.item_alias, item.source_field_name),
                 sort_order=index,
                 is_deleted=False,
             )
@@ -419,7 +419,7 @@ class ProjectService:
             DataSourceField(
                 source_field_name=item.source_field_name,
                 field_type=item.field_type,
-                default_label=item.default_label,
+                default_label=clean_field_display_name(item.default_label, item.source_field_name),
             )
             for item in self.repo.list_field_snapshots(data_source.id)
         ]
@@ -436,13 +436,23 @@ class ProjectService:
                 data_source_id=data_source_id,
                 source_field_name=item.source_field_name.strip(),
                 field_type=item.field_type.strip(),
-                default_label=(item.default_label or item.source_field_name).strip()[:120],
+                default_label=clean_field_display_name(item.default_label, item.source_field_name)[:120],
                 source_comment=(item.default_label or "").strip()[:500],
                 sort_order=index,
                 is_deleted=False,
             )
             for index, item in enumerate(source_fields, start=1)
         ]
+
+    def _to_data_source_field(self, item: dict) -> DataSourceField:
+        source_field_name = str(item.get("source_field_name") or "").strip()
+        field_type = str(item.get("field_type") or "").strip()
+        default_label = clean_field_display_name(str(item.get("default_label") or ""), source_field_name)
+        return DataSourceField(
+            source_field_name=source_field_name,
+            field_type=field_type,
+            default_label=default_label,
+        )
 
     def _validate_field_rows(
         self,
@@ -500,7 +510,7 @@ class ProjectService:
                     id=item.id,
                     source_field_name=item.source_field_name,
                     field_type=item.field_type,
-                    display_alias=item.display_alias,
+                    display_alias=clean_field_display_name(item.display_alias, item.source_field_name),
                     sort_order=item.sort_order,
                 )
                 for item in self.repo.list_display_fields(project.id)
@@ -510,7 +520,7 @@ class ProjectService:
                     id=item.id,
                     source_field_name=item.source_field_name,
                     field_type=item.field_type,
-                    item_alias=item.item_alias,
+                    item_alias=clean_field_display_name(item.item_alias, item.source_field_name),
                     sort_order=item.sort_order,
                 )
                 for item in self.repo.list_annotation_items(project.id)

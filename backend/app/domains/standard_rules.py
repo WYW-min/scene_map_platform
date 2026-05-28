@@ -7,11 +7,24 @@ import re
 from app.core.exceptions import SceneMapError
 from app.domains.enums import StandardRuleType
 
-TEXT_OPERATORS = ("包含", "不包含", "为空", "等于", "不等于")
-NUMERIC_OPERATORS = ("介于", "不介于", "大于", "大于等于", "小于", "小于等于")
-DATETIME_OPERATORS = ("介于",)
-BOOLEAN_OPERATORS = ("等于", "不等于", "为空")
+TEXT_OPERATORS = ("包含", "不包含", "等于", "不等于", "为空", "不为空")
+COMPARABLE_OPERATORS = (
+    "等于",
+    "不等于",
+    "大于",
+    "大于等于",
+    "小于",
+    "小于等于",
+    "介于",
+    "不介于",
+    "为空",
+    "不为空",
+)
+NUMERIC_OPERATORS = COMPARABLE_OPERATORS
+DATETIME_OPERATORS = COMPARABLE_OPERATORS
+BOOLEAN_OPERATORS = ("等于", "不等于", "为空", "不为空")
 BETWEEN_OPERATORS = {"介于", "不介于"}
+UNARY_OPERATORS = {"为空", "不为空"}
 DATETIME_VALUE_PATTERN = re.compile(r"^\d{4}-\d{2}-\d{2}(?: \d{2}:\d{2}:\d{2})?$")
 BOOLEAN_VALUES = {
     "true": "true",
@@ -128,9 +141,9 @@ def validate_compare_value(
         value, value_end = split_between_value(value)
 
     kind = normalize_field_kind(field_type)
-    if operator == "为空":
+    if operator in UNARY_OPERATORS:
         if value or value_end:
-            raise SceneMapError("INVALID_PARAM", "为空操作符不允许填写比较值")
+            raise SceneMapError("INVALID_PARAM", f"{operator}操作符不允许填写比较值")
         return "", ""
     if operator not in BETWEEN_OPERATORS and value_end:
         raise SceneMapError("INVALID_PARAM", "非区间类操作符不允许填写结束值")
@@ -204,7 +217,7 @@ def build_logic_expression(items: list[dict]) -> str:
         value_end = str(item.get("compare_value_end") or "")
         if value_end:
             value = f"{value} ~ {value_end}"
-        fragment = f"{label} {operator}" if operator == "为空" else f"{label} {operator} {value}"
+        fragment = f"{label} {operator}" if operator in UNARY_OPERATORS else f"{label} {operator} {value}"
         fragments.append((fragment.strip(), logic_relation_label(str(item.get("logic_relation") or ""))))
     return _format_logic_groups(fragments)
 

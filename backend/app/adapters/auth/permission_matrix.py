@@ -95,15 +95,51 @@ BUTTON_API_KEYS = {
     "rule_delete": [
         "rule_delete",
     ],
+    "annotation_view": [
+        "project_options",
+        "annotation_overview",
+        "annotation_batch_list",
+        "annotation_batch_detail",
+        "annotation_batch_tasks",
+        "annotation_task_detail",
+    ],
+    "annotation_create": [
+        "annotation_batch_sample_count",
+        "annotation_batch_create",
+    ],
+    "annotation_publish": [
+        "annotation_batch_publish",
+    ],
+    "annotation_annotate": [
+        "annotation_task_save",
+    ],
+    "annotation_transfer": [
+        "annotation_task_transfer",
+        "annotation_batch_task_transfer",
+    ],
+    "annotation_complete": [
+        "annotation_batch_complete",
+    ],
+    "annotation_quality": [
+        "annotation_quality_package",
+        "annotation_quality_save",
+        "annotation_quality_reject",
+    ],
+    "annotation_close": [
+        "annotation_batch_close",
+    ],
+    "annotation_delete": [
+        "annotation_batch_delete",
+    ],
 }
 
 ROLE_RESOURCE_KEYS = {
     ROLE_GENERAL: {
-        "menus": ["information", "projects", "scenes", "standard_library"],
-        "buttons": ["project_view", "scene_view", "rule_view"],
+        "menus": ["information", "projects", "scenes", "standard_library", "annotation"],
+        "buttons": ["project_view", "scene_view", "rule_view", "annotation_view"],
     },
     ROLE_OPERATOR: {
-        "menus": ["information", "projects", "scenes", "standard_library"],
+        "menus": ["information", "projects", "scenes", "standard_library", "annotation"],
         "buttons": [
             "project_view",
             "project_create",
@@ -118,10 +154,18 @@ ROLE_RESOURCE_KEYS = {
             "rule_import",
             "rule_edit",
             "rule_status",
+            "annotation_view",
+            "annotation_create",
+            "annotation_publish",
+            "annotation_annotate",
+            "annotation_transfer",
+            "annotation_complete",
+            "annotation_quality",
+            "annotation_close",
         ],
     },
     ROLE_ADMIN: {
-        "menus": ["information", "projects", "scenes", "standard_library"],
+        "menus": ["information", "projects", "scenes", "standard_library", "annotation"],
         "buttons": [
             "project_view",
             "project_create",
@@ -139,6 +183,15 @@ ROLE_RESOURCE_KEYS = {
             "rule_edit",
             "rule_status",
             "rule_delete",
+            "annotation_view",
+            "annotation_create",
+            "annotation_publish",
+            "annotation_annotate",
+            "annotation_transfer",
+            "annotation_complete",
+            "annotation_quality",
+            "annotation_close",
+            "annotation_delete",
         ],
     },
 }
@@ -184,6 +237,24 @@ MODULE_PERMISSION_SPECS = (
                 "rule_edit",
                 "rule_status",
                 "rule_delete",
+            }
+        ),
+    ),
+    ModulePermissionSpec(
+        module_code="annotation",
+        required_menu_keys=frozenset({"annotation"}),
+        menu_key="annotation",
+        button_keys=frozenset(
+            {
+                "annotation_view",
+                "annotation_create",
+                "annotation_publish",
+                "annotation_annotate",
+                "annotation_transfer",
+                "annotation_complete",
+                "annotation_quality",
+                "annotation_close",
+                "annotation_delete",
             }
         ),
     ),

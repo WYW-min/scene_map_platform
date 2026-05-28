@@ -80,6 +80,12 @@ class Settings(BaseModel):
     clickhouse_request_timeout_seconds: float = Field(
         default=5.0, validation_alias="CLICKHOUSE_REQUEST_TIMEOUT_SECONDS"
     )
+    annotation_sampling_max_sample_count: int = Field(
+        default=10000, ge=1, validation_alias="ANNOTATION_SAMPLING_MAX_SAMPLE_COUNT"
+    )
+    annotation_sampling_candidate_multiplier: int = Field(
+        default=20, ge=1, validation_alias="ANNOTATION_SAMPLING_CANDIDATE_MULTIPLIER"
+    )
 
     auth_base_url: str = Field(
         default="https://passport.jc-test.cn",
@@ -183,6 +189,12 @@ def _settings_input_from_provider_config(payload: dict) -> dict[str, object]:
         "SCENE_MAP_CLICKHOUSE_PASSWORD": _nested_get(payload, "clickhouse.password"),
         "CLICKHOUSE_REQUEST_TIMEOUT_SECONDS": _nested_get(
             payload, "clickhouse.request_timeout_seconds", 5.0
+        ),
+        "ANNOTATION_SAMPLING_MAX_SAMPLE_COUNT": _nested_get(
+            payload, "annotation_sampling.max_sample_count", 10000
+        ),
+        "ANNOTATION_SAMPLING_CANDIDATE_MULTIPLIER": _nested_get(
+            payload, "annotation_sampling.candidate_multiplier", 20
         ),
         "SCENE_MAP_AUTH_BASE_URL": _nested_get(
             payload, "auth.base_url", "https://passport.jc-test.cn"

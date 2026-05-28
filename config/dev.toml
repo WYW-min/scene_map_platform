@@ -1,6 +1,6 @@
 [config]
 # provider: 配置适配器，决定了配置的来源和加载方式。常见的值有 "local"（本地文件）、"nacos"（阿里云Nacos配置中心）等。
-provider = "nacos"
+provider = "local"
 
 # config.backend: 后端运行配置生成格式。local 会读取生成文件；nacos 会将生成文件作为录入 Nacos 的示例。
 [config.backend]
@@ -59,10 +59,16 @@ port = 8123
 database = "scene_map_platform_adapter"
 username_env = "SCENE_MAP_CLICKHOUSE_USER"
 password_env = "SCENE_MAP_CLICKHOUSE_PASSWORD"
-request_timeout_seconds = 5
+request_timeout_seconds = 30
+
+[runtime.annotation_sampling]
+# max_sample_count: 单次新建标注批次允许抽取的最大样本数。
+max_sample_count = 10000
+# candidate_multiplier: ClickHouse 保存抽样时先拉取 limit_count * candidate_multiplier 条候选，再在候选池内随机。
+candidate_multiplier = 20
 
 [runtime.auth]
-provider = "unified"
+provider = "mock"
 base_url = "https://passport.jc-test.cn"
 timeout_seconds = 5
 client_id_env = "SCENE_MAP_AUTH_CLIENT_ID"

@@ -44,6 +44,8 @@ bootstrap env -> ConfigProvider(local|nacos) -> ConfigParser(toml|json|yaml) -> 
 
 `runtime.datasource.provider` 用于选择数据源适配实现，当前支持 `static` 和 `clickhouse`。本地会写入 `backend.<format>`；测试/生产应写入 Nacos 后端配置。
 
+`runtime.annotation_sampling` 用于控制数据标注样本抽取。`max_sample_count` 是单次新建标注批次允许抽取的最大样本数；`candidate_multiplier` 是 ClickHouse 保存抽样时的候选池倍率，即先取 `limit_count * candidate_multiplier` 条候选，再在候选池内随机抽取 `limit_count` 条。
+
 `runtime.auth.provider` 用于选择身份权限适配实现，当前支持 `mock` 和 `unified`。本地会写入 `backend.<format>`；测试/生产应写入 Nacos 后端配置。
 
 `runtime.dependency_health` 用于配置运行期外部依赖定时健康检查。检查范围和启动期一致：MySQL 必查；config 只检查 `nacos`，auth 只检查 `unified`，datasource 只检查 `clickhouse`。`local`、`mock`、`static` 属于本地/模拟实现，不参与外部依赖健康检查。`interval_seconds` 控制实际检查频率；`success_log_interval_seconds` 和 `failure_log_interval_seconds` 控制持续健康/持续失败日志的最小记录间隔，不要求是检查间隔的整数倍，实际日志会落在达到最小间隔后的下一轮检查完成时。状态从失败恢复健康时立即记录 `success`，从健康变为失败时立即记录 `warning`。

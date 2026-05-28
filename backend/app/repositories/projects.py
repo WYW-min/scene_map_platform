@@ -163,22 +163,118 @@ class ProjectRepository:
         annotation_items: list[AnnotationItem],
         result_options: list[AnnotationResultOption],
     ) -> None:
-        for item in self.list_display_fields(project_id):
-            self.db.delete(item)
-        for item in self.list_annotation_items(project_id):
-            self.db.delete(item)
-        for item in self.list_result_options(project_id):
-            self.db.delete(item)
+        self._sync_display_fields(
+            project_id=project_id,
+            data_source_id=data_source_id,
+            display_fields=display_fields,
+        )
+        self._sync_annotation_items(
+            project_id=project_id,
+            data_source_id=data_source_id,
+            annotation_items=annotation_items,
+        )
+        self._sync_result_options(
+            project_id=project_id,
+            result_options=result_options,
+        )
         self.db.flush()
+
+    def _sync_display_fields(
+        self,
+        *,
+        project_id: int,
+        data_source_id: int,
+        display_fields: list[ProjectDisplayField],
+    ) -> None:
+        existing = list(
+            self.db.scalars(
+                select(ProjectDisplayField).where(ProjectDisplayField.project_id == project_id)
+            ).all()
+        )
+        existing_by_name = {item.source_field_name: item for item in existing}
+        incoming_names: set[str] = set()
+
         for item in display_fields:
-            item.project_id = project_id
-            item.data_source_id = data_source_id
-            self.db.add(item)
+            incoming_names.add(item.source_field_name)
+            existing_item = existing_by_name.get(item.source_field_name)
+            if existing_item is None:
+                item.project_id = project_id
+                item.data_source_id = data_source_id
+                self.db.add(item)
+                continue
+            existing_item.data_source_id = data_source_id
+            existing_item.field_type = item.field_type
+            existing_item.display_alias = item.display_alias
+            existing_item.sort_order = item.sort_order
+            existing_item.is_deleted = False
+
+        for item in existing:
+            if item.source_field_name not in incoming_names:
+                item.is_deleted = True
+
+    def _sync_annotation_items(
+        self,
+        *,
+        project_id: int,
+        data_source_id: int,
+        annotation_items: list[AnnotationItem],
+    ) -> None:
+        existing = list(
+            self.db.scalars(
+                select(AnnotationItem).where(AnnotationItem.project_id == project_id)
+            ).all()
+        )
+        existing_by_name = {item.source_field_name: item for item in existing}
+        incoming_names: set[str] = set()
+
         for item in annotation_items:
-            item.project_id = project_id
-            item.data_source_id = data_source_id
-            self.db.add(item)
+            incoming_names.add(item.source_field_name)
+            existing_item = existing_by_name.get(item.source_field_name)
+            if existing_item is None:
+                item.project_id = project_id
+                item.data_source_id = data_source_id
+                self.db.add(item)
+                continue
+            existing_item.data_source_id = data_source_id
+            existing_item.field_type = item.field_type
+            existing_item.item_alias = item.item_alias
+            existing_item.sort_order = item.sort_order
+            existing_item.is_deleted = False
+
+        for item in existing:
+            if item.source_field_name not in incoming_names:
+                item.is_deleted = True
+
+    def _sync_result_options(
+        self,
+        *,
+        project_id: int,
+        result_options: list[AnnotationResultOption],
+    ) -> None:
+        existing = list(
+            self.db.scalars(
+                select(AnnotationResultOption).where(
+                    AnnotationResultOption.project_id == project_id
+                )
+            ).all()
+        )
+        existing_by_code = {item.result_code: item for item in existing}
+        existing_by_name = {item.result_name: item for item in existing}
+        incoming_ids: set[int] = set()
+
         for item in result_options:
-            item.project_id = project_id
-            self.db.add(item)
-        self.db.flush()
+            existing_item = existing_by_code.get(item.result_code) or existing_by_name.get(
+                item.result_name
+            )
+            if existing_item is None:
+                item.project_id = project_id
+                self.db.add(item)
+                continue
+            incoming_ids.add(existing_item.id)
+            existing_item.result_name = item.result_name
+            existing_item.sort_order = item.sort_order
+            existing_item.is_deleted = False
+
+        for item in existing:
+            if item.id not in incoming_ids:
+                item.is_deleted = True

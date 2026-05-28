@@ -1,0 +1,13 @@
+/* Data annotation module styles. */
+
+@import "./base.css";
+@import "./overview.css";
+@import "./create-modal.css";
+@import "./publish-modal.css";
+@import "./condition-expression.css";
+@import "./batch-list.css";
+@import "./detail.css";
+@import "./assignment-modal.css";
+@import "./condition-editor.css";
+@import "./task-workflow.css";
+@import "./responsive.css";

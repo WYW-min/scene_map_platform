@@ -28,3 +28,5 @@ test-results/
 
 docs/_draft.md
 db/ddl/*.sql
+
+config/_draft.md

@@ -409,6 +409,34 @@ button {
   color: var(--ink-2);
 }
 
+.module-welcome-header {
+  display: flex;
+  min-height: 112px;
+  flex-direction: column;
+  justify-content: center;
+  padding: 26px 4px 24px;
+}
+
+.module-welcome-header h1 {
+  margin: 0;
+  color: var(--ink-1);
+  font-size: 28px;
+  font-weight: 800;
+  letter-spacing: 0;
+  line-height: 1.25;
+}
+
+.module-welcome-header h1 span {
+  color: var(--brand);
+}
+
+.module-welcome-header p {
+  margin: 8px 0 0;
+  color: #667085;
+  font-size: 14px;
+  line-height: 1.6;
+}
+
 .placeholder-panel {
   padding: 28px;
   border: 1px solid var(--line);

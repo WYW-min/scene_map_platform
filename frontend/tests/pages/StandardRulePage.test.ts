@@ -196,7 +196,7 @@ describe('StandardRulePage', () => {
         field_type: 'string',
         default_label: '打印内容',
         field_kind: 'text',
-        operators: ['包含', '不包含', '为空', '等于', '不等于'],
+        operators: ['包含', '不包含', '等于', '不等于', '为空', '不为空'],
       },
     ])
     vi.mocked(ruleApi.fetchStandardRules).mockResolvedValue({
@@ -236,6 +236,8 @@ describe('StandardRulePage', () => {
     expect(wrapper.text()).toContain('物流进度识别规则')
     expect(wrapper.text()).toContain('V1.0')
     expect(wrapper.text()).toContain('共 3 版')
+    expect(wrapper.text()).toContain('RULE-20260519-0001')
+    expect(wrapper.text()).not.toContain('PRJ-DEMO-001.RULE-20260519-0001')
     expect(wrapper.text()).toContain('确定性')
     expect(wrapper.text()).toContain('中国大陆')
     expect(wrapper.text()).toContain('最近编辑')

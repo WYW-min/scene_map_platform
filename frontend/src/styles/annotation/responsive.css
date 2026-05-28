@@ -1,0 +1,47 @@
+@media (max-width: 1500px) {
+  .annotation-batch-card-row {
+    --batch-name-width: 240px;
+    --batch-attributes-min-width: 620px;
+    --batch-progress-width: 360px;
+    --batch-status-width: 210px;
+    --batch-column-gap: 16px;
+  }
+}
+
+@media (max-width: 900px) {
+  .annotation-metric-grid,
+  .annotation-overview-grid,
+  .annotation-filter-band,
+  .annotation-form-grid,
+  .annotation-create-grid,
+  .annotation-task-snapshot {
+    grid-template-columns: 1fr;
+  }
+
+  .annotation-batch-card-row {
+    grid-template-columns: 40px minmax(0, 1fr);
+    row-gap: 14px;
+    justify-content: stretch;
+  }
+
+  .annotation-batch-attribute-group,
+  .annotation-batch-progress-card,
+  .annotation-batch-status-actions {
+    grid-column: 1 / -1;
+    width: 100%;
+  }
+
+  .annotation-batch-attribute-group {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .annotation-result-row,
+  .annotation-condition-row,
+  .annotation-between-inputs {
+    grid-template-columns: 1fr;
+  }
+
+  .annotation-create-wide {
+    grid-column: auto;
+  }
+}

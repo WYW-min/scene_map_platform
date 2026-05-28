@@ -39,8 +39,11 @@ def test_login_options_and_session_snapshot() -> None:
     assert session["roles"][0]["name"] == "运营人员"
     assert any(item["code"] == "button.information.project.create" for item in session["buttons"])
     assert any(item["code"] == "menu.information.scenes" for item in session["menus"])
+    assert any(item["code"] == "menu.annotation" for item in session["menus"])
     assert any(item["code"] == "button.information.scene.create" for item in session["buttons"])
+    assert any(item["code"] == "button.annotation.create" for item in session["buttons"])
     assert any(item["code"] == "api.scene.create" for item in session["apis"])
+    assert any(item["code"] == "api.annotation.batch.create" for item in session["apis"])
 
 
 def test_business_api_requires_login() -> None:
@@ -64,6 +67,10 @@ def test_general_role_is_rejected_by_write_api() -> None:
     assert scene_resp.status_code == 403
     assert scene_resp.json()["code"] == "FORBIDDEN"
 
+    annotation_resp = client.post("/api/v1/annotation/batches", json={})
+    assert annotation_resp.status_code == 403
+    assert annotation_resp.json()["code"] == "FORBIDDEN"
+
 
 def test_operator_role_can_change_status_but_cannot_delete() -> None:
     client = login_client("operator")
@@ -79,6 +86,10 @@ def test_operator_role_can_change_status_but_cannot_delete() -> None:
     assert scene_delete_resp.status_code == 403
     assert scene_delete_resp.json()["code"] == "FORBIDDEN"
 
+    annotation_delete_resp = client.post("/api/v1/annotation/batches/999999/delete")
+    assert annotation_delete_resp.status_code == 403
+    assert annotation_delete_resp.json()["code"] == "FORBIDDEN"
+
 
 def test_admin_role_can_delete() -> None:
     client = login_client("admin")
@@ -89,3 +100,6 @@ def test_admin_role_can_delete() -> None:
 
     scene_resp = client.post("/api/v1/scene-categories/level-3/999999/delete")
     assert scene_resp.status_code == 404
+
+    annotation_resp = client.post("/api/v1/annotation/batches/999999/delete")
+    assert annotation_resp.status_code == 404

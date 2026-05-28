@@ -1,16 +1,26 @@
 from __future__ import annotations
 
 import re
+from typing import Sequence
 from uuid import uuid4
 
 from fastapi.testclient import TestClient
 from sqlalchemy import delete, select
 
 from app.adapters.datasource import DataSourceProvider
+from app.adapters.datasource.base import DataSourceSample
 from app.core.exceptions import SceneMapError
 from app.core.session_store import session_store
 from app.db import SessionLocal
+from app.domains.enums import AnnotationBatchStatus, AnnotationTaskStatus
 from app.main import app
+from app.models.annotation import (
+    AnnotationBatch,
+    AnnotationBatchCondition,
+    AnnotationTask,
+    AnnotationTaskAssignment,
+    AnnotationTaskResult,
+)
 from app.models.logs import AuditOperationLog
 from app.models.projects import (
     AnnotationItem,
@@ -36,6 +46,21 @@ class FailingDataSourceProvider(DataSourceProvider):
     def list_fields(self, data_source: str) -> list[dict]:
         raise SceneMapError("DATASOURCE_NOT_FOUND", "数据源不存在或无权限访问", status_code=404)
 
+    def matching_sample_count(self, data_source: str, conditions: Sequence, *, limit: int) -> int:
+        del data_source, conditions
+        return limit
+
+    def matching_samples(
+        self,
+        data_source: str,
+        conditions: Sequence,
+        *,
+        limit: int,
+        fields: Sequence[str] | None = None,
+    ) -> list[DataSourceSample]:
+        del data_source, conditions, limit, fields
+        return []
+
 
 def cleanup_projects(prefix: str = "自测项目-") -> None:
     with SessionLocal() as db:
@@ -44,6 +69,31 @@ def cleanup_projects(prefix: str = "自测项目-") -> None:
         )
         db.execute(delete(AuditOperationLog).where(AuditOperationLog.target_name.like(f"{prefix}%")))
         if project_ids:
+            batch_ids = list(
+                db.scalars(
+                    select(AnnotationBatch.id).where(AnnotationBatch.project_id.in_(project_ids))
+                ).all()
+            )
+            if batch_ids:
+                db.execute(
+                    delete(AnnotationTaskResult).where(
+                        AnnotationTaskResult.batch_id.in_(batch_ids)
+                    )
+                )
+                db.execute(
+                    delete(AnnotationTaskAssignment).where(
+                        AnnotationTaskAssignment.batch_id.in_(batch_ids)
+                    )
+                )
+                db.execute(
+                    delete(AnnotationTask).where(AnnotationTask.batch_id.in_(batch_ids))
+                )
+                db.execute(
+                    delete(AnnotationBatchCondition).where(
+                        AnnotationBatchCondition.batch_id.in_(batch_ids)
+                    )
+                )
+                db.execute(delete(AnnotationBatch).where(AnnotationBatch.id.in_(batch_ids)))
             primary_ids = list(
                 db.scalars(select(SceneCategoryPrimary.id).where(SceneCategoryPrimary.project_id.in_(project_ids))).all()
             )
@@ -221,6 +271,21 @@ def test_project_source_fields_fallback_to_snapshot() -> None:
     assert {"device_id", "printer_sn", "pred_industry"}.issubset(field_names)
 
 
+def test_project_display_labels_strip_type_suffix_on_save() -> None:
+    client = logged_in_client()
+    payload = make_payload(f"自测项目-{uuid4().hex[:8]}")
+    payload["display_fields"][0]["display_alias"] = "设备 ID(string)"
+    payload["display_fields"][1]["display_alias"] = "打印机 SN（string）"
+    payload["annotation_items"][0]["item_alias"] = "行业预测结果(string)"
+
+    resp = client.post("/api/v1/projects", json=payload)
+
+    assert resp.status_code == 200
+    data = resp.json()["data"]
+    assert [item["display_alias"] for item in data["display_fields"]] == ["设备 ID", "打印机 SN"]
+    assert data["annotation_items"][0]["item_alias"] == "行业预测结果"
+
+
 def test_project_update_status_delete_and_options() -> None:
     client = logged_in_client()
     project_name = f"自测项目-{uuid4().hex[:8]}"
@@ -285,6 +350,102 @@ def test_project_update_status_delete_and_options() -> None:
     recreated = recreate_resp.json()["data"]
     assert recreated["id"] != created["id"]
     assert recreated["project_name"] == project_name
+
+
+def test_project_update_keeps_referenced_annotation_config_rows() -> None:
+    client = logged_in_client()
+    project_name = f"自测项目-{uuid4().hex[:8]}"
+    created = client.post("/api/v1/projects", json=make_payload(project_name)).json()["data"]
+
+    with SessionLocal() as db:
+        annotation_item = db.scalar(
+            select(AnnotationItem).where(AnnotationItem.project_id == created["id"])
+        )
+        result_option = db.scalar(
+            select(AnnotationResultOption).where(
+                AnnotationResultOption.project_id == created["id"],
+                AnnotationResultOption.result_code == "pass",
+            )
+        )
+        assert annotation_item is not None
+        assert result_option is not None
+        batch = AnnotationBatch(
+            project_id=created["id"],
+            batch_code=f"BATCH-20260527-{uuid4().hex[:4]}",
+            batch_name="项目配置引用保护批次",
+            description="",
+            limit_count=1,
+            status=AnnotationBatchStatus.UNPUBLISHED.value,
+            task_total=1,
+            created_by_id="mock-user-admin",
+            created_by="管理员用户",
+            updated_by_id="mock-user-admin",
+            updated_by="管理员用户",
+        )
+        db.add(batch)
+        db.flush()
+        task = AnnotationTask(
+            batch_id=batch.id,
+            task_code=f"{batch.batch_code}-TASK-0001",
+            source_type="static",
+            source_name="ODS_print_records",
+            source_table="ODS_print_records",
+            source_sample_id="sample-1",
+            sample_snapshot={"pred_industry": "售后服务"},
+            status=AnnotationTaskStatus.ANNOTATED.value,
+            current_handler_id="mock-user-admin",
+            current_handler="管理员用户",
+        )
+        db.add(task)
+        db.flush()
+        db.add(
+            AnnotationTaskResult(
+                task_id=task.id,
+                batch_id=batch.id,
+                item_id=annotation_item.id,
+                result_option_id=result_option.id,
+                result_code=result_option.result_code,
+                result_name=result_option.result_name,
+                annotated_by_id="mock-user-admin",
+                annotated_by="管理员用户",
+            )
+        )
+        db.commit()
+        referenced_item_id = annotation_item.id
+        referenced_option_id = result_option.id
+
+    payload = make_payload(project_name)
+    payload["display_fields"].append(
+        {
+            "source_field_name": "user_id",
+            "field_type": "string",
+            "display_alias": "用户id",
+            "sort_order": 3,
+        }
+    )
+    update_resp = client.patch(f"/api/v1/projects/{created['id']}", json=payload)
+
+    assert update_resp.status_code == 200
+    updated = update_resp.json()["data"]
+    assert [item["source_field_name"] for item in updated["display_fields"]] == [
+        "device_id",
+        "printer_sn",
+        "user_id",
+    ]
+    with SessionLocal() as db:
+        annotation_item = db.get(AnnotationItem, referenced_item_id)
+        result_option = db.get(AnnotationResultOption, referenced_option_id)
+        task_result = db.scalar(
+            select(AnnotationTaskResult).where(
+                AnnotationTaskResult.item_id == referenced_item_id,
+                AnnotationTaskResult.result_option_id == referenced_option_id,
+            )
+        )
+        assert annotation_item is not None
+        assert annotation_item.is_deleted is False
+        assert result_option is not None
+        assert result_option.is_deleted is False
+        assert task_result is not None
 
 
 def test_project_datasource_field_mock_and_validation() -> None:

@@ -22,32 +22,32 @@ from app.models.time import utc_now
 
 
 class StandardRule(Base):
-    __tablename__ = "scene_map_project_standard_rule"
+    __tablename__ = "scm_standard_rule"
     __table_args__ = (
         UniqueConstraint(
             "project_id",
             "active_rule_name",
-            name="uq_scene_map_project_standard_rule_project_name",
+            name="uq_scm_standard_rule_project_name",
         ),
-        UniqueConstraint("rule_code", name="uq_scene_map_project_standard_rule_rule_code"),
-        Index("ix_scene_map_project_standard_rule_project_status", "project_id", "status"),
+        UniqueConstraint("rule_code", name="uq_scm_standard_rule_rule_code"),
+        Index("ix_scm_standard_rule_project_status", "project_id", "status"),
         Index(
-            "ix_scene_map_project_standard_rule_category",
+            "ix_scm_standard_rule_category",
             "tertiary_category_id",
             "status",
         ),
-        Index("ix_scene_map_project_standard_rule_created", "created_at"),
-        {"comment": "项目标准规则主体表"},
+        Index("ix_scm_standard_rule_created", "created_at"),
+        {"comment": "标准规则主体表"},
     )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True, comment="主键ID")
     project_id: Mapped[int] = mapped_column(
-        ForeignKey("scene_map_project.id", ondelete="CASCADE"),
+        ForeignKey("scm_project.id", ondelete="CASCADE"),
         nullable=False,
         comment="关联项目ID",
     )
     tertiary_category_id: Mapped[int] = mapped_column(
-        ForeignKey("scene_map_project_scene_category_tertiary.id", ondelete="RESTRICT"),
+        ForeignKey("scm_scene_category_tertiary.id", ondelete="RESTRICT"),
         nullable=False,
         comment="关联场景三级分类ID",
     )
@@ -70,7 +70,7 @@ class StandardRule(Base):
         comment="规则状态：unpublished=未发布，active=生效中，offline=已下线",
     )
     current_version_id: Mapped[int | None] = mapped_column(
-        ForeignKey("scene_map_project_standard_rule_version.id", ondelete="SET NULL"),
+        ForeignKey("scm_standard_rule_version.id", ondelete="SET NULL"),
         nullable=True,
         comment="当前规则版本ID",
     )
@@ -117,20 +117,20 @@ class StandardRule(Base):
 
 
 class StandardRuleVersion(Base):
-    __tablename__ = "scene_map_project_standard_rule_version"
+    __tablename__ = "scm_standard_rule_version"
     __table_args__ = (
         UniqueConstraint(
             "rule_id",
             "version_no",
-            name="uq_scene_map_project_standard_rule_version_no",
+            name="uq_scm_standard_rule_version_no",
         ),
-        Index("ix_scene_map_project_standard_rule_version_rule", "rule_id", "version_no"),
-        {"comment": "项目标准规则版本快照表"},
+        Index("ix_scm_standard_rule_version_rule", "rule_id", "version_no"),
+        {"comment": "标准规则版本快照表"},
     )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True, comment="主键ID")
     rule_id: Mapped[int] = mapped_column(
-        ForeignKey("scene_map_project_standard_rule.id", ondelete="CASCADE"),
+        ForeignKey("scm_standard_rule.id", ondelete="CASCADE"),
         nullable=False,
         comment="关联标准规则主体ID",
     )
@@ -153,21 +153,21 @@ class StandardRuleVersion(Base):
 
 
 class StandardRuleItem(Base):
-    __tablename__ = "scene_map_project_standard_rule_item"
+    __tablename__ = "scm_standard_rule_item"
     __table_args__ = (
         UniqueConstraint(
             "rule_version_id",
             "sort_order",
-            name="uq_scene_map_project_standard_rule_item_sort",
+            name="uq_scm_standard_rule_item_sort",
         ),
-        Index("ix_scene_map_project_standard_rule_item_version", "rule_version_id", "sort_order"),
-        Index("ix_scene_map_project_standard_rule_item_field", "source_field_name"),
-        {"comment": "项目标准规则项表"},
+        Index("ix_scm_standard_rule_item_version", "rule_version_id", "sort_order"),
+        Index("ix_scm_standard_rule_item_field", "source_field_name"),
+        {"comment": "标准规则项表"},
     )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True, comment="主键ID")
     rule_version_id: Mapped[int] = mapped_column(
-        ForeignKey("scene_map_project_standard_rule_version.id", ondelete="CASCADE"),
+        ForeignKey("scm_standard_rule_version.id", ondelete="CASCADE"),
         nullable=False,
         comment="关联规则版本ID",
     )

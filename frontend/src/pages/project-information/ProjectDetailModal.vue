@@ -2,6 +2,7 @@
 import dayjs from 'dayjs'
 import { EditOutlined } from '@ant-design/icons-vue'
 import type { ProjectDetail } from '../../api/projects'
+import { cleanFieldDisplayName, fieldDisplayKind, fieldInfoText } from '../../utils/fieldLabels'
 
 defineProps<{
   open: boolean
@@ -25,7 +26,16 @@ function formatDateTime(value: string) {
 }
 
 function displayFieldTitle(item: { display_alias?: string; item_alias?: string; source_field_name: string }) {
-  return item.display_alias || item.item_alias || item.source_field_name
+  return cleanFieldDisplayName(item.display_alias || item.item_alias, item.source_field_name)
+}
+
+function detailFieldTooltip(item: {
+  display_alias?: string
+  item_alias?: string
+  source_field_name: string
+  field_type: string
+}) {
+  return fieldInfoText(item.source_field_name, item.field_type, item.display_alias || item.item_alias)
 }
 </script>
 
@@ -94,14 +104,18 @@ function displayFieldTitle(item: { display_alias?: string; item_alias?: string; 
             <div class="project-detail-config-panel">
               <div class="project-detail-section-title">任务列表字段</div>
               <div class="project-detail-chip-list">
-                <a-tag
+                <div
                   v-for="item in detail.display_fields"
                   :key="item.id"
-                  class="project-detail-chip"
+                  class="project-detail-field-card"
+                  :title="detailFieldTooltip(item)"
                 >
-                  {{ displayFieldTitle(item) }}
-                  <span>{{ item.source_field_name }}</span>
-                </a-tag>
+                  <strong>{{ displayFieldTitle(item) }}</strong>
+                  <span>
+                    <code>{{ item.source_field_name }}</code>
+                    <em>{{ fieldDisplayKind(item.field_type) }}</em>
+                  </span>
+                </div>
                 <span v-if="detail.display_fields.length === 0" class="project-detail-empty">-</span>
               </div>
             </div>
@@ -112,14 +126,18 @@ function displayFieldTitle(item: { display_alias?: string; item_alias?: string; 
                 <div class="project-detail-subsection">
                   <div class="project-detail-subtitle">标注项</div>
                   <div class="project-detail-chip-list">
-                    <a-tag
+                    <div
                       v-for="item in detail.annotation_items"
                       :key="item.id"
-                      class="project-detail-chip"
+                      class="project-detail-field-card"
+                      :title="detailFieldTooltip(item)"
                     >
-                      {{ displayFieldTitle(item) }}
-                      <span>{{ item.source_field_name }}</span>
-                    </a-tag>
+                      <strong>{{ displayFieldTitle(item) }}</strong>
+                      <span>
+                        <code>{{ item.source_field_name }}</code>
+                        <em>{{ fieldDisplayKind(item.field_type) }}</em>
+                      </span>
+                    </div>
                     <span v-if="detail.annotation_items.length === 0" class="project-detail-empty">-</span>
                   </div>
                 </div>

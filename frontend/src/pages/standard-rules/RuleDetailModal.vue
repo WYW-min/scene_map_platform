@@ -117,7 +117,7 @@ const paddedOperationHistory = computed<HistoryTableRow[]>(() => {
 })
 
 function formatValue(record: StandardRuleItem) {
-  if (record.operator === '为空') return '-'
+  if (record.operator === '为空' || record.operator === '不为空') return '-'
   if (record.field_type.toLowerCase() === 'bool' || record.field_type.toLowerCase() === 'boolean') {
     if (record.compare_value === 'true') return '是'
     if (record.compare_value === 'false') return '否'
@@ -230,7 +230,7 @@ function expressionTermRows(items: StandardRuleItem[]): ExpressionTermRow[] {
 }
 
 function formatExpressionValue(item: StandardRuleItem) {
-  if (item.operator === '为空') return '-'
+  if (item.operator === '为空' || item.operator === '不为空') return '-'
   if (item.compare_value_end) return `${item.compare_value} ~ ${item.compare_value_end}`
   if (['bool', 'boolean'].includes(item.field_type.toLowerCase())) {
     if (item.compare_value === 'true') return '是'

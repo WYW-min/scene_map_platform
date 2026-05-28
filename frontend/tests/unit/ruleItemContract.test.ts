@@ -4,6 +4,8 @@ import {
   isBetweenOperatorValue,
   isEmptyOperatorValue,
   normalizeBooleanOperand,
+  normalizeRuleItemFieldKind,
+  isExactlyEmptyOperatorValue,
   validateRuleItemContract,
   type RuleItemContractField,
 } from '../../src/pages/standard-rules/ruleItemContract'
@@ -27,25 +29,25 @@ function makeItem(overrides: Partial<StandardRuleItemPayload> = {}): StandardRul
 const textField: RuleItemContractField = {
   source_field_name: 'print_content',
   field_kind: 'text',
-  operators: ['包含', '不包含', '等于', '不等于', '为空'],
+  operators: ['包含', '不包含', '等于', '不等于', '为空', '不为空'],
 }
 
 const numericField: RuleItemContractField = {
   source_field_name: 'print_count',
   field_kind: 'numeric',
-  operators: ['介于', '不介于', '大于', '大于等于', '小于', '小于等于'],
+  operators: ['等于', '不等于', '大于', '大于等于', '小于', '小于等于', '介于', '不介于', '为空', '不为空'],
 }
 
 const datetimeField: RuleItemContractField = {
   source_field_name: 'created_at',
   field_kind: 'datetime',
-  operators: ['介于'],
+  operators: ['等于', '不等于', '大于', '大于等于', '小于', '小于等于', '介于', '不介于', '为空', '不为空'],
 }
 
 const booleanField: RuleItemContractField = {
   source_field_name: 'is_active',
   field_kind: 'boolean',
-  operators: ['等于', '不等于', '为空'],
+  operators: ['等于', '不等于', '为空', '不为空'],
 }
 
 type ContractCase = {
@@ -146,10 +148,46 @@ const contractCases: ContractCase[] = [
     expected: '',
   },
   {
+    name: '文本不为空操作符不填写操作数时通过',
+    field: textField,
+    item: { operator: '不为空', compare_value: '', compare_value_end: '' },
+    expected: '',
+  },
+  {
+    name: '文本不为空操作符不允许填写操作数',
+    field: textField,
+    item: { operator: '不为空', compare_value: '物流' },
+    expected: '第 1 条规则项：不为空操作符不允许填写比较值',
+  },
+  {
     name: '文本字段不允许填写结束值',
     field: textField,
     item: { operator: '包含', compare_value: '物流', compare_value_end: '订单' },
     expected: '第 1 条规则项：非区间类操作符不允许填写结束值',
+  },
+  {
+    name: '数值等于允许精确数字',
+    field: numericField,
+    item: { source_field_name: 'print_count', operator: '等于', compare_value: '12' },
+    expected: '',
+  },
+  {
+    name: '数值不等于允许精确数字',
+    field: numericField,
+    item: { source_field_name: 'print_count', operator: '不等于', compare_value: '12' },
+    expected: '',
+  },
+  {
+    name: '数值为空不填写操作数时通过',
+    field: numericField,
+    item: { source_field_name: 'print_count', operator: '为空', compare_value: '', compare_value_end: '' },
+    expected: '',
+  },
+  {
+    name: '数值不为空不填写操作数时通过',
+    field: numericField,
+    item: { source_field_name: 'print_count', operator: '不为空', compare_value: '', compare_value_end: '' },
+    expected: '',
   },
   {
     name: '数值大于允许 0',
@@ -285,10 +323,28 @@ const contractCases: ContractCase[] = [
     expected: '第 1 条规则项：日期时间区间开始时间不能晚于结束时间',
   },
   {
-    name: '日期时间只支持介于操作符',
+    name: '日期时间等于允许 YYYY-MM-DD',
     field: datetimeField,
     item: { source_field_name: 'created_at', operator: '等于', compare_value: '2026-05-01' },
-    expected: '第 1 条规则项：操作符与字段类型不匹配',
+    expected: '',
+  },
+  {
+    name: '日期时间大于允许 YYYY-MM-DD',
+    field: datetimeField,
+    item: { source_field_name: 'created_at', operator: '大于', compare_value: '2026-05-01' },
+    expected: '',
+  },
+  {
+    name: '日期时间为空不填写操作数时通过',
+    field: datetimeField,
+    item: { source_field_name: 'created_at', operator: '为空', compare_value: '', compare_value_end: '' },
+    expected: '',
+  },
+  {
+    name: '日期时间不为空不填写操作数时通过',
+    field: datetimeField,
+    item: { source_field_name: 'created_at', operator: '不为空', compare_value: '', compare_value_end: '' },
+    expected: '',
   },
   {
     name: '布尔等于允许 true',
@@ -345,6 +401,12 @@ const contractCases: ContractCase[] = [
     expected: '',
   },
   {
+    name: '布尔不为空不填写操作数时通过',
+    field: booleanField,
+    item: { source_field_name: 'is_active', operator: '不为空', compare_value: '', compare_value_end: '' },
+    expected: '',
+  },
+  {
     name: '布尔为空不允许填写操作数',
     field: booleanField,
     item: { source_field_name: 'is_active', operator: '为空', compare_value: '是' },
@@ -394,9 +456,35 @@ describe('rule item contract helpers', () => {
     expect(normalizeBooleanOperand('可能')).toBe('')
   })
 
+  it('accepts sample-condition field kind names for rule items', () => {
+    expect(normalizeRuleItemFieldKind('string')).toBe('text')
+    expect(normalizeRuleItemFieldKind('decimal')).toBe('numeric')
+    expect(normalizeRuleItemFieldKind('date')).toBe('datetime')
+    expect(normalizeRuleItemFieldKind('bool')).toBe('boolean')
+
+    expect(
+      validateRuleItemContract({
+        item: makeItem({
+          source_field_name: 'print_count',
+          operator: '等于',
+          compare_value: '12',
+        }),
+        index: 0,
+        total: 1,
+        field: {
+          source_field_name: 'print_count',
+          field_kind: 'decimal',
+          operators: numericField.operators,
+        },
+      }),
+    ).toBe('')
+  })
+
   it('detects empty and between operators after trim', () => {
     expect(isEmptyOperatorValue(' 为空 ')).toBe(true)
+    expect(isEmptyOperatorValue(' 不为空 ')).toBe(true)
     expect(isEmptyOperatorValue('等于')).toBe(false)
+    expect(isExactlyEmptyOperatorValue(' 不为空 ')).toBe(false)
     expect(isBetweenOperatorValue(' 介于 ')).toBe(true)
     expect(isBetweenOperatorValue('不介于')).toBe(true)
     expect(isBetweenOperatorValue('大于')).toBe(false)

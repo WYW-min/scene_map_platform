@@ -1,6 +1,15 @@
 import type { StandardRuleItemPayload } from '../../api/standardRules'
 
-export type RuleItemFieldKind = 'text' | 'numeric' | 'datetime' | 'boolean' | string
+export type RuleItemFieldKind =
+  | 'text'
+  | 'numeric'
+  | 'datetime'
+  | 'boolean'
+  | 'string'
+  | 'decimal'
+  | 'date'
+  | 'bool'
+  | string
 
 export type RuleItemContractField = {
   source_field_name: string
@@ -19,6 +28,15 @@ const NUMERIC_PATTERN = /^[+-]?(?:\d+(?:\.\d+)?|\.\d+)(?:[eE][+-]?\d+)?$/
 const DATETIME_PATTERN = /^(\d{4})-(\d{2})-(\d{2})(?: (\d{2}):(\d{2}):(\d{2}))?$/
 
 export function isEmptyOperatorValue(operator?: string) {
+  return isUnaryOperatorValue(operator)
+}
+
+export function isUnaryOperatorValue(operator?: string) {
+  const clean = cleanText(operator)
+  return clean === '为空' || clean === '不为空'
+}
+
+export function isExactlyEmptyOperatorValue(operator?: string) {
   return cleanText(operator) === '为空'
 }
 
@@ -34,6 +52,15 @@ export function normalizeBooleanOperand(value: unknown) {
   return ''
 }
 
+export function normalizeRuleItemFieldKind(kind: RuleItemFieldKind | undefined): 'text' | 'numeric' | 'datetime' | 'boolean' {
+  const clean = cleanText(kind).toLowerCase()
+  if (clean === 'string' || clean === 'text') return 'text'
+  if (clean === 'decimal' || clean === 'numeric' || clean === 'number') return 'numeric'
+  if (clean === 'date' || clean === 'datetime') return 'datetime'
+  if (clean === 'bool' || clean === 'boolean') return 'boolean'
+  return 'text'
+}
+
 export function validateRuleItemContract({ item, index, total, field }: ValidateRuleItemContractParams) {
   const prefix = `第 ${item.sort_order || index + 1} 条规则项：`
   const sourceFieldName = cleanText(item.source_field_name)
@@ -46,13 +73,13 @@ export function validateRuleItemContract({ item, index, total, field }: Validate
 
   const value = cleanText(item.compare_value)
   const valueEnd = cleanText(item.compare_value_end)
-  if (isEmptyOperatorValue(operator)) {
-    if (value || valueEnd) return `${prefix}为空操作符不允许填写比较值`
+  if (isUnaryOperatorValue(operator)) {
+    if (value || valueEnd) return `${prefix}${operator}操作符不允许填写比较值`
     return validateRelation(item, index, total, prefix)
   }
   if (!isBetweenOperatorValue(operator) && valueEnd) return `${prefix}非区间类操作符不允许填写结束值`
 
-  const kind = field.field_kind || 'text'
+  const kind = normalizeRuleItemFieldKind(field.field_kind)
   if (kind === 'numeric') {
     const error = validateNumericOperand(value, valueEnd, operator, prefix)
     if (error) return error
@@ -91,12 +118,16 @@ function validateNumericOperand(value: string, valueEnd: string, operator: strin
 }
 
 function validateDatetimeOperand(value: string, valueEnd: string, operator: string, prefix: string) {
-  if (!isBetweenOperatorValue(operator)) return `${prefix}操作符与字段类型不匹配`
-  if (!value || !valueEnd) return `${prefix}介于类操作符必须填写起止比较值`
-  const start = parseDateTimeOperand(value)
-  const end = parseDateTimeOperand(valueEnd)
-  if (start === null || end === null) return `${prefix}日期时间字段比较值格式不正确`
-  if (start > end) return `${prefix}日期时间区间开始时间不能晚于结束时间`
+  if (isBetweenOperatorValue(operator)) {
+    if (!value || !valueEnd) return `${prefix}介于类操作符必须填写起止比较值`
+    const start = parseDateTimeOperand(value)
+    const end = parseDateTimeOperand(valueEnd)
+    if (start === null || end === null) return `${prefix}日期时间字段比较值格式不正确`
+    if (start > end) return `${prefix}日期时间区间开始时间不能晚于结束时间`
+    return ''
+  }
+  if (!value) return `${prefix}比较值不能为空`
+  if (parseDateTimeOperand(value) === null) return `${prefix}日期时间字段比较值格式不正确`
   return ''
 }
 

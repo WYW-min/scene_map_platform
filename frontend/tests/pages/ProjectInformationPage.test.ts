@@ -15,6 +15,7 @@ vi.mock('../../src/api/projects', () => ({
   fetchProjectDetail: vi.fn(),
   fetchProjectDataSourceFields: vi.fn(),
   fetchProjectOwners: vi.fn(),
+  fetchProjectOptions: vi.fn(),
   fetchProjects: vi.fn(),
   updateProject: vi.fn(),
 }))
@@ -231,13 +232,22 @@ describe('ProjectInformationPage', () => {
       items: [sampleProject],
       total: 1,
     })
+    vi.mocked(projectApi.fetchProjectOptions).mockResolvedValue([
+      {
+        id: sampleProject.id,
+        name: sampleProject.project_name,
+        project_code: sampleProject.project_code,
+        owner_name: sampleProject.owner_name,
+        status: sampleProject.status,
+      },
+    ])
     vi.mocked(projectApi.fetchProjectDetail).mockResolvedValue(sampleDetail)
     vi.mocked(projectApi.fetchDataSourceFields).mockResolvedValue([
-      { source_field_name: 'device_id', field_type: 'string', default_label: '设备 ID' },
+      { source_field_name: 'device_id', field_type: 'string', default_label: '设备 ID(string)' },
       { source_field_name: 'pred_industry', field_type: 'string', default_label: '行业预测结果' },
     ])
     vi.mocked(projectApi.fetchProjectDataSourceFields).mockResolvedValue([
-      { source_field_name: 'device_id', field_type: 'string', default_label: '设备 ID' },
+      { source_field_name: 'device_id', field_type: 'string', default_label: '设备 ID(string)' },
       { source_field_name: 'pred_industry', field_type: 'string', default_label: '行业预测结果' },
     ])
     vi.mocked(projectApi.disableProject).mockResolvedValue({
@@ -330,7 +340,7 @@ describe('ProjectInformationPage', () => {
     expect(inputValues).toContain('ODS 打印记录明细')
     expect(inputValues).toContain('设备 ID')
     expect(inputValues).toContain('行业预测结果')
-    expect(wrapper.find('.field-tech-name span').exists()).toBe(false)
+    expect(wrapper.findAll('.field-type-pill').map((item) => item.text())).toContain('string')
   })
 
   it('reorders selected display fields by drag and drop', async () => {
@@ -394,6 +404,6 @@ describe('ProjectInformationPage', () => {
     await flushPromises()
 
     expect(projectApi.disableProject).toHaveBeenCalledWith(1)
-    expect(projectApi.fetchProjects).toHaveBeenCalledTimes(4)
+    expect(projectApi.fetchProjects).toHaveBeenCalledTimes(2)
   })
 })

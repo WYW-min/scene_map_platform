@@ -1,0 +1,151 @@
+.annotation-page {
+  min-width: 0;
+}
+
+.annotation-tabs > .ant-tabs-nav {
+  margin: 0;
+  padding: 0 4px;
+}
+
+.annotation-tabs > .ant-tabs-nav::before {
+  border-bottom-color: #e6ebf1;
+}
+
+.annotation-tabs .ant-tabs-tab {
+  color: #344054;
+  font-weight: 600;
+}
+
+.annotation-tabs .ant-tabs-tab.ant-tabs-tab-active .ant-tabs-tab-btn {
+  color: var(--brand);
+}
+
+.annotation-tabs .ant-tabs-tab:hover {
+  color: var(--brand-hover);
+}
+
+.annotation-tabs .ant-tabs-ink-bar {
+  background: var(--brand);
+}
+
+.annotation-filter-band {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(160px, 1fr)) auto;
+  gap: 18px 20px;
+  align-items: end;
+}
+
+.annotation-name-button {
+  display: block;
+  max-width: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: #101828;
+  cursor: pointer;
+  font-weight: 700;
+  overflow: hidden;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.annotation-name-button:hover {
+  color: var(--brand);
+}
+
+.annotation-code,
+.annotation-progress-text {
+  display: block;
+  margin-top: 4px;
+  color: #8a96a8;
+  font-size: 12px;
+}
+
+.annotation-status {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+  color: #344054;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.annotation-status::before {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #98a2b3;
+  content: "";
+}
+
+.annotation-status.unpublished::before {
+  background: #f79009;
+}
+
+.annotation-status.in_progress::before {
+  background: #2563eb;
+}
+
+.annotation-status.annotation_completed::before,
+.annotation-status.quality_completed::before {
+  background: #22c55e;
+}
+
+.annotation-status.rejected::before {
+  background: #ef4444;
+}
+
+.annotation-status.closed::before {
+  background: #667085;
+}
+
+.annotation-action-buttons {
+  flex-wrap: wrap;
+}
+
+.annotation-pagination,
+.annotation-drawer-pagination {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 14px;
+}
+
+.annotation-form-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.annotation-form-grid label,
+.annotation-transfer-field,
+.annotation-quality-reason {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 8px;
+  color: #475569;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.annotation-form-wide {
+  grid-column: 1 / -1;
+}
+
+.annotation-modal-section {
+  margin-top: 18px;
+}
+
+.annotation-modal-section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 10px;
+}
+
+.annotation-modal-section-head strong {
+  color: #101828;
+  font-size: 14px;
+}

@@ -81,14 +81,38 @@ def test_build_logic_expression_displays_boolean_value_as_business_label() -> No
 
 
 def test_operator_options_follow_field_type() -> None:
-    assert operators_for_field_type("string") == ("包含", "不包含", "为空", "等于", "不等于")
-    assert operators_for_field_type("Int64") == ("介于", "不介于", "大于", "大于等于", "小于", "小于等于")
-    assert operators_for_field_type("DateTime") == ("介于",)
-    assert operators_for_field_type("Bool") == ("等于", "不等于", "为空")
-    assert operators_for_field_type("Nullable(Boolean)") == ("等于", "不等于", "为空")
+    comparable_operators = (
+        "等于",
+        "不等于",
+        "大于",
+        "大于等于",
+        "小于",
+        "小于等于",
+        "介于",
+        "不介于",
+        "为空",
+        "不为空",
+    )
+    assert operators_for_field_type("string") == ("包含", "不包含", "等于", "不等于", "为空", "不为空")
+    assert operators_for_field_type("Int64") == comparable_operators
+    assert operators_for_field_type("DateTime") == comparable_operators
+    assert operators_for_field_type("Bool") == ("等于", "不等于", "为空", "不为空")
+    assert operators_for_field_type("Nullable(Boolean)") == ("等于", "不等于", "为空", "不为空")
 
 
-def test_datetime_compare_value_requires_between_range() -> None:
+def test_datetime_compare_value_supports_single_value_and_between_range() -> None:
+    assert validate_compare_value(
+        field_type="DateTime",
+        operator="等于",
+        compare_value="2026-05-01",
+    ) == ("2026-05-01", "")
+
+    assert validate_compare_value(
+        field_type="DateTime",
+        operator="大于",
+        compare_value="2026-05-01 00:00:00",
+    ) == ("2026-05-01 00:00:00", "")
+
     assert validate_compare_value(
         field_type="DateTime",
         operator="介于",
@@ -96,14 +120,8 @@ def test_datetime_compare_value_requires_between_range() -> None:
         compare_value_end="2026-05-02 00:00:00",
     ) == ("2026-05-01 00:00:00", "2026-05-02 00:00:00")
 
-    with pytest.raises(SceneMapError) as exc:
-        validate_compare_value(
-            field_type="DateTime",
-            operator="等于",
-            compare_value="2026-05-01",
-        )
-
-    assert exc.value.code == "INVALID_PARAM"
+    assert validate_compare_value(field_type="DateTime", operator="为空", compare_value="") == ("", "")
+    assert validate_compare_value(field_type="DateTime", operator="不为空", compare_value="") == ("", "")
 
 
 def test_datetime_compare_value_rejects_slash_date_format() -> None:
@@ -119,6 +137,15 @@ def test_datetime_compare_value_rejects_slash_date_format() -> None:
 
 
 def test_numeric_compare_value_uses_finite_decimal_and_validates_range_order() -> None:
+    assert validate_compare_value(
+        field_type="Decimal(10,2)",
+        operator="等于",
+        compare_value="10.50",
+    ) == ("10.50", "")
+
+    assert validate_compare_value(field_type="Float64", operator="为空", compare_value="") == ("", "")
+    assert validate_compare_value(field_type="Float64", operator="不为空", compare_value="") == ("", "")
+
     assert validate_compare_value(
         field_type="Decimal(10,2)",
         operator="介于",
@@ -188,3 +215,7 @@ def test_non_between_and_empty_operator_reject_invalid_operands() -> None:
     with pytest.raises(SceneMapError) as exc:
         validate_compare_value(field_type="string", operator="为空", compare_value="物流")
     assert exc.value.message == "为空操作符不允许填写比较值"
+
+    with pytest.raises(SceneMapError) as exc:
+        validate_compare_value(field_type="string", operator="不为空", compare_value="物流")
+    assert exc.value.message == "不为空操作符不允许填写比较值"

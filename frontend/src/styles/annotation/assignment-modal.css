@@ -1,0 +1,119 @@
+.annotation-assignment-modal-wrap .ant-modal-content {
+  border-radius: 8px;
+  overflow: hidden;
+}
+
+.annotation-assignment-modal-wrap .ant-modal-body {
+  padding: 0;
+}
+
+.annotation-assignment-modal {
+  padding: 22px 24px 24px;
+}
+
+.annotation-assignment-head {
+  padding-bottom: 18px;
+  border-bottom: 1px solid #eef2f6;
+}
+
+.annotation-assignment-head h3 {
+  margin: 0 0 18px;
+  color: #101828;
+  font-size: 18px;
+  font-weight: 800;
+}
+
+.annotation-assignment-head > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 20px;
+  color: #667085;
+  font-size: 13px;
+}
+
+.annotation-assignment-head strong {
+  color: #101828;
+  font-weight: 800;
+}
+
+.annotation-assignment-summary-grid {
+  display: grid !important;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px !important;
+  margin-top: 16px;
+}
+
+.annotation-assignment-summary-card {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px 12px;
+  align-items: center;
+  padding: 12px 14px;
+  border: 1px solid #e6ebf1;
+  border-radius: 8px;
+  background: #fbfcf8;
+}
+
+.annotation-assignment-summary-card-mine {
+  border-color: #f6c8ad;
+  background: #fffaf6;
+}
+
+.annotation-assignment-summary-card span {
+  grid-column: 1 / -1;
+  color: #98a2b3;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.annotation-assignment-summary-card strong {
+  color: #101828;
+  font-size: 18px;
+  font-weight: 850;
+}
+
+.annotation-assignment-summary-card em {
+  color: var(--brand);
+  font-size: 15px;
+  font-style: normal;
+  font-weight: 850;
+}
+
+.annotation-assignment-table {
+  margin-top: 16px;
+}
+
+.annotation-assignment-row-mine > td {
+  background: #fffaf6 !important;
+}
+
+.annotation-assignment-row-mine > td:first-child {
+  color: #101828;
+  font-weight: 800;
+}
+
+.annotation-assignment-progress {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 42px;
+  gap: 8px;
+  align-items: center;
+}
+
+.annotation-assignment-progress span {
+  color: #344054;
+  font-size: 12px;
+  font-weight: 700;
+  text-align: right;
+}
+
+.annotation-remind-button {
+  border-color: #f6c8ad;
+  background: #fffaf6;
+  color: var(--brand);
+  font-weight: 700;
+}
+
+.annotation-remind-button:hover {
+  border-color: var(--brand);
+  color: var(--brand-hover);
+}

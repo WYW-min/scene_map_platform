@@ -206,14 +206,42 @@
 }
 
 .project-config-form {
-  max-height: 68vh;
+  max-height: min(66vh, 720px);
   overflow-y: auto;
   padding-right: 6px;
 }
 
+.project-form-modal-wrap .ant-modal-content {
+  border-radius: 8px;
+  overflow: hidden;
+}
+
+.project-form-modal-wrap .ant-modal-header {
+  margin: 0 -24px 18px;
+  padding: 18px 24px;
+  border-bottom: 1px solid #eef2f6;
+}
+
+.project-form-modal-wrap .ant-modal-title {
+  color: #101828;
+  font-size: 18px;
+  font-weight: 700;
+}
+
+.project-form-modal-wrap .ant-btn-primary {
+  border-color: var(--brand);
+  background: var(--brand);
+  box-shadow: none;
+}
+
+.project-form-modal-wrap .ant-btn-primary:hover {
+  border-color: var(--brand-hover);
+  background: var(--brand-hover);
+}
+
 .form-section {
-  padding: 16px;
-  border: 1px solid #dfe4eb;
+  padding: 18px;
+  border: 1px solid #e6ebf1;
   border-radius: 8px;
   background: #fff;
 }
@@ -223,11 +251,25 @@
 }
 
 .form-section-title {
+  position: relative;
+  display: flex;
+  align-items: center;
+  min-height: 22px;
   margin-bottom: 14px;
-  padding-bottom: 12px;
-  border-bottom: 1px solid #e7ebf0;
+  padding-left: 12px;
   color: var(--ink-1);
-  font-weight: 700;
+  font-size: 15px;
+  font-weight: 800;
+}
+
+.form-section-title::before {
+  position: absolute;
+  left: 0;
+  width: 3px;
+  height: 16px;
+  border-radius: 2px;
+  background: var(--brand);
+  content: "";
 }
 
 .form-grid {
@@ -324,25 +366,32 @@
 
 .field-picker-list {
   display: flex;
-  max-height: 280px;
+  max-height: 320px;
   flex-direction: column;
-  gap: 8px;
-  padding: 8px 8px 8px 12px;
+  gap: 10px;
+  padding: 10px;
   border: 1px solid #e7ebf0;
   border-radius: 8px;
+  background: #fbfcf8;
   overflow-y: auto;
 }
 
 .field-picker-row {
   display: grid;
-  grid-template-columns: 24px 22px minmax(170px, 1fr) minmax(220px, 2fr);
+  grid-template-columns: 24px 22px minmax(190px, 1fr) minmax(220px, 2fr);
   gap: 10px;
   align-items: center;
-  padding: 3px 4px;
-  border: 0;
+  min-height: 46px;
+  padding: 7px 8px;
+  border: 1px solid transparent;
   border-radius: 7px;
   background: transparent;
-  transition: background 0.16s ease, opacity 0.16s ease, box-shadow 0.16s ease;
+  transition: border-color 0.16s ease, background 0.16s ease, opacity 0.16s ease, box-shadow 0.16s ease;
+}
+
+.field-picker-row.is-checked {
+  border-color: #eef2f6;
+  background: #fff;
 }
 
 .field-picker-row.is-drag-over {
@@ -374,15 +423,33 @@
 }
 
 .field-tech-name {
+  display: flex;
   min-width: 0;
+  align-items: center;
+  gap: 8px;
 }
 
 .field-tech-name strong {
-  display: block;
+  min-width: 0;
   color: var(--ink-1);
   font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
   font-size: 12px;
-  overflow-wrap: anywhere;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.field-type-pill {
+  flex: 0 0 auto;
+  padding: 1px 7px;
+  border: 1px solid #e6ebf1;
+  border-radius: 999px;
+  background: #f8fafc;
+  color: #667085;
+  font-size: 11px;
+  font-style: normal;
+  font-weight: 700;
+  line-height: 18px;
 }
 
 .field-alias-input {
@@ -549,24 +616,55 @@
   gap: 8px;
 }
 
-.project-detail-chip {
-  display: inline-flex;
-  align-items: center;
-  max-width: 100%;
-  margin: 0;
-  padding: 5px 9px;
+.project-detail-field-card {
+  display: grid;
+  min-width: 148px;
+  max-width: min(100%, 240px);
+  gap: 4px;
+  padding: 8px 10px;
   border: 1px solid #e7ebf0;
   border-radius: 7px;
   background: #fbfcf8;
-  color: #101828;
-  line-height: 1.5;
 }
 
-.project-detail-chip span {
-  margin-left: 6px;
+.project-detail-field-card strong {
+  min-width: 0;
+  color: #101828;
+  font-size: 13px;
+  font-weight: 700;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.project-detail-field-card span {
+  display: inline-flex;
+  min-width: 0;
+  align-items: center;
+  gap: 6px;
+}
+
+.project-detail-field-card code {
+  min-width: 0;
   color: #7e8ea8;
   font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
   font-size: 12px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.project-detail-field-card em {
+  flex: 0 0 auto;
+  padding: 0 6px;
+  border: 1px solid #e6ebf1;
+  border-radius: 999px;
+  background: #fff;
+  color: #667085;
+  font-size: 11px;
+  font-style: normal;
+  font-weight: 700;
+  line-height: 18px;
 }
 
 .project-detail-result {

@@ -12,7 +12,8 @@ import {
 } from '../../api/standardRules'
 import {
   isBetweenOperatorValue,
-  isEmptyOperatorValue,
+  isUnaryOperatorValue,
+  normalizeRuleItemFieldKind,
   validateRuleItemContract,
 } from './ruleItemContract'
 import { feedback } from '../../utils/feedback'
@@ -246,7 +247,8 @@ function operatorOptions(item: StandardRuleItemPayload) {
 }
 
 function fieldKind(item: StandardRuleItemPayload) {
-  return fieldByName(item.source_field_name)?.field_kind ?? 'text'
+  const field = fieldByName(item.source_field_name)
+  return normalizeRuleItemFieldKind(field?.field_kind ?? field?.field_type)
 }
 
 function operatorLabel(operator: string, item: StandardRuleItemPayload) {
@@ -254,7 +256,17 @@ function operatorLabel(operator: string, item: StandardRuleItemPayload) {
 }
 
 function isEmptyOperator(item: StandardRuleItemPayload) {
-  return isEmptyOperatorValue(item.operator)
+  return isUnaryOperatorValue(item.operator)
+}
+
+function emptyOperatorPlaceholder(item: StandardRuleItemPayload) {
+  const operator = item.operator === '不为空' ? '不为空' : '为空'
+  if (fieldKind(item) !== 'text') {
+    return operator === '不为空' ? '匹配非 NULL，无需填写比较值' : '匹配 NULL，无需填写比较值'
+  }
+  return operator === '不为空'
+    ? '匹配非 NULL 且非空字符串，无需填写比较值'
+    : '匹配 NULL 或空字符串，无需填写比较值'
 }
 
 function isBetweenOperator(item: StandardRuleItemPayload) {
@@ -681,10 +693,10 @@ async function submit(publish: boolean) {
               v-else-if="isEmptyOperator(item)"
               value=""
               disabled
-              placeholder="为空无需填写比较值"
+              :placeholder="emptyOperatorPlaceholder(item)"
             />
             <a-range-picker
-              v-else-if="isDatetimeItem(item)"
+              v-else-if="isDatetimeItem(item) && isBetweenOperator(item)"
               class="rule-condition-control rule-date-range-picker"
               :value="dateRangeValue(item)"
               format="YYYY-MM-DD"
@@ -697,6 +709,12 @@ async function submit(publish: boolean) {
                 <span class="rule-date-range-separator">→</span>
               </template>
             </a-range-picker>
+            <a-input
+              v-else-if="isDatetimeItem(item)"
+              v-model:value="item.compare_value"
+              class="rule-condition-control"
+              placeholder="YYYY-MM-DD"
+            />
             <div v-else-if="isNumericItem(item) && isBetweenOperator(item)" class="rule-between-inputs">
               <a-input-number
                 :value="numberInputValue(item.compare_value)"
@@ -716,20 +734,20 @@ async function submit(publish: boolean) {
               v-else-if="isNumericItem(item)"
               :value="numberInputValue(item.compare_value)"
               class="rule-condition-control"
-              placeholder="数值"
+              placeholder="请输入比较值"
               @change="(value: string | number | null) => handleNumberInputChange(item, 'compare_value', value)"
             />
             <a-select
               v-else-if="isBooleanItem(item)"
               v-model:value="item.compare_value"
               class="rule-condition-control"
-              placeholder="请选择是/否"
+              placeholder="请选择 是/否"
             >
               <a-select-option v-for="option in booleanOptions" :key="option.value" :value="option.value">
                 {{ option.label }}
               </a-select-option>
             </a-select>
-            <a-input v-else v-model:value="item.compare_value" placeholder="填写结果条件" />
+            <a-input v-else v-model:value="item.compare_value" placeholder="请输入比较值" />
             <div class="rule-weight-cell">
               <span class="rule-weight-multiply">×</span>
               <span class="rule-weight-label">权重</span>

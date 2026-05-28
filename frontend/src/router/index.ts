@@ -6,6 +6,8 @@ import ModulePlaceholder from '../pages/ModulePlaceholder.vue'
 import ProjectInformationPage from '../pages/ProjectInformationPage.vue'
 import SceneInformationPage from '../pages/SceneInformationPage.vue'
 import StandardRulePage from '../pages/StandardRulePage.vue'
+import AnnotationPage from '../pages/AnnotationPage.vue'
+import AnnotationBatchDetailPage from '../pages/AnnotationBatchDetailPage.vue'
 
 const DEFAULT_ENTRY_PATH = '/information'
 
@@ -57,12 +59,13 @@ export const router = createRouter({
     },
     {
       path: '/annotation',
-      component: ModulePlaceholder,
+      component: AnnotationPage,
       meta: { menuCode: 'menu.annotation' },
-      props: {
-        title: '数据标注',
-        subtitle: '后续模块占位。',
-      },
+    },
+    {
+      path: '/annotation/batches/:batchId',
+      component: AnnotationBatchDetailPage,
+      meta: { menuCode: 'menu.annotation' },
     },
     {
       path: '/standard-library',

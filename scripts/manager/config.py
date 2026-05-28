@@ -279,6 +279,7 @@ def _backend_config_payload(
     mysql = runtime["mysql"]
     datasource = runtime["datasource"]
     clickhouse = runtime["clickhouse"]
+    annotation_sampling = runtime.get("annotation_sampling", {})
     auth = runtime["auth"]
     session = runtime.get("session", {})
     secrets = _secret_map(cfg)
@@ -322,6 +323,10 @@ def _backend_config_payload(
             "user": secrets.get("SCENE_MAP_CLICKHOUSE_USER", ""),
             "password": secrets.get("SCENE_MAP_CLICKHOUSE_PASSWORD", ""),
             "request_timeout_seconds": float(clickhouse.get("request_timeout_seconds", 5)),
+        },
+        "annotation_sampling": {
+            "max_sample_count": int(annotation_sampling.get("max_sample_count", 10000)),
+            "candidate_multiplier": int(annotation_sampling.get("candidate_multiplier", 20)),
         },
         "auth": {
             "provider": auth["provider"],
@@ -389,6 +394,10 @@ def _render_backend_toml(payload: dict) -> str:
         _toml_line("user", payload["clickhouse"]["user"]),
         _toml_line("password", payload["clickhouse"]["password"]),
         _toml_line("request_timeout_seconds", payload["clickhouse"]["request_timeout_seconds"]),
+        "",
+        "[annotation_sampling]",
+        _toml_line("max_sample_count", payload["annotation_sampling"]["max_sample_count"]),
+        _toml_line("candidate_multiplier", payload["annotation_sampling"]["candidate_multiplier"]),
         "",
         "[auth]",
         _toml_line("provider", payload["auth"]["provider"]),

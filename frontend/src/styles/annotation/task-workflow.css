@@ -1,0 +1,205 @@
+.annotation-task-drawer {
+  min-width: 0;
+}
+
+.annotation-task-workbench {
+  min-width: 0;
+  overflow: hidden;
+}
+
+.annotation-task-table {
+  width: 100%;
+}
+
+.annotation-task-table .ant-table {
+  min-width: 0;
+}
+
+.annotation-task-table .ant-table-cell {
+  vertical-align: middle;
+}
+
+.annotation-task-table .ant-table-selection-column {
+  width: 56px;
+  min-width: 56px;
+  padding-inline: 14px 8px !important;
+}
+
+.annotation-task-table .annotation-task-business-cell {
+  padding-inline: 10px !important;
+  text-align: center;
+}
+
+.annotation-task-code {
+  display: -webkit-box;
+  max-width: 148px;
+  max-height: 38px;
+  margin-inline: auto;
+  overflow: hidden;
+  color: #101828;
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 19px;
+  overflow-wrap: anywhere;
+  text-align: center;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.annotation-task-handler {
+  display: -webkit-box;
+  max-width: 88px;
+  max-height: 38px;
+  margin-inline: auto;
+  overflow: hidden;
+  color: #344054;
+  line-height: 19px;
+  overflow-wrap: anywhere;
+  text-align: center;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.annotation-task-display-value {
+  display: inline-block;
+  max-width: 150px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.annotation-task-display-cell {
+  color: #344054;
+}
+
+.annotation-task-business-boundary {
+  border-right: 1px solid #eef2f6 !important;
+  box-shadow: 8px 0 14px -16px rgba(15, 23, 42, 0.45);
+}
+
+.annotation-task-action-cell {
+  border-left: 1px solid #eef2f6 !important;
+  box-shadow: -8px 0 14px -16px rgba(15, 23, 42, 0.45);
+  text-align: center;
+}
+
+.annotation-task-action-cell .ant-space {
+  width: 100%;
+  justify-content: center;
+}
+
+.annotation-task-status-tag {
+  display: inline-flex;
+  min-width: 58px;
+  min-height: 24px;
+  align-items: center;
+  justify-content: center;
+  padding: 0 9px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 24px;
+}
+
+.annotation-task-status-tag.unannotated {
+  background: #fff4e8;
+  color: #c65f19;
+}
+
+.annotation-task-status-tag.annotated {
+  background: #ecfdf3;
+  color: #14804a;
+}
+
+.annotation-task-modal {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.annotation-result-list {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.annotation-result-card {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 12px;
+  padding: 18px;
+  border: 1px solid #e6ebf1;
+  border-radius: 8px;
+  background: #f8fafc;
+}
+
+.annotation-result-card-head {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.annotation-result-card-head strong {
+  color: #101828;
+  font-size: 15px;
+  font-weight: 750;
+  line-height: 20px;
+}
+
+.annotation-result-sample-value {
+  min-height: 44px;
+  padding: 11px 12px;
+  border: 1px solid #e6ebf1;
+  border-radius: 6px;
+  background: #fff;
+  color: #344054;
+  font-size: 14px;
+  line-height: 20px;
+  word-break: break-word;
+}
+
+.annotation-result-radio-group {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 24px;
+}
+
+.annotation-result-radio-group .ant-radio-wrapper {
+  margin-inline-end: 0;
+  color: #344054;
+  font-size: 14px;
+}
+
+.annotation-result-radio-group .ant-radio-checked .ant-radio-inner {
+  border-color: var(--brand);
+  background-color: var(--brand);
+}
+
+.annotation-result-radio-group .ant-radio-wrapper:hover .ant-radio-inner {
+  border-color: var(--brand);
+}
+
+.annotation-task-annotation-drawer .ant-drawer-body {
+  overflow-x: hidden;
+}
+
+.annotation-quality-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.annotation-quality-actions,
+.annotation-quality-footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+}
+
+.annotation-drawer-footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+}
