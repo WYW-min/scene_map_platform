@@ -81,10 +81,20 @@ def create_app() -> FastAPI:
 
 
 async def scene_map_error_handler(request: Request, exc: SceneMapError) -> JSONResponse:
+    forwarded_for = request.headers.get("x-forwarded-for", "").split(",", 1)[0].strip()
+    client_ip = forwarded_for
+    if not client_ip and request.client is not None:
+        client_ip = request.client.host
     logger.bind(
         code=exc.code,
+        message=exc.message,
+        data=exc.data,
+        method=request.method,
         path=request.url.path,
+        query=str(request.url.query),
         status_code=exc.status_code,
+        request_id=request.headers.get("x-request-id") or request.headers.get("x-correlation-id") or "",
+        client_ip=client_ip,
     ).warning("scene map business error")
     return JSONResponse(
         status_code=exc.status_code,

@@ -67,6 +67,21 @@ class ProjectRepository:
             select(Project).where(Project.project_name == project_name, Project.is_deleted.is_(False))
         )
 
+    def get_project_by_code(self, project_code: str) -> Project | None:
+        return self.db.scalar(select(Project).where(Project.project_code == project_code))
+
+    def max_project_code_sequence(self, scope_date: str) -> int:
+        prefix = f"PRJ-{scope_date}-"
+        codes = self.db.scalars(
+            select(Project.project_code).where(Project.project_code.like(f"{prefix}%"))
+        ).all()
+        max_sequence = 0
+        for code in codes:
+            suffix = str(code).removeprefix(prefix)
+            if suffix.isdigit():
+                max_sequence = max(max_sequence, int(suffix))
+        return max_sequence
+
     def add_project(self, project: Project) -> Project:
         self.db.add(project)
         self.db.flush()

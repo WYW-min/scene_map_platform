@@ -39,6 +39,9 @@ class AuditLogService:
         actor_name: str,
         actor_role_codes: tuple[str, ...] = (),
         request_context: AuditRequestContext | None = None,
+        result: str = "success",
+        error_code: str = "",
+        error_message: str = "",
     ) -> None:
         context = request_context or AuditRequestContext()
         self.db.add(
@@ -60,9 +63,9 @@ class AuditLogService:
                 actor_uid=actor_id,
                 actor_name=actor_name,
                 actor_role_codes=",".join(actor_role_codes),
-                result="success",
-                error_code="",
-                error_message="",
+                result=result[:32],
+                error_code=error_code[:64],
+                error_message=error_message[:2000],
                 client_ip=context.client_ip[:64],
                 user_agent=context.user_agent[:500],
                 created_at=utc_now(),
@@ -80,6 +83,9 @@ class AuditLogService:
         actor_name: str,
         actor_role_codes: tuple[str, ...] = (),
         request_context: AuditRequestContext | None = None,
+        result: str = "success",
+        error_code: str = "",
+        error_message: str = "",
     ) -> None:
         self.record_operation(
             module_code="information.project",
@@ -98,4 +104,7 @@ class AuditLogService:
             actor_name=actor_name,
             actor_role_codes=actor_role_codes,
             request_context=request_context,
+            result=result,
+            error_code=error_code,
+            error_message=error_message,
         )

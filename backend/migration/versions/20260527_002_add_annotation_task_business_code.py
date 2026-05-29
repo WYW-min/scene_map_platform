@@ -11,7 +11,7 @@ from collections.abc import Sequence
 from datetime import datetime
 
 import sqlalchemy as sa
-from alembic import op
+from alembic import context, op
 
 revision: str = "20260527_002"
 down_revision: str | None = "20260527_001"
@@ -28,7 +28,10 @@ def upgrade() -> None:
         TASK_TABLE,
         sa.Column("task_code", sa.String(length=120), nullable=True, comment="标注任务业务编号"),
     )
-    _backfill_task_codes()
+    if context.is_offline_mode():
+        _backfill_task_codes_offline()
+    else:
+        _backfill_task_codes()
     op.alter_column(
         TASK_TABLE,
         "task_code",
@@ -91,6 +94,72 @@ def _backfill_task_codes() -> None:
         )
     for (batch_code, scope_date), current_value in counters.items():
         _upsert_sequence(bind, batch_code, scope_date, current_value)
+
+
+def _backfill_task_codes_offline() -> None:
+    op.execute(
+        f"""
+        UPDATE {TASK_TABLE} task
+        JOIN (
+            SELECT
+                numbered.task_id,
+                CONCAT(numbered.batch_code, '.TASK-', numbered.scope_date, '-', LPAD(numbered.sequence_value, 4, '0')) AS task_code
+            FROM (
+                SELECT
+                    ordered.task_id,
+                    ordered.batch_code,
+                    ordered.scope_date,
+                    @task_sequence_value := IF(
+                        @task_sequence_scope = CONCAT(ordered.batch_code, '#', ordered.scope_date),
+                        @task_sequence_value + 1,
+                        1
+                    ) AS sequence_value,
+                    @task_sequence_scope := CONCAT(ordered.batch_code, '#', ordered.scope_date) AS sequence_scope
+                FROM (
+                    SELECT
+                        task.id AS task_id,
+                        task.batch_id AS batch_id,
+                        batch.batch_code AS batch_code,
+                        DATE_FORMAT(task.created_at, '%Y%m%d') AS scope_date
+                    FROM {TASK_TABLE} task
+                    JOIN {BATCH_TABLE} batch ON task.batch_id = batch.id
+                    ORDER BY task.batch_id ASC, DATE_FORMAT(task.created_at, '%Y%m%d') ASC, task.id ASC
+                ) ordered
+                CROSS JOIN (
+                    SELECT
+                        @task_sequence_scope := '',
+                        @task_sequence_value := 0
+                ) variables
+            ) numbered
+        ) codes ON codes.task_id = task.id
+        SET task.task_code = codes.task_code
+        """
+    )
+    op.execute(
+        f"""
+        INSERT INTO {SEQUENCE_TABLE} (
+            scope_type,
+            scope_date,
+            parent_code,
+            current_value,
+            created_at,
+            updated_at
+        )
+        SELECT
+            'annotation_task',
+            DATE_FORMAT(task.created_at, '%Y%m%d'),
+            batch.batch_code,
+            COUNT(*),
+            NOW(),
+            NOW()
+        FROM {TASK_TABLE} task
+        JOIN {BATCH_TABLE} batch ON task.batch_id = batch.id
+        GROUP BY batch.batch_code, DATE_FORMAT(task.created_at, '%Y%m%d')
+        ON DUPLICATE KEY UPDATE
+            current_value = GREATEST(current_value, VALUES(current_value)),
+            updated_at = NOW()
+        """
+    )
 
 
 def _scope_date(value: object) -> str:

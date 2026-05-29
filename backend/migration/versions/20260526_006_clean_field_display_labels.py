@@ -11,7 +11,7 @@ import re
 from collections.abc import Sequence
 
 import sqlalchemy as sa
-from alembic import op
+from alembic import context, op
 
 revision: str = "20260526_006"
 down_revision: str | None = "20260526_005"
@@ -33,8 +33,41 @@ LABEL_COLUMNS = (
     ("scm_standard_rule_item", "field_label"),
 )
 
+SQL_FIELD_TYPE_SUFFIX_PATTERN = (
+    r"[[:space:]]*[（(][[:space:]]*"
+    r"(string|str|int|integer|bigint|smallint|tinyint|uint[0-9]*|int[0-9]*|float|double|"
+    r"decimal([[:space:]]*\\([[:space:]]*[0-9]+[[:space:]]*,[[:space:]]*[0-9]+[[:space:]]*\\))?|"
+    r"numeric|number|date|datetime|timestamp|bool|boolean)"
+    r"[[:space:]]*[）)]$"
+)
+
 
 def upgrade() -> None:
+    if context.is_offline_mode():
+        _upgrade_offline()
+    else:
+        _upgrade_online()
+    op.execute(
+        """
+        INSERT IGNORE INTO alembic_migration_log (
+            revision,
+            down_revision,
+            title,
+            description,
+            applied_at
+        )
+        VALUES (
+            '20260526_006',
+            '20260526_005',
+            '清理字段展示名类型后缀',
+            '清理项目展示字段、标注项、字段快照和标准规则项字段标签中误带的数据类型后缀。',
+            NOW()
+        )
+        """
+    )
+
+
+def _upgrade_online() -> None:
     bind = op.get_bind()
     for table_name, label_column in LABEL_COLUMNS:
         rows = bind.execute(
@@ -59,24 +92,21 @@ def upgrade() -> None:
                     ),
                     {"label_value": clean_value, "row_id": row["id"]},
                 )
-    op.execute(
-        """
-        INSERT IGNORE INTO alembic_migration_log (
-            revision,
-            down_revision,
-            title,
-            description,
-            applied_at
+
+
+def _upgrade_offline() -> None:
+    for table_name, label_column in LABEL_COLUMNS:
+        op.execute(
+            f"""
+            UPDATE {table_name}
+            SET {label_column} = COALESCE(
+                NULLIF(TRIM(REGEXP_REPLACE({label_column}, '{SQL_FIELD_TYPE_SUFFIX_PATTERN}', '', 1, 0, 'i')), ''),
+                source_field_name
+            )
+            WHERE {label_column} IS NOT NULL
+              AND {label_column} REGEXP '{SQL_FIELD_TYPE_SUFFIX_PATTERN}'
+            """
         )
-        VALUES (
-            '20260526_006',
-            '20260526_005',
-            '清理字段展示名类型后缀',
-            '清理项目展示字段、标注项、字段快照和标准规则项字段标签中误带的数据类型后缀。',
-            NOW()
-        )
-        """
-    )
 
 
 def downgrade() -> None:

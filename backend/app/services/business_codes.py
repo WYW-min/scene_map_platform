@@ -178,6 +178,73 @@ class BusinessCodeService:
         self.db.flush()
         return row.current_value
 
+    def ensure_sequence_at_least(
+        self,
+        *,
+        scope_type: str,
+        scope_date: str,
+        parent_code: str,
+        minimum_value: int,
+    ) -> None:
+        if minimum_value < 1:
+            return
+        clean_parent = parent_code.strip()
+        if self._dialect_name() == "mysql":
+            self.db.execute(
+                text(
+                    """
+                    INSERT INTO scm_sys_business_code_sequence (
+                        scope_type,
+                        scope_date,
+                        parent_code,
+                        current_value,
+                        created_at,
+                        updated_at
+                    )
+                    VALUES (
+                        :scope_type,
+                        :scope_date,
+                        :parent_code,
+                        :minimum_value,
+                        NOW(),
+                        NOW()
+                    )
+                    ON DUPLICATE KEY UPDATE
+                        current_value = GREATEST(current_value, VALUES(current_value)),
+                        updated_at = NOW()
+                    """
+                ),
+                {
+                    "scope_type": scope_type,
+                    "scope_date": scope_date,
+                    "parent_code": clean_parent,
+                    "minimum_value": minimum_value,
+                },
+            )
+            return
+
+        row = self.db.scalar(
+            select(BusinessCodeSequence)
+            .where(
+                BusinessCodeSequence.scope_type == scope_type,
+                BusinessCodeSequence.scope_date == scope_date,
+                BusinessCodeSequence.parent_code == clean_parent,
+            )
+            .with_for_update()
+        )
+        if row is None:
+            self.db.add(
+                BusinessCodeSequence(
+                    scope_type=scope_type,
+                    scope_date=scope_date,
+                    parent_code=clean_parent,
+                    current_value=minimum_value,
+                )
+            )
+        elif row.current_value < minimum_value:
+            row.current_value = minimum_value
+        self.db.flush()
+
     def _dialect_name(self) -> str:
         bind = self.db.get_bind()
         return bind.dialect.name if bind is not None else ""

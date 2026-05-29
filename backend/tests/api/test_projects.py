@@ -34,6 +34,7 @@ from app.models.projects import (
     SceneCategoryTertiary,
 )
 from app.models.auth import AuthUserSnapshot
+from app.models.system import BusinessCodeSequence
 from app.services.projects import ProjectService
 
 
@@ -226,6 +227,28 @@ def test_project_create_detail_list_and_duplicate_guard() -> None:
     duplicate_resp = client.post("/api/v1/projects", json=make_payload(project_name))
     assert duplicate_resp.status_code == 400
     assert duplicate_resp.json()["code"] == "DUPLICATE"
+    with SessionLocal() as db:
+        audit_results = list(
+            db.scalars(
+                select(AuditOperationLog.result)
+                .where(
+                    AuditOperationLog.operation_code == "project.create",
+                    AuditOperationLog.target_name == project_name,
+                )
+                .order_by(AuditOperationLog.id.asc())
+            ).all()
+        )
+        failure_audit = db.scalar(
+            select(AuditOperationLog).where(
+                AuditOperationLog.operation_code == "project.create",
+                AuditOperationLog.target_name == project_name,
+                AuditOperationLog.result == "failure",
+            )
+        )
+    assert audit_results == ["success", "failure"]
+    assert failure_audit is not None
+    assert failure_audit.error_code == "DUPLICATE"
+    assert failure_audit.error_message == "项目名称已存在，请使用其他名称"
 
     detail_resp = client.get(f"/api/v1/projects/{created['id']}")
     assert detail_resp.status_code == 200
@@ -241,6 +264,36 @@ def test_project_create_detail_list_and_duplicate_guard() -> None:
     )
     assert list_resp.status_code == 200
     assert list_resp.json()["data"]["total"] == 1
+
+
+def test_project_create_advances_lagged_business_code_sequence() -> None:
+    client = logged_in_client()
+    first_name = f"自测项目-{uuid4().hex[:8]}"
+    first_resp = client.post("/api/v1/projects", json=make_payload(first_name))
+    assert first_resp.status_code == 200
+    first_code = first_resp.json()["data"]["project_code"]
+    _prefix, scope_date, sequence_text = first_code.split("-")
+    lagged_value = max(int(sequence_text) - 1, 0)
+
+    with SessionLocal() as db:
+        sequence = db.scalar(
+            select(BusinessCodeSequence).where(
+                BusinessCodeSequence.scope_type == "project",
+                BusinessCodeSequence.scope_date == scope_date,
+                BusinessCodeSequence.parent_code == "",
+            )
+        )
+        assert sequence is not None
+        sequence.current_value = lagged_value
+        db.commit()
+
+    second_name = f"自测项目-{uuid4().hex[:8]}"
+    second_resp = client.post("/api/v1/projects", json=make_payload(second_name))
+
+    assert second_resp.status_code == 200
+    second_code = second_resp.json()["data"]["project_code"]
+    assert second_code.startswith(f"PRJ-{scope_date}-")
+    assert int(second_code.rsplit("-", 1)[1]) > int(sequence_text)
 
 
 def test_project_source_fields_fallback_to_snapshot() -> None:
