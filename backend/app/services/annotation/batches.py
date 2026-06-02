@@ -11,7 +11,13 @@ from sqlalchemy import case, func, select
 from app.core.config import settings
 from app.core.exceptions import SceneMapError
 from app.domains.condition_matching import matches_condition_values
-from app.domains.enums import ANNOTATION_BATCH_STATUS_LABELS, AnnotationBatchStatus, AnnotationTaskStatus
+from app.domains.enums import (
+    ANNOTATION_BATCH_STATUS_LABELS,
+    AnnotationBatchStatus,
+    AnnotationConditionType,
+    AnnotationTaskAssignmentOperationType,
+    AnnotationTaskStatus,
+)
 from app.models.annotation import AnnotationBatch, AnnotationTask
 from app.models.time import utc_now
 from app.schemas.annotation import (
@@ -21,14 +27,15 @@ from app.schemas.annotation import (
     AnnotationBatchAssignmentPreview,
     AnnotationBatchAssignmentPreviewItem,
     AnnotationBatchDetail,
+    AnnotationBatchFilterOption,
     AnnotationBatchList,
     AnnotationBatchPublishAssignment,
     AnnotationBatchPublishRequest,
     AnnotationSampleCountRequest,
 )
 from app.services.annotation.context import AnnotationContext
-from app.services.audit_logs import AuditRequestContext
-from app.services.projects import ProjectActor
+from app.services.platform.audit_logs import AuditRequestContext
+from app.services.project import ProjectActor
 
 
 @dataclass(frozen=True)
@@ -97,7 +104,7 @@ class AnnotationBatchService:
         )
         self.ctx.db.add(batch)
         self.ctx.db.flush()
-        self.ctx.add_conditions(batch.id, "sample", conditions)
+        self.ctx.add_conditions(batch.id, AnnotationConditionType.SAMPLE.value, conditions)
         for sample in samples:
             self.ctx.db.add(
                 AnnotationTask(
@@ -143,7 +150,9 @@ class AnnotationBatchService:
         project_id: int,
         status: str | None,
         created_by: str | None,
+        updated_by: str | None,
         keyword: str | None,
+        scope: str,
         page: int,
         page_size: int,
         actor: ProjectActor,
@@ -151,6 +160,9 @@ class AnnotationBatchService:
         self.ctx.require_project(project_id)
         if status and status not in ANNOTATION_BATCH_STATUS_LABELS:
             raise SceneMapError("INVALID_PARAM", "批次状态不在可选范围内")
+        normalized_scope = (scope or "all").strip().lower()
+        if normalized_scope not in {"all", "mine"}:
+            raise SceneMapError("INVALID_PARAM", "批次范围不在可选范围内")
         stmt = (
             select(AnnotationBatch)
             .where(AnnotationBatch.project_id == project_id, AnnotationBatch.is_deleted.is_(False))
@@ -163,9 +175,25 @@ class AnnotationBatchService:
         if status:
             stmt = stmt.where(AnnotationBatch.status == status)
             count_stmt = count_stmt.where(AnnotationBatch.status == status)
+        if normalized_scope == "mine":
+            assigned_to_actor = (
+                select(AnnotationTask.id)
+                .where(
+                    AnnotationTask.batch_id == AnnotationBatch.id,
+                    AnnotationTask.current_handler_id == actor.user_id,
+                    AnnotationTask.is_deleted.is_(False),
+                )
+                .exists()
+            )
+            mine_condition = (AnnotationBatch.created_by_id == actor.user_id) | assigned_to_actor
+            stmt = stmt.where(mine_condition)
+            count_stmt = count_stmt.where(mine_condition)
         if created_by:
             stmt = stmt.where(AnnotationBatch.created_by.like(f"%{created_by.strip()}%"))
             count_stmt = count_stmt.where(AnnotationBatch.created_by.like(f"%{created_by.strip()}%"))
+        if updated_by:
+            stmt = stmt.where(AnnotationBatch.updated_by.like(f"%{updated_by.strip()}%"))
+            count_stmt = count_stmt.where(AnnotationBatch.updated_by.like(f"%{updated_by.strip()}%"))
         if keyword:
             clean = keyword.strip()
             stmt = stmt.where(
@@ -188,7 +216,33 @@ class AnnotationBatchService:
         return AnnotationBatchList(
             items=[self.ctx.read.to_batch_list_item(batch, project, actor_user_id=actor.user_id) for batch in batches],
             total=int(self.ctx.db.scalar(count_stmt) or 0),
+            status_options=self._status_filter_options(project_id),
+            created_by_options=self._person_filter_options(project_id, AnnotationBatch.created_by),
+            updated_by_options=self._person_filter_options(project_id, AnnotationBatch.updated_by),
         )
+
+    def _status_filter_options(self, project_id: int) -> list[AnnotationBatchFilterOption]:
+        values = set(
+            self.ctx.db.scalars(
+                select(AnnotationBatch.status)
+                .where(AnnotationBatch.project_id == project_id, AnnotationBatch.is_deleted.is_(False))
+                .distinct()
+            ).all()
+        )
+        return [
+            AnnotationBatchFilterOption(value=status, label=label)
+            for status, label in ANNOTATION_BATCH_STATUS_LABELS.items()
+            if status in values
+        ]
+
+    def _person_filter_options(self, project_id: int, column: Any) -> list[AnnotationBatchFilterOption]:
+        names = self.ctx.db.scalars(
+            select(column)
+            .where(AnnotationBatch.project_id == project_id, AnnotationBatch.is_deleted.is_(False), column != "")
+            .distinct()
+            .order_by(column.asc())
+        ).all()
+        return [AnnotationBatchFilterOption(value=name, label=name) for name in names if name]
 
     def get_batch_detail(self, batch_id: int, *, actor: ProjectActor) -> AnnotationBatchDetail:
         batch = self.ctx.require_batch(batch_id)
@@ -285,7 +339,7 @@ class AnnotationBatchService:
                     task,
                     target_user_id=item.assignment.target_user_id,
                     target_user_name=item.assignment.target_user_name,
-                    operation_type="publish_assign",
+                    operation_type=AnnotationTaskAssignmentOperationType.PUBLISH_ASSIGN.value,
                     actor=actor,
                     now=now,
                     bump_version=False,
@@ -296,13 +350,17 @@ class AnnotationBatchService:
                 task,
                 target_user_id=default_user_id,
                 target_user_name=default_user_name,
-                operation_type="publish_assign_default",
+                operation_type=AnnotationTaskAssignmentOperationType.PUBLISH_ASSIGN_DEFAULT.value,
                 actor=actor,
                 now=now,
                 bump_version=False,
             )
         assignment_conditions = [condition for item in plan.items for condition in item.conditions]
-        self.ctx.add_conditions(batch.id, "assignment", assignment_conditions)
+        self.ctx.add_conditions(
+            batch.id,
+            AnnotationConditionType.ASSIGNMENT.value,
+            assignment_conditions,
+        )
         batch.status = AnnotationBatchStatus.IN_PROGRESS.value
         batch.published_by_id = actor.user_id
         batch.published_by = actor.display_name

@@ -35,7 +35,7 @@ from app.models.projects import (
 )
 from app.models.auth import AuthUserSnapshot
 from app.models.system import BusinessCodeSequence
-from app.services.projects import ProjectService
+from app.services.project import ProjectService
 
 
 class FailingDataSourceProvider(DataSourceProvider):
@@ -208,9 +208,16 @@ def test_project_create_detail_list_and_duplicate_guard() -> None:
     client = logged_in_client()
     project_name = f"自测项目-{uuid4().hex[:8]}"
 
-    create_resp = client.post("/api/v1/projects", json=make_payload(project_name))
+    create_request_id = f"test-project-create-{uuid4().hex[:8]}"
+    create_resp = client.post(
+        "/api/v1/projects",
+        json=make_payload(project_name),
+        headers={"x-request-id": create_request_id},
+    )
 
     assert create_resp.status_code == 200
+    assert create_resp.headers["x-request-id"] == create_request_id
+    assert create_resp.json()["request_id"] == create_request_id
     created = create_resp.json()["data"]
     assert re.fullmatch(r"PRJ-\d{8}-\d{4,}", created["project_code"])
     assert created["project_name"] == project_name
@@ -224,8 +231,15 @@ def test_project_create_detail_list_and_duplicate_guard() -> None:
         "reject",
     ]
 
-    duplicate_resp = client.post("/api/v1/projects", json=make_payload(project_name))
+    duplicate_request_id = f"test-project-duplicate-{uuid4().hex[:8]}"
+    duplicate_resp = client.post(
+        "/api/v1/projects",
+        json=make_payload(project_name),
+        headers={"x-request-id": duplicate_request_id},
+    )
     assert duplicate_resp.status_code == 400
+    assert duplicate_resp.headers["x-request-id"] == duplicate_request_id
+    assert duplicate_resp.json()["request_id"] == duplicate_request_id
     assert duplicate_resp.json()["code"] == "DUPLICATE"
     with SessionLocal() as db:
         audit_results = list(
@@ -247,6 +261,7 @@ def test_project_create_detail_list_and_duplicate_guard() -> None:
         )
     assert audit_results == ["success", "failure"]
     assert failure_audit is not None
+    assert failure_audit.request_id == duplicate_request_id
     assert failure_audit.error_code == "DUPLICATE"
     assert failure_audit.error_message == "项目名称已存在，请使用其他名称"
 

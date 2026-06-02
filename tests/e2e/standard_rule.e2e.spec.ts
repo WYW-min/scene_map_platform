@@ -70,6 +70,9 @@ type RolePage = {
   page: Page
 }
 
+const DATA_SOURCE_FIELDS_TIMEOUT_MS = 15_000
+const CLEANUP_REQUEST_TIMEOUT_MS = 10_000
+
 async function unwrapOk<T>(response: APIResponse): Promise<T> {
   const body = (await response.json()) as ApiEnvelope<T>
   expect(
@@ -95,6 +98,14 @@ async function getJson<T>(request: APIRequestContext, path: string): Promise<T> 
   return unwrapOk<T>(await request.get(path))
 }
 
+async function getJsonWithTimeout<T>(
+  request: APIRequestContext,
+  path: string,
+  timeoutMs: number,
+): Promise<T> {
+  return unwrapOk<T>(await request.get(path, { timeout: timeoutMs }))
+}
+
 async function postJson<T>(request: APIRequestContext, path: string, data?: unknown): Promise<T> {
   return unwrapOk<T>(await request.post(path, { data }))
 }
@@ -114,15 +125,7 @@ async function buildProjectPayload(request: APIRequestContext, runId: number) {
   const owners = await getJson<OwnerOption[]>(request, '/api/v1/projects/owners')
   const owner = owners.find((item) => item.display_name.includes('运营')) ?? owners[0]
   expect(owner, '至少需要一个项目负责人候选').toBeTruthy()
-  const dataSources = await getJson<DataSourceOption[]>(request, '/api/v1/projects/data-sources')
-  const dataSource =
-    dataSources.find((item) => item.source_table === 'ODS_print_records') ?? dataSources[0]
-  const fields = await getJson<DataSourceField[]>(
-    request,
-    `/api/v1/projects/data-source-fields?source_identifier=${encodeURIComponent(
-      dataSource.source_table,
-    )}`,
-  )
+  const { dataSource, fields } = await pickDataSourceWithFields(request)
   const displayFields = fields.slice(0, 2)
   const annotationField =
     fields.find((item) => item.source_field_name === 'pred_industry') ?? fields[2]
@@ -158,6 +161,49 @@ async function buildProjectPayload(request: APIRequestContext, runId: number) {
       { result_name: '待定', sort_order: 2 },
       { result_name: '不通过', sort_order: 3 },
     ],
+  }
+}
+
+async function pickDataSourceWithFields(
+  request: APIRequestContext,
+): Promise<{ dataSource: DataSourceOption; fields: DataSourceField[] }> {
+  const dataSources = await getJson<DataSourceOption[]>(request, '/api/v1/projects/data-sources')
+  expect(dataSources.length, '至少需要一个 ClickHouse 数据源').toBeGreaterThan(0)
+  const preferred = dataSources.find((item) => item.source_table === 'ODS_print_records')
+  const candidates = preferred
+    ? [preferred, ...dataSources.filter((item) => item !== preferred)]
+    : dataSources
+  const errors: string[] = []
+
+  for (const dataSource of candidates) {
+    const path = `/api/v1/projects/data-source-fields?source_identifier=${encodeURIComponent(
+      dataSource.source_table,
+    )}`
+    try {
+      const fields = await getJsonWithTimeout<DataSourceField[]>(
+        request,
+        path,
+        DATA_SOURCE_FIELDS_TIMEOUT_MS,
+      )
+      if (fields.length >= 3) return { dataSource, fields }
+      errors.push(`${dataSource.source_table}: 字段数量不足 ${fields.length}`)
+    } catch (error) {
+      errors.push(`${dataSource.source_table}: ${errorMessage(error)}`)
+    }
+  }
+
+  throw new Error(`ClickHouse 数据源没有可用于标准规则 E2E 的字段元信息：${errors.join('；')}`)
+}
+
+function errorMessage(error: unknown) {
+  return error instanceof Error ? error.message : String(error)
+}
+
+async function bestEffort(action: () => Promise<unknown>) {
+  try {
+    await action()
+  } catch {
+    // Cleanup is best-effort so teardown noise does not hide the real assertion result.
   }
 }
 
@@ -263,21 +309,44 @@ function buildRulePayload(
 
 async function cleanupRule(request: APIRequestContext, ruleId: number | undefined) {
   if (!ruleId) return
-  await request.post(`/api/v1/rules/${ruleId}/offline`, { failOnStatusCode: false })
-  await request.post(`/api/v1/rules/${ruleId}/delete`, { failOnStatusCode: false })
+  await bestEffort(() =>
+    request.post(`/api/v1/rules/${ruleId}/offline`, {
+      failOnStatusCode: false,
+      timeout: CLEANUP_REQUEST_TIMEOUT_MS,
+    }),
+  )
+  await bestEffort(() =>
+    request.post(`/api/v1/rules/${ruleId}/delete`, {
+      failOnStatusCode: false,
+      timeout: CLEANUP_REQUEST_TIMEOUT_MS,
+    }),
+  )
 }
 
 async function cleanupScene(request: APIRequestContext, level3Id: number | undefined) {
   if (!level3Id) return
-  await request.post(`/api/v1/scene-categories/level-3/${level3Id}/delete`, {
-    failOnStatusCode: false,
-  })
+  await bestEffort(() =>
+    request.post(`/api/v1/scene-categories/level-3/${level3Id}/delete`, {
+      failOnStatusCode: false,
+      timeout: CLEANUP_REQUEST_TIMEOUT_MS,
+    }),
+  )
 }
 
 async function cleanupProject(request: APIRequestContext, projectId: number | undefined) {
   if (!projectId) return
-  await request.post(`/api/v1/projects/${projectId}/disable`, { failOnStatusCode: false })
-  await request.post(`/api/v1/projects/${projectId}/delete`, { failOnStatusCode: false })
+  await bestEffort(() =>
+    request.post(`/api/v1/projects/${projectId}/disable`, {
+      failOnStatusCode: false,
+      timeout: CLEANUP_REQUEST_TIMEOUT_MS,
+    }),
+  )
+  await bestEffort(() =>
+    request.post(`/api/v1/projects/${projectId}/delete`, {
+      failOnStatusCode: false,
+      timeout: CLEANUP_REQUEST_TIMEOUT_MS,
+    }),
+  )
 }
 
 test('标准规则库完整链路和角色权限', async ({ browser }) => {
@@ -412,7 +481,7 @@ test('标准规则库完整链路和角色权限', async ({ browser }) => {
     await cleanupRule(adminRole.page.request, rule?.id)
     await cleanupScene(adminRole.page.request, scene?.level_3_id)
     await cleanupProject(adminRole.page.request, project?.id)
-    await Promise.all([
+    await Promise.allSettled([
       adminRole.context.close(),
       operatorRole.context.close(),
       generalRole.context.close(),

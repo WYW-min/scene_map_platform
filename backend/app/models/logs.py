@@ -6,6 +6,7 @@ from sqlalchemy import BigInteger, DateTime, Index, Integer, String, Text, Uniqu
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db import Base
+from app.domains.enums import AuditOperationResult
 from app.models.time import utc_now
 
 
@@ -38,7 +39,12 @@ class AuditOperationLog(Base):
     actor_uid: Mapped[str] = mapped_column(String(128), default="", nullable=False, comment="操作人外部UID")
     actor_name: Mapped[str] = mapped_column(String(120), default="", nullable=False, comment="操作人名称")
     actor_role_codes: Mapped[str] = mapped_column(Text, default="", nullable=False, comment="操作人角色编码，按逗号分隔")
-    result: Mapped[str] = mapped_column(String(32), default="success", nullable=False, comment="操作结果")
+    result: Mapped[str] = mapped_column(
+        String(32),
+        default=AuditOperationResult.SUCCESS.value,
+        nullable=False,
+        comment="操作结果",
+    )
     error_code: Mapped[str] = mapped_column(String(64), default="", nullable=False, comment="错误编码")
     error_message: Mapped[str] = mapped_column(Text, default="", nullable=False, comment="错误信息")
     client_ip: Mapped[str] = mapped_column(String(64), default="", nullable=False, comment="客户端IP")

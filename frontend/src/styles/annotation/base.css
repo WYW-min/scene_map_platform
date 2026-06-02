@@ -30,7 +30,7 @@
 
 .annotation-filter-band {
   display: grid;
-  grid-template-columns: repeat(3, minmax(160px, 1fr)) auto;
+  grid-template-columns: repeat(4, minmax(150px, 1fr)) auto;
   gap: 18px 20px;
   align-items: end;
 }
@@ -104,6 +104,41 @@
   flex-wrap: wrap;
 }
 
+.annotation-toolbar-actions,
+.annotation-modal-footer-actions,
+.annotation-modal-footer-left,
+.annotation-modal-footer-right {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.annotation-toolbar-actions {
+  justify-content: flex-end;
+}
+
+.annotation-toolbar-actions .ant-btn,
+.annotation-modal-footer-actions .ant-btn {
+  min-width: 88px;
+  height: 34px;
+  border-radius: 8px;
+  font-weight: 650;
+}
+
+.annotation-toolbar-actions .ant-btn-primary,
+.annotation-modal-footer-actions .ant-btn-primary {
+  min-width: 104px;
+}
+
+.annotation-modal-footer-actions {
+  width: 100%;
+  justify-content: space-between;
+}
+
+.annotation-modal-footer-right {
+  justify-content: flex-end;
+}
+
 .annotation-pagination,
 .annotation-drawer-pagination {
   display: flex;
@@ -119,7 +154,7 @@
 
 .annotation-form-grid label,
 .annotation-transfer-field,
-.annotation-quality-reason {
+.annotation-quality-remark {
   display: flex;
   min-width: 0;
   flex-direction: column;

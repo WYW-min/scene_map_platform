@@ -123,8 +123,45 @@ def normalize_application_user_resources(users: Any, *, provider: str) -> list[d
     return result
 
 
+def infer_internal_role_code(item: Mapping[str, Any]) -> str:
+    values = [
+        str(item.get(key) or "").strip()
+        for key in ("code", "role_code", "uid", "name", "role_name", "title")
+    ]
+    for value in values:
+        if not value:
+            continue
+        normalized = value.lower().replace("-", "_")
+        if normalized in {"general", "scene_map.general", "role.scene_map.general"}:
+            return "general"
+        if normalized.endswith((".general", "_general")) or "通用" in value:
+            return "general"
+        if normalized in {"operator", "scene_map.operator", "role.scene_map.operator"}:
+            return "operator"
+        if normalized.endswith((".operator", "_operator")) or "运营" in value:
+            return "operator"
+        if normalized in {"admin", "administrator", "scene_map.admin", "role.scene_map.admin"}:
+            return "admin"
+        if normalized.endswith((".admin", "_admin")) or "管理员" in value:
+            return "admin"
+    return ""
+
+
+def normalize_role_resource(item: Mapping[str, Any]) -> dict:
+    result = dict(item)
+    raw_code = str(result.get("code") or "").strip()
+    internal_code = infer_internal_role_code(result)
+    if internal_code:
+        if raw_code and raw_code != internal_code:
+            result.setdefault("raw_code", raw_code)
+        result["code"] = internal_code
+    elif raw_code:
+        result["code"] = raw_code
+    return result
+
+
 def normalize_role_resources(roles: Any) -> list[dict]:
-    return _dict_items(roles)
+    return [normalize_role_resource(item) for item in _dict_items(roles)]
 
 
 def normalize_menu_resource(item: Mapping[str, Any]) -> dict:
@@ -161,6 +198,19 @@ def extract_api_items(data: Any) -> list[dict]:
     return _dict_items(data)
 
 
+def explicit_api_code(item: Mapping[str, Any]) -> str:
+    for key in ("code", "resource_code", "permission_code"):
+        code = str(item.get(key) or "").strip()
+        if code.startswith("api."):
+            return code
+    uid = str(item.get("uid") or "").strip()
+    if uid.startswith("api."):
+        return uid
+    if uid.startswith("IAM-api."):
+        return uid.removeprefix("IAM-")
+    return ""
+
+
 def normalize_api_resource(item: Mapping[str, Any]) -> dict:
     result = dict(item)
     method = normalize_http_method(result.get("method"))
@@ -169,6 +219,14 @@ def normalize_api_resource(item: Mapping[str, Any]) -> dict:
         result["method"] = method
     if route:
         result["route"] = route
+    code = explicit_api_code(result)
+    if code:
+        result["code"] = code
+        for internal in API_RESOURCES.values():
+            if internal["code"] == code:
+                result.setdefault("name", internal["name"])
+                return result
+        return result
     api_key = API_KEY_BY_METHOD_ROUTE.get((method, route))
     if api_key is None:
         uid = str(result.get("uid") or "")

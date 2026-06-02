@@ -37,3 +37,13 @@ export function loginUrl(roleCode: string, nextPath: string): string {
 export function redirectToLogin(roleCode: string, nextPath: string): void {
   window.location.href = loginUrl(roleCode, nextPath)
 }
+
+export function localLoginUrl(nextPath: string): string {
+  const params = new URLSearchParams()
+  params.set('next', nextPath || '/information')
+  return `/login?${params.toString()}`
+}
+
+export function redirectToLocalLogin(nextPath: string): void {
+  window.location.href = localLoginUrl(nextPath)
+}

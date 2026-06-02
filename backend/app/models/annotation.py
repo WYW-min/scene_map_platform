@@ -3,7 +3,7 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Any
 
-from sqlalchemy import JSON, Boolean, DateTime, ForeignKey, Index, Integer, String, Text, UniqueConstraint
+from sqlalchemy import JSON, Boolean, DateTime, Float, ForeignKey, Index, Integer, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db import Base
@@ -184,3 +184,32 @@ class AnnotationTaskResult(Base):
     remark: Mapped[str] = mapped_column(Text, default="", nullable=False, comment="备注")
     is_current: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False, comment="是否当前有效记录")
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utc_now, nullable=False, comment="创建时间")
+
+
+class AnnotationQualitySnapshot(Base):
+    __tablename__ = "scm_annotation_quality_snapshot"
+    __table_args__ = (
+        Index("ix_scm_annotation_quality_snapshot_batch", "batch_id", "id"),
+        Index("ix_scm_annotation_quality_snapshot_operated", "operated_at"),
+        {"comment": "标注批次质检结果快照表"},
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True, comment="主键ID")
+    batch_id: Mapped[int] = mapped_column(
+        ForeignKey("scm_annotation_batch.id", ondelete="CASCADE"),
+        nullable=False,
+        comment="关联批次ID",
+    )
+    batch_code: Mapped[str] = mapped_column(String(80), default="", nullable=False, comment="批次业务编号")
+    quality_result: Mapped[str] = mapped_column(String(32), nullable=False, comment="批次级质检结果")
+    package_total: Mapped[int] = mapped_column(Integer, default=0, nullable=False, comment="质检包数量")
+    reviewed_count: Mapped[int] = mapped_column(Integer, default=0, nullable=False, comment="已质检数量")
+    pass_count: Mapped[int] = mapped_column(Integer, default=0, nullable=False, comment="单条质检通过数量")
+    fail_count: Mapped[int] = mapped_column(Integer, default=0, nullable=False, comment="单条质检不通过数量")
+    pass_rate: Mapped[float] = mapped_column(Float, default=0, nullable=False, comment="单条质检合格率")
+    remark: Mapped[str] = mapped_column(Text, default="", nullable=False, comment="质检备注")
+    display_fields: Mapped[list[dict[str, Any]]] = mapped_column(JSON, nullable=False, comment="展示字段快照")
+    items: Mapped[list[dict[str, Any]]] = mapped_column(JSON, nullable=False, comment="质检包明细快照")
+    operated_by_id: Mapped[str] = mapped_column(String(128), default="", nullable=False, comment="质检操作人ID")
+    operated_by: Mapped[str] = mapped_column(String(80), default="", nullable=False, comment="质检操作人")
+    operated_at: Mapped[datetime] = mapped_column(DateTime, default=utc_now, nullable=False, comment="质检操作时间")

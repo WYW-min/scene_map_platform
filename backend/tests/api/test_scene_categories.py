@@ -24,7 +24,7 @@ from app.models.projects import (
     SceneCategoryTertiary,
 )
 from app.models.auth import AuthUserSnapshot
-from app.services.scene_categories import clear_scene_category_import_batches
+from app.services.scene_category import clear_scene_category_import_batches
 
 PROJECT_PREFIX = "场景自测项目-"
 IMPORT_TEMPLATE_HEADERS = [
@@ -275,6 +275,7 @@ def test_create_scene_category_with_existing_path_and_duplicate_guard() -> None:
     assert created["level_2_id"] == first["level_2_id"]
     assert created["level_3_name"] == "发票开具"
 
+    duplicate_request_id = f"test-scene-duplicate-{uuid4().hex[:8]}"
     duplicate_resp = client.post(
         "/api/v1/scene-categories",
         json={
@@ -287,9 +288,23 @@ def test_create_scene_category_with_existing_path_and_duplicate_guard() -> None:
             "area": "中国大陆",
             "remark": "",
         },
+        headers={"x-request-id": duplicate_request_id},
     )
     assert duplicate_resp.status_code == 400
+    assert duplicate_resp.headers["x-request-id"] == duplicate_request_id
+    assert duplicate_resp.json()["request_id"] == duplicate_request_id
     assert duplicate_resp.json()["code"] == "DUPLICATE"
+    with SessionLocal() as db:
+        failure_audit = db.scalar(
+            select(AuditOperationLog).where(
+                AuditOperationLog.project_id == project["id"],
+                AuditOperationLog.operation_code == "scene.create",
+                AuditOperationLog.result == "failure",
+                AuditOperationLog.request_id == duplicate_request_id,
+            )
+        )
+    assert failure_audit is not None
+    assert failure_audit.error_code == "DUPLICATE"
 
 
 def test_edit_and_delete_level_3() -> None:

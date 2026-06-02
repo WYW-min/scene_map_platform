@@ -8,7 +8,7 @@ from app.schemas.annotation import AnnotationOverview, AnnotationOverviewMetric
 from app.services.annotation.context import AnnotationContext
 from app.services.annotation.read_models import is_pass_record, rate
 from app.services.annotation.types import INVALID_PREDICTION_VALUES
-from app.services.projects import ProjectActor
+from app.services.project import ProjectActor
 
 
 class AnnotationOverviewService:

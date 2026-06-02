@@ -19,14 +19,15 @@ from app.models.rules import StandardRule
 from app.repositories.standard_rules import RuleCategoryPathRecord
 from app.schemas.projects import DataSourceField
 from app.schemas.standard_rules import ImportErrorItem, ImportWarningItem, StandardRuleImportRow, StandardRuleItemPayload
-from app.services.audit_logs import AuditLogService, AuditRequestContext
+from app.services.platform.audit_logs import AuditLogService, AuditRequestContext
 from app.services.imports import (
     ImportBatchStore,
     build_excel_import_template,
     build_import_result,
     read_excel_import_frame,
 )
-from app.services.projects import ProjectActor, ProjectService
+from app.services.project import ProjectActor, ProjectService
+from app.services.standard_rule.audit import record_rule_audit, rule_operation
 from app.services.standard_rule.import_columns import (
     IMPORT_ADDITIONAL_NOTES,
     IMPORT_ALL_ROW_REQUIRED_HEADERS,
@@ -157,12 +158,15 @@ class StandardRuleImportService:
                 normalized_items = self.owner._normalize_rule_items(first.project.id, payload_items)
                 version = self.owner._create_version(rule, version_no=1, items=normalized_items, actor=actor)
                 rule.current_version_id = version.id
-                self.owner._record_rule_audit(
+                record_rule_audit(
+                    self.db,
                     rule,
                     first.project,
-                    operation_code="rule.import.create",
-                    operation_name="导入标准规则",
-                    operation_type="import",
+                    operation=rule_operation(
+                        operation_code="rule.import.create",
+                        operation_name="导入标准规则",
+                        operation_type="import",
+                    ),
                     actor=actor,
                     request_context=request_context,
                 )

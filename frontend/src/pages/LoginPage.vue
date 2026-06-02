@@ -2,7 +2,7 @@
 import { computed, onMounted, ref } from 'vue'
 import { useRoute } from 'vue-router'
 import { CrownOutlined, LoginOutlined, TeamOutlined, UserOutlined } from '@ant-design/icons-vue'
-import { fetchLoginOptions, loginUrl, redirectToLogin, type LoginRoleOption } from '../api/auth'
+import { fetchLoginOptions, redirectToLogin, type LoginRoleOption } from '../api/auth'
 
 const route = useRoute()
 const loading = ref(true)
@@ -73,16 +73,6 @@ function startLogin(roleCode: string) {
           </button>
         </div>
       </a-spin>
-
-      <a-button
-        v-if="!loading && roles.length === 0"
-        type="primary"
-        class="login-unified-button"
-        :href="loginUrl('', nextPath)"
-      >
-        <template #icon><LoginOutlined /></template>
-        统一认证登录
-      </a-button>
 
     </div>
   </section>

@@ -33,6 +33,30 @@ class AnnotationBatchStatus(StrEnum):
 class AnnotationTaskStatus(StrEnum):
     UNANNOTATED = "unannotated"
     ANNOTATED = "annotated"
+    REJECTED = "rejected"
+
+
+class AnnotationConditionType(StrEnum):
+    SAMPLE = "sample"
+    ASSIGNMENT = "assignment"
+
+
+class AnnotationTaskAssignmentOperationType(StrEnum):
+    PUBLISH_ASSIGN = "publish_assign"
+    PUBLISH_ASSIGN_DEFAULT = "publish_assign_default"
+    TRANSFER = "transfer"
+    BATCH_TRANSFER = "batch_transfer"
+
+
+class AnnotationQualityResult(StrEnum):
+    PASSED = "passed"
+    REJECTED = "rejected"
+
+
+class AnnotationQualityDecision(StrEnum):
+    PENDING = "pending"
+    PASS = "pass"
+    FAIL = "fail"
 
 
 class LogicRelation(StrEnum):
@@ -78,6 +102,47 @@ class RuntimeHealthStatus(StrEnum):
     STOPPED = "stopped"
 
 
+class AuditOperationResult(StrEnum):
+    SUCCESS = "success"
+    FAILURE = "failure"
+
+
+class AuditOperationType(StrEnum):
+    CREATE = "create"
+    UPDATE = "update"
+    DELETE = "delete"
+    IMPORT = "import"
+    PUBLISH = "publish"
+    OFFLINE = "offline"
+    ENABLE = "enable"
+    DISABLE = "disable"
+    CLOSE = "close"
+    TRANSFER = "transfer"
+    ANNOTATE = "annotate"
+    COMPLETE = "complete"
+    QUALITY = "quality"
+    REJECT = "reject"
+
+
+class AuditTargetType(StrEnum):
+    PROJECT = "project"
+    SCENE_CATEGORY_PURPOSE = "scene_category_purpose"
+    SCENE_CATEGORY_IMPORT = "scene_category_import"
+    STANDARD_RULE = "standard_rule"
+    STANDARD_RULE_IMPORT = "standard_rule_import"
+    ANNOTATION_BATCH = "annotation_batch"
+    ANNOTATION_TASK = "annotation_task"
+    ANNOTATION_QUALITY = "annotation_quality"
+
+
+class AuditModuleCode(StrEnum):
+    INFORMATION_PROJECT = "information.project"
+    INFORMATION_SCENE = "information.scene"
+    STANDARD_RULE = "standard.rule"
+    ANNOTATION_OVERVIEW = "annotation.overview"
+    ANNOTATION_MANAGEMENT = "annotation.management"
+
+
 PROJECT_STATUS_OPTIONS = (
     EnumOption(ProjectStatus.ENABLED.value, "启用"),
     EnumOption(ProjectStatus.DISABLED.value, "停用"),
@@ -111,10 +176,54 @@ ANNOTATION_BATCH_STATUS_LABELS = {
 ANNOTATION_TASK_STATUS_OPTIONS = (
     EnumOption(AnnotationTaskStatus.UNANNOTATED.value, "未标注"),
     EnumOption(AnnotationTaskStatus.ANNOTATED.value, "已标注"),
+    EnumOption(AnnotationTaskStatus.REJECTED.value, "已打回"),
 )
 
 ANNOTATION_TASK_STATUS_LABELS = {
     item.value: item.label for item in ANNOTATION_TASK_STATUS_OPTIONS
+}
+
+ANNOTATION_CONDITION_TYPE_OPTIONS = (
+    EnumOption(AnnotationConditionType.SAMPLE.value, "样本筛选条件"),
+    EnumOption(AnnotationConditionType.ASSIGNMENT.value, "任务分配条件"),
+)
+
+ANNOTATION_CONDITION_TYPE_LABELS = {
+    item.value: item.label for item in ANNOTATION_CONDITION_TYPE_OPTIONS
+}
+
+ANNOTATION_TASK_ASSIGNMENT_OPERATION_TYPE_OPTIONS = (
+    EnumOption(AnnotationTaskAssignmentOperationType.PUBLISH_ASSIGN.value, "发布分配"),
+    EnumOption(
+        AnnotationTaskAssignmentOperationType.PUBLISH_ASSIGN_DEFAULT.value,
+        "发布默认分配",
+    ),
+    EnumOption(AnnotationTaskAssignmentOperationType.TRANSFER.value, "转交"),
+    EnumOption(AnnotationTaskAssignmentOperationType.BATCH_TRANSFER.value, "批量转交"),
+)
+
+ANNOTATION_TASK_ASSIGNMENT_OPERATION_TYPE_LABELS = {
+    item.value: item.label for item in ANNOTATION_TASK_ASSIGNMENT_OPERATION_TYPE_OPTIONS
+}
+
+ANNOTATION_QUALITY_RESULT_OPTIONS = (
+    EnumOption(AnnotationQualityResult.PASSED.value, "质检通过"),
+    EnumOption(AnnotationQualityResult.REJECTED.value, "质检打回"),
+)
+
+ANNOTATION_QUALITY_RESULT_LABELS = {
+    item.value: item.label for item in ANNOTATION_QUALITY_RESULT_OPTIONS
+}
+
+ANNOTATION_QUALITY_DECISION_OPTIONS = (
+    EnumOption(AnnotationQualityDecision.PENDING.value, "待定"),
+    EnumOption(AnnotationQualityDecision.PASS.value, "通过"),
+    EnumOption(AnnotationQualityDecision.FAIL.value, "不通过"),
+)
+
+ANNOTATION_QUALITY_DECISION_LABELS = {
+    **{item.value: item.label for item in ANNOTATION_QUALITY_DECISION_OPTIONS},
+    "": "待定",
 }
 
 LOGIC_RELATION_OPTIONS = (
@@ -167,3 +276,60 @@ RUNTIME_HEALTH_STATUS_OPTIONS = (
     EnumOption(RuntimeHealthStatus.UNHEALTHY.value, "异常"),
     EnumOption(RuntimeHealthStatus.STOPPED.value, "已停止"),
 )
+
+AUDIT_OPERATION_RESULT_OPTIONS = (
+    EnumOption(AuditOperationResult.SUCCESS.value, "成功"),
+    EnumOption(AuditOperationResult.FAILURE.value, "失败"),
+)
+
+AUDIT_OPERATION_RESULT_LABELS = {
+    item.value: item.label for item in AUDIT_OPERATION_RESULT_OPTIONS
+}
+
+AUDIT_OPERATION_TYPE_OPTIONS = (
+    EnumOption(AuditOperationType.CREATE.value, "新建"),
+    EnumOption(AuditOperationType.UPDATE.value, "编辑"),
+    EnumOption(AuditOperationType.DELETE.value, "删除"),
+    EnumOption(AuditOperationType.IMPORT.value, "导入"),
+    EnumOption(AuditOperationType.PUBLISH.value, "发布"),
+    EnumOption(AuditOperationType.OFFLINE.value, "下线"),
+    EnumOption(AuditOperationType.ENABLE.value, "启用"),
+    EnumOption(AuditOperationType.DISABLE.value, "停用"),
+    EnumOption(AuditOperationType.CLOSE.value, "关闭"),
+    EnumOption(AuditOperationType.TRANSFER.value, "转交"),
+    EnumOption(AuditOperationType.ANNOTATE.value, "标注"),
+    EnumOption(AuditOperationType.COMPLETE.value, "完成"),
+    EnumOption(AuditOperationType.QUALITY.value, "质检"),
+    EnumOption(AuditOperationType.REJECT.value, "打回"),
+)
+
+AUDIT_OPERATION_TYPE_LABELS = {
+    item.value: item.label for item in AUDIT_OPERATION_TYPE_OPTIONS
+}
+
+AUDIT_TARGET_TYPE_OPTIONS = (
+    EnumOption(AuditTargetType.PROJECT.value, "项目"),
+    EnumOption(AuditTargetType.SCENE_CATEGORY_PURPOSE.value, "场景分类"),
+    EnumOption(AuditTargetType.SCENE_CATEGORY_IMPORT.value, "场景分类导入"),
+    EnumOption(AuditTargetType.STANDARD_RULE.value, "标准规则"),
+    EnumOption(AuditTargetType.STANDARD_RULE_IMPORT.value, "标准规则导入"),
+    EnumOption(AuditTargetType.ANNOTATION_BATCH.value, "标注批次"),
+    EnumOption(AuditTargetType.ANNOTATION_TASK.value, "标注任务"),
+    EnumOption(AuditTargetType.ANNOTATION_QUALITY.value, "标注质检"),
+)
+
+AUDIT_TARGET_TYPE_LABELS = {
+    item.value: item.label for item in AUDIT_TARGET_TYPE_OPTIONS
+}
+
+AUDIT_MODULE_CODE_OPTIONS = (
+    EnumOption(AuditModuleCode.INFORMATION_PROJECT.value, "信息配置-项目信息"),
+    EnumOption(AuditModuleCode.INFORMATION_SCENE.value, "信息配置-场景信息"),
+    EnumOption(AuditModuleCode.STANDARD_RULE.value, "标准规则库"),
+    EnumOption(AuditModuleCode.ANNOTATION_OVERVIEW.value, "数据标注-数据概览"),
+    EnumOption(AuditModuleCode.ANNOTATION_MANAGEMENT.value, "数据标注-标注管理"),
+)
+
+AUDIT_MODULE_CODE_LABELS = {
+    item.value: item.label for item in AUDIT_MODULE_CODE_OPTIONS
+}

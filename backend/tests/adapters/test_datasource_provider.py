@@ -12,7 +12,7 @@ from app.adapters.datasource import (
     get_data_source_provider,
 )
 from app.core.config import settings
-from app.services.projects import ProjectService
+from app.services.project import ProjectService
 
 
 class FakeDataSourceProvider(DataSourceProvider):

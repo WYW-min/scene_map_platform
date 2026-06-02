@@ -96,8 +96,20 @@ class AnnotationQualityPackageRequest(BaseModel):
     conditions: list[AnnotationConditionPayload] = Field(default_factory=list)
 
 
+class AnnotationQualityReviewItem(BaseModel):
+    task_id: int
+    decision: str = Field(default="", max_length=16)
+
+
+class AnnotationQualitySaveRequest(BaseModel):
+    remark: str = Field(default="", max_length=1000)
+    reviews: list[AnnotationQualityReviewItem] = Field(default_factory=list)
+
+
 class AnnotationQualityRejectRequest(BaseModel):
     reason: str = Field(default="", max_length=1000)
+    remark: str = Field(default="", max_length=1000)
+    reviews: list[AnnotationQualityReviewItem] = Field(default_factory=list)
 
 
 class AnnotationCondition(BaseModel):
@@ -128,6 +140,8 @@ class AnnotationBatchListItem(BaseModel):
     my_task_total: int = 0
     my_annotated_count: int = 0
     my_progress: int = 0
+    reject_count: int = 0
+    latest_reject_reason: str = ""
     annotator_count: int
     sample_condition_count: int
     sample_conditions: list[AnnotationCondition] = Field(default_factory=list)
@@ -143,9 +157,17 @@ class AnnotationBatchListItem(BaseModel):
     closed_at: datetime | None = None
 
 
+class AnnotationBatchFilterOption(BaseModel):
+    value: str
+    label: str
+
+
 class AnnotationBatchList(BaseModel):
     items: list[AnnotationBatchListItem]
     total: int
+    status_options: list[AnnotationBatchFilterOption] = Field(default_factory=list)
+    created_by_options: list[AnnotationBatchFilterOption] = Field(default_factory=list)
+    updated_by_options: list[AnnotationBatchFilterOption] = Field(default_factory=list)
 
 
 class AnnotationTaskListItem(BaseModel):

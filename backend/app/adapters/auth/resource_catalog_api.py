@@ -267,6 +267,20 @@ API_RESOURCES = {
         "route": "/api/v1/annotation/batches/{batch_id}/tasks",
         "name": "标注任务列表",
     },
+    "annotation_batch_assignment_summary": {
+        "uid": "api.annotation.batch.assignment_summary",
+        "code": "api.annotation.batch.assignment_summary",
+        "method": "GET",
+        "route": "/api/v1/annotation/batches/{batch_id}/assignment-summary",
+        "name": "标注批次分配统计",
+    },
+    "annotation_batch_assignment_preview": {
+        "uid": "api.annotation.batch.assignment_preview",
+        "code": "api.annotation.batch.assignment_preview",
+        "method": "POST",
+        "route": "/api/v1/annotation/batches/{batch_id}/assignment-preview",
+        "name": "标注批次发布预览",
+    },
     "annotation_batch_publish": {
         "uid": "api.annotation.batch.publish",
         "code": "api.annotation.batch.publish",
@@ -293,7 +307,14 @@ API_RESOURCES = {
         "code": "api.annotation.batch.complete",
         "method": "POST",
         "route": "/api/v1/annotation/batches/{batch_id}/complete-annotation",
-        "name": "标注完成",
+        "name": "批次标注完成",
+    },
+    "annotation_assignment_complete": {
+        "uid": "api.annotation.assignment.complete",
+        "code": "api.annotation.assignment.complete",
+        "method": "POST",
+        "route": "/api/v1/annotation/batches/{batch_id}/complete-assignment",
+        "name": "个人标注完成",
     },
     "annotation_batch_task_transfer": {
         "uid": "api.annotation.task.batch_transfer",
@@ -308,6 +329,20 @@ API_RESOURCES = {
         "method": "POST",
         "route": "/api/v1/annotation/batches/{batch_id}/quality/package",
         "name": "生成质检包",
+    },
+    "annotation_quality_package_count": {
+        "uid": "api.annotation.quality.package_count",
+        "code": "api.annotation.quality.package_count",
+        "method": "POST",
+        "route": "/api/v1/annotation/batches/{batch_id}/quality/package-count",
+        "name": "质检包数量计算",
+    },
+    "annotation_quality_detail": {
+        "uid": "api.annotation.quality.detail",
+        "code": "api.annotation.quality.detail",
+        "method": "GET",
+        "route": "/api/v1/annotation/batches/{batch_id}/quality/detail",
+        "name": "查看质检结果",
     },
     "annotation_quality_save": {
         "uid": "api.annotation.quality.save",

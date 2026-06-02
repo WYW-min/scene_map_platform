@@ -1,14 +1,18 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref, watch } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
+import { useRouter } from 'vue-router'
 import { Modal } from 'ant-design-vue'
 import {
   closeAnnotationBatch,
+  completeAnnotationAssignment,
   completeAnnotationBatch,
   deleteAnnotationBatch,
+  fetchAnnotationBatchDetail,
   fetchAnnotationBatchAssignmentSummary,
   fetchAnnotationBatches,
   fetchAnnotationOverview,
+  type AnnotationBatchScope,
+  type AnnotationBatchStatus,
   type AnnotationBatchAssignmentSummary,
   type AnnotationBatchListItem,
   type AnnotationOverview,
@@ -25,15 +29,19 @@ import AnnotationOverviewPanel from './annotation/AnnotationOverviewPanel.vue'
 import BatchAssignmentSummaryModal from './annotation/BatchAssignmentSummaryModal.vue'
 import BatchCreateModal from './annotation/BatchCreateModal.vue'
 import BatchPublishModal from './annotation/BatchPublishModal.vue'
+import QualityDetailModal from './annotation/QualityDetailModal.vue'
 import QualityModal from './annotation/QualityModal.vue'
 import { FIELD_KIND_LABELS, normalizeAnnotationFieldKind } from './annotation/conditionContract'
 import type { AnnotationBatchFilters, AnnotationFieldOption, TargetUserOption } from './annotation/types'
 
-type AnnotationEntryTab = 'overview' | 'management'
+type AnnotationPageMode = 'overview' | 'management'
+type BatchFilterOption<Value extends string = string> = { value: Value; label: string }
 
-const route = useRoute()
+const props = defineProps<{
+  mode: AnnotationPageMode
+}>()
+
 const router = useRouter()
-const activeTab = ref<AnnotationEntryTab>(normalizeEntryTab(route.query.tab))
 const projectContextReady = ref(false)
 const projectDetail = ref<ProjectDetail | null>(null)
 const ownerOptions = ref<TargetUserOption[]>([])
@@ -42,11 +50,16 @@ const overviewLoading = ref(false)
 const batchLoading = ref(false)
 const rows = ref<AnnotationBatchListItem[]>([])
 const total = ref(0)
+const batchStatusOptions = ref<BatchFilterOption<AnnotationBatchStatus>[]>([])
+const batchCreatedByOptions = ref<BatchFilterOption[]>([])
+const batchUpdatedByOptions = ref<BatchFilterOption[]>([])
+const batchScope = ref<AnnotationBatchScope>('all')
 const page = ref(1)
 const pageSize = ref(10)
 const createOpen = ref(false)
 const publishOpen = ref(false)
 const qualityOpen = ref(false)
+const qualityDetailOpen = ref(false)
 const assignmentSummaryOpen = ref(false)
 const assignmentSummaryLoading = ref(false)
 const assignmentSummary = ref<AnnotationBatchAssignmentSummary | null>(null)
@@ -58,7 +71,8 @@ const filters = reactive<AnnotationBatchFilters>({})
 const hasSelectedProject = computed(() => Boolean(currentProjectId.value && hasCurrentProject.value))
 const canCreate = computed(() => hasSelectedProject.value && hasButton('button.annotation.create'))
 const canPublish = computed(() => hasButton('button.annotation.publish'))
-const canComplete = computed(() => hasButton('button.annotation.complete'))
+const canCompleteBatch = computed(() => hasButton('button.annotation.batch.complete'))
+const canCompletePersonal = computed(() => hasButton('button.annotation.assignment.complete'))
 const canQuality = computed(() => hasButton('button.annotation.quality'))
 const canClose = computed(() => hasButton('button.annotation.close'))
 const canDelete = computed(() => hasButton('button.annotation.delete'))
@@ -93,17 +107,9 @@ const fieldOptions = computed<AnnotationFieldOption[]>(() => {
 
 onMounted(async () => {
   await loadProjectContext()
-  activeTab.value = normalizeEntryTab(route.query.tab)
   await reloadProjectScopedData()
   projectContextReady.value = true
 })
-
-watch(
-  () => route.query.tab,
-  (nextTab) => {
-    activeTab.value = normalizeEntryTab(nextTab)
-  },
-)
 
 watch(currentProjectId, async (nextProjectId, previousProjectId) => {
   if (!projectContextReady.value || nextProjectId === previousProjectId) return
@@ -112,9 +118,15 @@ watch(currentProjectId, async (nextProjectId, previousProjectId) => {
   await reloadProjectScopedData()
 })
 
-function normalizeEntryTab(value: unknown): AnnotationEntryTab {
-  return value === 'management' ? 'management' : 'overview'
-}
+watch(
+  () => props.mode,
+  async () => {
+    if (!projectContextReady.value) return
+    page.value = 1
+    resetTransientState()
+    await reloadProjectScopedData()
+  },
+)
 
 async function reloadProjectScopedData() {
   if (!hasSelectedProject.value || !currentProjectId.value) {
@@ -122,9 +134,14 @@ async function reloadProjectScopedData() {
     overview.value = null
     rows.value = []
     total.value = 0
+    clearBatchFilterOptions()
     return
   }
-  await Promise.all([loadProjectDetail(), loadOverview(), loadBatches(), loadOwners()])
+  if (props.mode === 'overview') {
+    await loadOverview()
+    return
+  }
+  await Promise.all([loadProjectDetail(), loadBatches(), loadOwners()])
 }
 
 async function loadProjectDetail() {
@@ -158,21 +175,52 @@ async function loadBatches() {
       projectId: currentProjectId.value,
       status: filters.status,
       createdBy: filters.createdBy?.trim() || undefined,
+      updatedBy: filters.updatedBy?.trim() || undefined,
       keyword: filters.keyword?.trim() || undefined,
+      scope: batchScope.value,
       page: page.value,
       pageSize: pageSize.value,
     })
     rows.value = data.items
     total.value = data.total
+    applyBatchFilterOptions(data)
   } finally {
     batchLoading.value = false
   }
 }
 
+function applyBatchFilterOptions(data: {
+  status_options?: BatchFilterOption<AnnotationBatchStatus>[]
+  created_by_options?: BatchFilterOption[]
+  updated_by_options?: BatchFilterOption[]
+}) {
+  batchStatusOptions.value = data.status_options ?? []
+  batchCreatedByOptions.value = data.created_by_options ?? []
+  batchUpdatedByOptions.value = data.updated_by_options ?? []
+}
+
+function clearBatchFilterOptions() {
+  batchStatusOptions.value = []
+  batchCreatedByOptions.value = []
+  batchUpdatedByOptions.value = []
+}
+
+async function refreshBatchFilterOptions() {
+  if (!currentProjectId.value) return
+  const data = await fetchAnnotationBatches({
+    projectId: currentProjectId.value,
+    page: 1,
+    pageSize: 1,
+  })
+  applyBatchFilterOptions(data)
+}
+
 function resetFilters() {
   filters.status = undefined
   filters.createdBy = undefined
+  filters.updatedBy = undefined
   filters.keyword = undefined
+  batchScope.value = 'all'
   page.value = 1
   void loadBatches()
 }
@@ -182,16 +230,51 @@ function resetTransientState() {
   createOpen.value = false
   publishOpen.value = false
   qualityOpen.value = false
+  qualityDetailOpen.value = false
   assignmentSummaryOpen.value = false
   assignmentSummary.value = null
 }
 
 async function reloadAfterMutation() {
-  await Promise.all([loadOverview(), loadBatches()])
+  await loadBatches()
+}
+
+async function refreshBatchRow(batchId: number) {
+  const updatedBatch = await fetchAnnotationBatchDetail(batchId)
+  rows.value = rows.value.map((item) => (item.id === batchId ? { ...item, ...updatedBatch } : item))
+  if (selectedBatch.value?.id === batchId) {
+    selectedBatch.value = { ...selectedBatch.value, ...updatedBatch }
+  }
+  return updatedBatch
+}
+
+async function refreshBatchAfterMutation(batchId: number) {
+  await Promise.all([refreshBatchRow(batchId), refreshBatchFilterOptions()])
+}
+
+async function handleBatchChanged(batchId?: number) {
+  if (!batchId) {
+    await reloadAfterMutation()
+    return
+  }
+  await refreshBatchAfterMutation(batchId)
+}
+
+async function removeBatchRow(batchId: number) {
+  rows.value = rows.value.filter((item) => item.id !== batchId)
+  total.value = Math.max(0, total.value - 1)
+  if (selectedBatch.value?.id === batchId) selectedBatch.value = null
+  await refreshBatchFilterOptions()
 }
 
 function handlePageChange(nextPage: number) {
   page.value = nextPage
+  void loadBatches()
+}
+
+function handleBatchScopeChange(scope: AnnotationBatchScope) {
+  batchScope.value = scope
+  page.value = 1
   void loadBatches()
 }
 
@@ -212,7 +295,7 @@ function openPublish(batch: AnnotationBatchListItem) {
   publishOpen.value = true
 }
 
-async function openBatchDetail(batchId: number, from: AnnotationEntryTab) {
+async function openBatchDetail(batchId: number, from: AnnotationPageMode) {
   await router.push({
     path: `/annotation/batches/${batchId}`,
     query: { from },
@@ -243,13 +326,20 @@ function openQuality(batch: AnnotationBatchListItem) {
   qualityOpen.value = true
 }
 
+function openQualityDetail(batch: AnnotationBatchListItem) {
+  selectedBatch.value = batch
+  qualityDetailOpen.value = true
+}
+
 function confirmComplete(batch: AnnotationBatchListItem) {
   const ownerOrAdmin = isBatchOwnerOrAdmin(batch)
-  if (!ownerOrAdmin && batch.my_task_total <= 0) {
+  const batchCompletion = ownerOrAdmin && canCompleteBatch.value
+  const personalCompletion = batch.my_task_total > 0 && canCompletePersonal.value
+  if (!batchCompletion && !personalCompletion) {
     feedback.warning('当前用户没有分配的标注任务，无法提交完成', { scope: 'annotation-complete' })
     return
   }
-  const content = ownerOrAdmin
+  const content = batchCompletion
     ? `确认提交“${batch.batch_name}”的批次标注完成？系统将校验全部任务。`
     : `确认提交“${batch.batch_name}”的个人标注完成？系统将校验分配给你的任务。`
   Modal.confirm({
@@ -259,13 +349,15 @@ function confirmComplete(batch: AnnotationBatchListItem) {
     cancelText: '取消',
     async onOk() {
       await runOnce(`annotation-complete-${batch.id}`, async () => {
-        const resp = await completeAnnotationBatch(batch.id)
+        const resp = batchCompletion
+          ? await completeAnnotationBatch(batch.id)
+          : await completeAnnotationAssignment(batch.id)
         if (resp.code !== 'OK') {
           feedback.error(resp.message, { scope: 'annotation-complete' })
           return
         }
         feedback.success(resp.data.batch_completed ? '批次已标注完成' : '个人任务已完成', { scope: 'annotation-complete' })
-        await reloadAfterMutation()
+        await refreshBatchAfterMutation(batch.id)
       })
     },
   })
@@ -282,7 +374,11 @@ function confirmClose(batch: AnnotationBatchListItem) {
     okText: '关闭',
     cancelText: '取消',
     async onOk() {
-      await runBatchAction(`annotation-close-${batch.id}`, async () => closeAnnotationBatch(batch.id))
+      await runBatchAction(
+        `annotation-close-${batch.id}`,
+        async () => closeAnnotationBatch(batch.id),
+        () => refreshBatchAfterMutation(batch.id),
+      )
     },
   })
 }
@@ -295,12 +391,20 @@ function confirmDelete(batch: AnnotationBatchListItem) {
     okType: 'danger',
     cancelText: '取消',
     async onOk() {
-      await runBatchAction(`annotation-delete-${batch.id}`, async () => deleteAnnotationBatch(batch.id))
+      await runBatchAction(
+        `annotation-delete-${batch.id}`,
+        async () => deleteAnnotationBatch(batch.id),
+        () => removeBatchRow(batch.id),
+      )
     },
   })
 }
 
-async function runBatchAction(key: string, action: () => Promise<{ code: string; message: string }>) {
+async function runBatchAction(
+  key: string,
+  action: () => Promise<{ code: string; message: string }>,
+  afterSuccess: () => Promise<void>,
+) {
   await runOnce(key, async () => {
     const resp = await action()
     if (resp.code !== 'OK') {
@@ -308,7 +412,7 @@ async function runBatchAction(key: string, action: () => Promise<{ code: string;
       return
     }
     feedback.success('操作已完成', { scope: key })
-    await reloadAfterMutation()
+    await afterSuccess()
   })
 }
 
@@ -335,46 +439,54 @@ function isBatchOwnerOrAdmin(batch: AnnotationBatchListItem) {
   <section class="page-shell scene-page annotation-page">
     <ModuleWelcomeHeader :user-name="annotationUserName" :date-text="welcomeDateText" />
 
-    <a-tabs v-model:active-key="activeTab" class="annotation-tabs">
-      <a-tab-pane key="overview" tab="数据概览">
-        <AnnotationOverviewPanel :overview="overview" :loading="overviewLoading" @open-batch="openOverviewBatch" />
-      </a-tab-pane>
+    <AnnotationOverviewPanel
+      v-if="mode === 'overview'"
+      :overview="overview"
+      :loading="overviewLoading"
+      @open-batch="openOverviewBatch"
+    />
 
-      <a-tab-pane key="management" tab="标注管理">
-        <AnnotationBatchManagement
-          :filters="filters"
-          :rows="rows"
-          :total="total"
-          :page="page"
-          :page-size="pageSize"
-          :loading="batchLoading"
-          :empty-text="emptyText"
-          :can-create="canCreate"
-          :can-publish="canPublish"
-          :can-complete="canComplete"
-          :can-quality="canQuality"
-          :can-close="canClose"
-          :can-delete="canDelete"
-          :current-user-id="currentTargetUser.user_id"
-          :is-admin="currentUserIsAdmin"
-          @update:status="(value) => handleFilterUpdate('status', value)"
-          @update:created-by="(value) => handleFilterUpdate('createdBy', value)"
-          @update:keyword="(value) => handleFilterUpdate('keyword', value)"
-          @query="loadBatches"
-          @reset="resetFilters"
-          @create="openCreate"
-          @reload="reloadProjectScopedData"
-          @page-change="handlePageChange"
-          @open-tasks="openTasks"
-          @open-assignment-summary="openAssignmentSummary"
-          @publish="openPublish"
-          @complete="confirmComplete"
-          @quality="openQuality"
-          @close="confirmClose"
-          @delete="confirmDelete"
-        />
-      </a-tab-pane>
-    </a-tabs>
+    <AnnotationBatchManagement
+      v-else
+      :filters="filters"
+      :rows="rows"
+      :total="total"
+      :page="page"
+      :page-size="pageSize"
+      :loading="batchLoading"
+      :empty-text="emptyText"
+      :status-options="batchStatusOptions"
+      :created-by-options="batchCreatedByOptions"
+      :updated-by-options="batchUpdatedByOptions"
+      :batch-scope="batchScope"
+      :can-create="canCreate"
+      :can-publish="canPublish"
+      :can-complete-batch="canCompleteBatch"
+      :can-complete-personal="canCompletePersonal"
+      :can-quality="canQuality"
+      :can-close="canClose"
+      :can-delete="canDelete"
+      :current-user-id="currentTargetUser.user_id"
+      :is-admin="currentUserIsAdmin"
+      @update:status="(value) => handleFilterUpdate('status', value)"
+      @update:created-by="(value) => handleFilterUpdate('createdBy', value)"
+      @update:updated-by="(value) => handleFilterUpdate('updatedBy', value)"
+      @update:keyword="(value) => handleFilterUpdate('keyword', value)"
+      @query="loadBatches"
+      @reset="resetFilters"
+      @create="openCreate"
+      @reload="reloadProjectScopedData"
+      @batch-scope-change="handleBatchScopeChange"
+      @page-change="handlePageChange"
+      @open-tasks="openTasks"
+      @open-assignment-summary="openAssignmentSummary"
+      @publish="openPublish"
+      @complete="confirmComplete"
+      @quality="openQuality"
+      @quality-detail="openQualityDetail"
+      @close="confirmClose"
+      @delete="confirmDelete"
+    />
 
     <BatchCreateModal
       v-model:open="createOpen"
@@ -393,7 +505,11 @@ function isBatchOwnerOrAdmin(batch: AnnotationBatchListItem) {
       v-model:open="qualityOpen"
       :batch="selectedBatch"
       :fields="fieldOptions"
-      @changed="reloadAfterMutation"
+      @changed="handleBatchChanged"
+    />
+    <QualityDetailModal
+      v-model:open="qualityDetailOpen"
+      :batch="selectedBatch"
     />
     <BatchPublishModal
       v-model:open="publishOpen"
@@ -401,7 +517,7 @@ function isBatchOwnerOrAdmin(batch: AnnotationBatchListItem) {
       :fields="fieldOptions"
       :users="ownerOptions"
       :current-user="currentTargetUser"
-      @published="reloadAfterMutation"
+      @published="handleBatchChanged"
     />
   </section>
 </template>

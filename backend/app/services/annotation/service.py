@@ -15,6 +15,7 @@ from app.schemas.annotation import (
     AnnotationOverview,
     AnnotationQualityPackageRequest,
     AnnotationQualityRejectRequest,
+    AnnotationQualitySaveRequest,
     AnnotationSampleCountRequest,
     AnnotationTaskDetail,
     AnnotationTaskList,
@@ -26,8 +27,8 @@ from app.services.annotation.context import AnnotationContext
 from app.services.annotation.overview import AnnotationOverviewService
 from app.services.annotation.quality import AnnotationQualityService
 from app.services.annotation.tasks import AnnotationTaskService
-from app.services.audit_logs import AuditRequestContext
-from app.services.projects import ProjectActor
+from app.services.platform.audit_logs import AuditRequestContext
+from app.services.project import ProjectActor
 
 
 class AnnotationService:
@@ -56,7 +57,9 @@ class AnnotationService:
         project_id: int,
         status: str | None,
         created_by: str | None,
+        updated_by: str | None,
         keyword: str | None,
+        scope: str,
         page: int,
         page_size: int,
         actor: ProjectActor,
@@ -65,7 +68,9 @@ class AnnotationService:
             project_id=project_id,
             status=status,
             created_by=created_by,
+            updated_by=updated_by,
             keyword=keyword,
+            scope=scope,
             page=page,
             page_size=page_size,
             actor=actor,
@@ -93,6 +98,7 @@ class AnnotationService:
         actor: ProjectActor,
         page: int,
         page_size: int,
+        scope: str = "all",
         sort_field: str | None = None,
         sort_order: str | None = None,
     ) -> AnnotationTaskList:
@@ -101,6 +107,7 @@ class AnnotationService:
             actor=actor,
             page=page,
             page_size=page_size,
+            scope=scope,
             sort_field=sort_field,
             sort_order=sort_order,
         )
@@ -148,14 +155,23 @@ class AnnotationService:
     ) -> dict[str, Any]:
         return self.tasks.transfer_tasks(batch_id, payload, actor=actor, request_context=request_context)
 
-    def complete_annotation(
+    def complete_batch_annotation(
         self,
         batch_id: int,
         *,
         actor: ProjectActor,
         request_context: AuditRequestContext | None = None,
     ) -> dict[str, Any]:
-        return self.tasks.complete_annotation(batch_id, actor=actor, request_context=request_context)
+        return self.tasks.complete_batch_annotation(batch_id, actor=actor, request_context=request_context)
+
+    def complete_assignment_annotation(
+        self,
+        batch_id: int,
+        *,
+        actor: ProjectActor,
+        request_context: AuditRequestContext | None = None,
+    ) -> dict[str, Any]:
+        return self.tasks.complete_assignment_annotation(batch_id, actor=actor, request_context=request_context)
 
     def close_batch(
         self,
@@ -184,14 +200,27 @@ class AnnotationService:
     ) -> dict[str, Any]:
         return self.quality.quality_package(batch_id, payload, actor=actor)
 
+    def quality_package_count(
+        self,
+        batch_id: int,
+        payload: AnnotationQualityPackageRequest,
+        *,
+        actor: ProjectActor,
+    ) -> dict[str, Any]:
+        return self.quality.quality_package_count(batch_id, payload, actor=actor)
+
+    def quality_detail(self, batch_id: int, *, actor: ProjectActor) -> dict[str, Any]:
+        return self.quality.quality_detail(batch_id, actor=actor)
+
     def quality_save(
         self,
         batch_id: int,
+        payload: AnnotationQualitySaveRequest | None = None,
         *,
         actor: ProjectActor,
         request_context: AuditRequestContext | None = None,
     ) -> dict[str, str]:
-        return self.quality.quality_save(batch_id, actor=actor, request_context=request_context)
+        return self.quality.quality_save(batch_id, payload, actor=actor, request_context=request_context)
 
     def quality_reject(
         self,

@@ -166,6 +166,7 @@ def _assert_module_permissions(
     menu_codes = _resource_codes(snapshot.menus)
     button_codes = _resource_codes(snapshot.buttons)
     api_codes = _resource_codes(snapshot.apis)
+    role_codes = _resource_codes(snapshot.roles)
     required_menu_codes = menu_codes_for_keys(module_spec.required_menu_keys)
     module_menu_code = MENU_RESOURCES[module_spec.menu_key]["code"]
     module_button_codes_value = module_button_codes(module_spec)
@@ -186,6 +187,9 @@ def _assert_module_permissions(
     forbidden_apis = module_api_codes_value & contract.forbidden_apis
 
     assert snapshot.user
+    assert contract.role_code in role_codes, (
+        f"认证中心角色未归一化为内部角色编码 {contract.role_code!r}: {sorted(role_codes)}"
+    )
     assert not (required_menu_codes - menu_codes), (
         f"认证中心缺少菜单权限: {sorted(required_menu_codes - menu_codes)}"
     )

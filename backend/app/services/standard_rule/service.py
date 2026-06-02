@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-from dataclasses import dataclass
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -44,39 +43,12 @@ from app.schemas.standard_rules import (
     StandardRuleUpdate,
     StandardRuleVersionSummary,
 )
-from app.services.audit_logs import AuditLogService, AuditRequestContext
+from app.services.platform.audit_logs import AuditRequestContext
 from app.services.business_codes import BusinessCodeService
-from app.services.projects import ProjectActor, ProjectService
+from app.services.project import ProjectActor, ProjectService
+from app.services.standard_rule.audit import record_rule_audit, rule_operation
 from app.services.standard_rule.imports import StandardRuleImportService
-
-
-@dataclass(frozen=True)
-class NormalizedRuleItem:
-    sort_order: int
-    source_field_name: str
-    field_type: str
-    field_label: str
-    operator: str
-    compare_value: str
-    compare_value_end: str
-    weight: int
-    logic_relation: str
-    remark: str
-
-    def to_snapshot(self) -> dict:
-        return {
-            "sort_order": self.sort_order,
-            "source_field_name": self.source_field_name,
-            "field_type": self.field_type,
-            "field_label": self.field_label,
-            "operator": self.operator,
-            "compare_value": self.compare_value,
-            "compare_value_end": self.compare_value_end,
-            "weight": self.weight,
-            "logic_relation": self.logic_relation,
-            "logic_relation_label": logic_relation_label(self.logic_relation),
-            "remark": self.remark,
-        }
+from app.services.standard_rule.items import NormalizedRuleItem, snapshot_to_normalized_items
 
 
 class StandardRuleService:
@@ -184,22 +156,28 @@ class StandardRuleService:
             rule.current_version_id = version.id
             if payload.publish:
                 self._set_rule_active(rule, actor=actor)
-            self._record_rule_audit(
+            record_rule_audit(
+                self.db,
                 rule,
                 project,
-                operation_code="rule.create",
-                operation_name="新建标准规则",
-                operation_type="create",
+                operation=rule_operation(
+                    operation_code="rule.create",
+                    operation_name="新建标准规则",
+                    operation_type="create",
+                ),
                 actor=actor,
                 request_context=request_context,
             )
             if payload.publish:
-                self._record_rule_audit(
+                record_rule_audit(
+                    self.db,
                     rule,
                     project,
-                    operation_code="rule.publish",
-                    operation_name="发布标准规则",
-                    operation_type="publish",
+                    operation=rule_operation(
+                        operation_code="rule.publish",
+                        operation_name="发布标准规则",
+                        operation_type="publish",
+                    ),
                     actor=actor,
                     request_context=request_context,
                 )
@@ -255,12 +233,15 @@ class StandardRuleService:
                 actor=actor,
             )
             rule.current_version_id = version.id
-            self._record_rule_audit(
+            record_rule_audit(
+                self.db,
                 rule,
                 project,
-                operation_code="rule.update",
-                operation_name="编辑标准规则",
-                operation_type="update",
+                operation=rule_operation(
+                    operation_code="rule.update",
+                    operation_name="编辑标准规则",
+                    operation_type="update",
+                ),
                 actor=actor,
                 request_context=request_context,
             )
@@ -313,12 +294,15 @@ class StandardRuleService:
         self._set_rule_active(rule, actor=actor)
         rule.updated_by_id = actor.user_id
         rule.updated_by = actor.display_name
-        self._record_rule_audit(
+        record_rule_audit(
+            self.db,
             rule,
             project,
-            operation_code="rule.publish",
-            operation_name="发布标准规则",
-            operation_type="publish",
+            operation=rule_operation(
+                operation_code="rule.publish",
+                operation_name="发布标准规则",
+                operation_type="publish",
+            ),
             actor=actor,
             request_context=request_context,
         )
@@ -343,12 +327,15 @@ class StandardRuleService:
         rule.offline_at = self._now()
         rule.updated_by_id = actor.user_id
         rule.updated_by = actor.display_name
-        self._record_rule_audit(
+        record_rule_audit(
+            self.db,
             rule,
             project,
-            operation_code="rule.offline",
-            operation_name="下线标准规则",
-            operation_type="offline",
+            operation=rule_operation(
+                operation_code="rule.offline",
+                operation_name="下线标准规则",
+                operation_type="offline",
+            ),
             actor=actor,
             request_context=request_context,
         )
@@ -368,12 +355,15 @@ class StandardRuleService:
         if rule.status == StandardRuleStatus.ACTIVE.value:
             raise SceneMapError("INVALID_STATE", "生效中规则不可删除，请先下线")
         if rule.status == StandardRuleStatus.UNPUBLISHED.value:
-            self._record_rule_audit(
+            record_rule_audit(
+                self.db,
                 rule,
                 project,
-                operation_code="rule.delete",
-                operation_name="删除未发布标准规则",
-                operation_type="delete",
+                operation=rule_operation(
+                    operation_code="rule.delete",
+                    operation_name="删除未发布标准规则",
+                    operation_type="delete",
+                ),
                 actor=actor,
                 request_context=request_context,
             )
@@ -383,12 +373,15 @@ class StandardRuleService:
         rule.is_deleted = True
         rule.updated_by_id = actor.user_id
         rule.updated_by = actor.display_name
-        self._record_rule_audit(
+        record_rule_audit(
+            self.db,
             rule,
             project,
-            operation_code="rule.delete",
-            operation_name="删除已下线标准规则",
-            operation_type="delete",
+            operation=rule_operation(
+                operation_code="rule.delete",
+                operation_name="删除已下线标准规则",
+                operation_type="delete",
+            ),
             actor=actor,
             request_context=request_context,
         )
@@ -674,55 +667,7 @@ class StandardRuleService:
         rule.published_by = actor.display_name
         rule.published_at = self._now()
 
-    def _record_rule_audit(
-        self,
-        rule: StandardRule,
-        project: Project,
-        *,
-        operation_code: str,
-        operation_name: str,
-        operation_type: str,
-        actor: ProjectActor,
-        request_context: AuditRequestContext | None,
-    ) -> None:
-        AuditLogService(self.db).record_operation(
-            module_code="standard.rule",
-            module_name="标准规则库",
-            operation_code=operation_code,
-            operation_name=operation_name,
-            operation_type=operation_type,
-            target_type="standard_rule",
-            target_id=str(rule.id),
-            target_code=rule.rule_code,
-            target_name=rule.rule_name,
-            project_id=project.id,
-            project_code=project.project_code,
-            project_name=project.project_name,
-            actor_id=actor.user_id,
-            actor_name=actor.display_name,
-            actor_role_codes=actor.role_codes,
-            request_context=request_context,
-        )
-
     def _now(self):
         from app.models.time import utc_now
 
         return utc_now()
-
-
-def snapshot_to_normalized_items(snapshot: list[dict]) -> list[NormalizedRuleItem]:
-    return [
-        NormalizedRuleItem(
-            sort_order=int(item["sort_order"]),
-            source_field_name=str(item["source_field_name"]),
-            field_type=str(item["field_type"]),
-            field_label=str(item["field_label"]),
-            operator=str(item["operator"]),
-            compare_value=str(item["compare_value"]),
-            compare_value_end=str(item["compare_value_end"]),
-            weight=int(item["weight"]),
-            logic_relation=str(item["logic_relation"]),
-            remark=str(item["remark"]),
-        )
-        for item in snapshot
-    ]

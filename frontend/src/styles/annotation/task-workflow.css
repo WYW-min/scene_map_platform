@@ -11,6 +11,21 @@
   width: 100%;
 }
 
+.annotation-task-scope-hint {
+  display: inline-flex;
+  align-items: center;
+  height: 24px;
+  padding: 0 10px;
+  border: 1px solid #d9e4f2;
+  border-radius: 999px;
+  background: #f8fbff;
+  color: #486581;
+  font-size: 12px;
+  font-style: normal;
+  font-weight: 700;
+  line-height: 22px;
+}
+
 .annotation-task-table .ant-table {
   min-width: 0;
 }
@@ -111,6 +126,11 @@
   color: #14804a;
 }
 
+.annotation-task-status-tag.rejected {
+  background: #fef2f2;
+  color: #d92d20;
+}
+
 .annotation-task-modal {
   display: flex;
   flex-direction: column;
@@ -183,19 +203,6 @@
 
 .annotation-task-annotation-drawer .ant-drawer-body {
   overflow-x: hidden;
-}
-
-.annotation-quality-panel {
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-}
-
-.annotation-quality-actions,
-.annotation-quality-footer {
-  display: flex;
-  justify-content: flex-end;
-  gap: 10px;
 }
 
 .annotation-drawer-footer {

@@ -1,22 +1,16 @@
 <script setup lang="ts">
-import { computed, h, onMounted, ref, watch } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { Modal } from 'ant-design-vue'
 import {
-  ArrowLeftOutlined,
-  CheckCircleOutlined,
-  CloseCircleOutlined,
-  DeleteOutlined,
-  ExperimentOutlined,
-  SendOutlined,
-} from '@ant-design/icons-vue'
-import {
+  completeAnnotationAssignment,
   completeAnnotationBatch,
   fetchAnnotationBatchDetail,
   fetchAnnotationBatchTasks,
   fetchAnnotationTaskDetail,
   type AnnotationBatchStatus,
   type AnnotationBatchDetail,
+  type AnnotationTaskScope,
   type AnnotationTaskDetail,
   type AnnotationTaskList,
   type AnnotationTaskListItem,
@@ -25,11 +19,11 @@ import {
 } from '../api/annotation'
 import { fetchProjectOwners } from '../api/projects'
 import { hasButton, sessionSnapshot } from '../session/sessionState'
-import { shortBusinessCode } from '../utils/businessCode'
 import { feedback } from '../utils/feedback'
 import { useActionGuard } from '../utils/useActionGuard'
+import AnnotationBatchCard from './annotation/AnnotationBatchCard.vue'
 import AnnotationTaskWorkbench from './annotation/AnnotationTaskWorkbench.vue'
-import ConditionExpression from './annotation/ConditionExpression.vue'
+import QualityDetailModal from './annotation/QualityDetailModal.vue'
 import TaskAnnotationModal from './annotation/TaskAnnotationModal.vue'
 import TransferModal from './annotation/TransferModal.vue'
 import type { TargetUserOption } from './annotation/types'
@@ -43,6 +37,7 @@ const loading = ref(false)
 const taskLoading = ref(false)
 const taskPage = ref(1)
 const taskPageSize = ref(20)
+const taskScope = ref<AnnotationTaskScope>('mine')
 const taskSortField = ref<AnnotationTaskSortField>()
 const taskSortOrder = ref<AnnotationTaskSortOrder>()
 const selectedTaskKeys = ref<number[]>([])
@@ -50,6 +45,7 @@ const selectedTask = ref<AnnotationTaskListItem | null>(null)
 const taskDetail = ref<AnnotationTaskDetail | null>(null)
 const annotationOpen = ref(false)
 const transferOpen = ref(false)
+const qualityDetailOpen = ref(false)
 const { runOnce } = useActionGuard()
 
 const ANNOTATABLE_BATCH_STATUSES: AnnotationBatchStatus[] = ['unpublished', 'in_progress', 'rejected']
@@ -62,25 +58,46 @@ const currentUserIsAdmin = computed(() => currentRoleCodes().includes('admin'))
 const currentUserCanCompleteBatch = computed(
   () => currentUserIsAdmin.value || (!!batch.value && batch.value.created_by_id === currentUserId.value),
 )
+const canToggleTaskScope = computed(() => currentUserCanCompleteBatch.value)
+const taskScopeForRequest = computed<AnnotationTaskScope>(() => (canToggleTaskScope.value ? taskScope.value : 'mine'))
+const canPublish = computed(() => hasButton('button.annotation.publish'))
+const canCompleteBatch = computed(() =>
+  hasButton('button.annotation.batch.complete') && currentUserCanCompleteBatch.value,
+)
+const canCompletePersonal = computed(() =>
+  hasButton('button.annotation.assignment.complete') && hasAssignedTasks.value,
+)
+const canQuality = computed(() => hasButton('button.annotation.quality'))
+const canClose = computed(() => hasButton('button.annotation.close'))
+const canDelete = computed(() => hasButton('button.annotation.delete'))
 const canAnnotate = computed(
   () =>
     isBatchStatusIn(ANNOTATABLE_BATCH_STATUSES)
-    && (hasButton('button.annotation.annotate') || hasAssignedTasks.value),
+    && hasButton('button.annotation.annotate')
+    && (currentUserCanCompleteBatch.value || hasAssignedTasks.value),
 )
 const canTransfer = computed(
   () =>
     isBatchStatusIn(TRANSFERABLE_BATCH_STATUSES)
-    && (hasButton('button.annotation.transfer') || hasAssignedTasks.value),
+    && hasButton('button.annotation.transfer')
+    && (currentUserCanCompleteBatch.value || hasAssignedTasks.value),
 )
 const canComplete = computed(
   () =>
     isBatchStatusIn(COMPLETABLE_BATCH_STATUSES)
-    && (currentUserCanCompleteBatch.value || hasAssignedTasks.value),
+    && (canCompleteBatch.value || canCompletePersonal.value),
 )
 const selectedTasks = computed(() =>
   (taskList.value?.items ?? []).filter((task) => selectedTaskKeys.value.includes(task.id)),
 )
 const batchId = computed(() => Number(route.params.batchId))
+const rejectReasonText = computed(() => {
+  const reason = batch.value?.latest_reject_reason?.trim()
+  return reason || '未填写打回原因'
+})
+const canViewQualityDetail = computed(() =>
+  ['rejected', 'quality_completed'].includes(batch.value?.status || ''),
+)
 
 onMounted(async () => {
   await Promise.all([loadOwners(), reloadDetailPage()])
@@ -106,10 +123,12 @@ async function loadOwners() {
 async function reloadDetailPage() {
   if (!Number.isFinite(batchId.value) || batchId.value <= 0) {
     feedback.error('标注批次不存在', { scope: 'annotation-batch-detail' })
-    await router.replace('/annotation')
+    await router.replace('/annotation/batches')
     return
   }
-  await Promise.all([loadBatch(), loadTasks()])
+  await loadBatch()
+  resetTaskScopeForCurrentUser()
+  await loadTasks()
 }
 
 async function loadBatch() {
@@ -130,47 +149,11 @@ async function loadTasks() {
       taskPageSize.value,
       taskSortField.value,
       taskSortOrder.value,
+      taskScopeForRequest.value,
     )
   } finally {
     taskLoading.value = false
   }
-}
-
-function totalProgressText() {
-  if (!batch.value) return '0/0'
-  return `${batch.value.annotated_count}/${batch.value.task_total}`
-}
-
-function myProgressText() {
-  if (!batch.value || batch.value.my_task_total <= 0) return '暂未分配'
-  return `${batch.value.my_annotated_count}/${batch.value.my_task_total}`
-}
-
-function annotatorText() {
-  return batch.value && batch.value.annotator_count > 0 ? `${batch.value.annotator_count} 人` : '-'
-}
-
-function sampleConditionText() {
-  if (!batch.value) return '-'
-  return batch.value.sample_condition_count > 0 ? `${batch.value.sample_condition_count} 条` : '无筛选条件'
-}
-
-function sampleTotalText() {
-  return `${batch.value?.task_total ?? 0} 条`
-}
-
-function statusClass(status?: string) {
-  return `annotation-status ${status || ''}`
-}
-
-function formatDateTime(value?: string | null) {
-  if (!value) return '-'
-  const date = new Date(value)
-  if (Number.isNaN(date.getTime())) return value
-  const pad = (part: number) => String(part).padStart(2, '0')
-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(
-    date.getHours(),
-  )}:${pad(date.getMinutes())}`
 }
 
 function isBatchStatusIn(statuses: AnnotationBatchStatus[]) {
@@ -203,6 +186,14 @@ async function handleTaskSortChange(field?: AnnotationTaskSortField, order?: Ann
   await loadTasks()
 }
 
+async function handleTaskScopeChange(scope: AnnotationTaskScope) {
+  if (!canToggleTaskScope.value) return
+  taskScope.value = scope
+  taskPage.value = 1
+  selectedTaskKeys.value = []
+  await loadTasks()
+}
+
 async function openAnnotate(task: AnnotationTaskListItem) {
   if (!canAnnotate.value) {
     feedback.warning('当前批次状态不允许标注', { scope: 'annotation-task-action' })
@@ -223,14 +214,25 @@ function openTransfer(task?: AnnotationTaskListItem) {
   transferOpen.value = true
 }
 
+function openQualityDetail() {
+  if (!canViewQualityDetail.value) return
+  qualityDetailOpen.value = true
+}
+
 async function handleTaskChanged() {
-  await Promise.all([loadBatch(), loadTasks()])
+  await loadBatch()
+  if (!canToggleTaskScope.value) taskScope.value = 'mine'
+  await loadTasks()
+}
+
+function resetTaskScopeForCurrentUser() {
+  taskScope.value = canToggleTaskScope.value ? 'all' : 'mine'
 }
 
 function confirmComplete() {
   if (!batch.value) return
-  const batchCompletion = currentUserCanCompleteBatch.value
-  if (!batchCompletion && !hasAssignedTasks.value) {
+  const batchCompletion = canCompleteBatch.value
+  if (!batchCompletion && !canCompletePersonal.value) {
     feedback.warning('当前用户没有分配的标注任务，无法提交完成', { scope: 'annotation-complete' })
     return
   }
@@ -244,7 +246,9 @@ function confirmComplete() {
     async onOk() {
       await runOnce(`annotation-detail-complete-${batch.value?.id ?? 'empty'}`, async () => {
         if (!batch.value) return
-        const resp = await completeAnnotationBatch(batch.value.id)
+        const resp = batchCompletion
+          ? await completeAnnotationBatch(batch.value.id)
+          : await completeAnnotationAssignment(batch.value.id)
         if (resp.code !== 'OK') {
           feedback.error(resp.message, { scope: 'annotation-complete' })
           return
@@ -259,14 +263,11 @@ function confirmComplete() {
 }
 
 async function goBack() {
-  await router.push({
-    path: '/annotation',
-    query: { tab: normalizeReturnTab(route.query.from) },
-  })
+  await router.push(normalizeReturnPath(route.query.from))
 }
 
-function normalizeReturnTab(value: unknown) {
-  return value === 'management' ? 'management' : 'overview'
+function normalizeReturnPath(value: unknown) {
+  return value === 'overview' ? '/annotation/overview' : '/annotation/batches'
 }
 </script>
 
@@ -278,131 +279,26 @@ function normalizeReturnTab(value: unknown) {
       </div>
     </div>
 
-    <article class="annotation-batch-card-row annotation-batch-detail-row" :aria-busy="loading">
-      <div class="annotation-batch-index" aria-hidden="true"></div>
+    <AnnotationBatchCard
+      mode="detail"
+      :record="batch"
+      :busy="loading"
+      :can-publish="canPublish"
+      :can-complete-batch="canCompleteBatch"
+      :can-complete-personal="canCompletePersonal"
+      :can-quality="canQuality"
+      :can-close="canClose"
+      :can-delete="canDelete"
+      :current-user-id="currentUserId"
+      :is-admin="currentUserIsAdmin"
+      @quality-detail="openQualityDetail"
+      @back="goBack"
+    />
 
-      <div class="annotation-batch-name-cell">
-        <span class="annotation-name-button">{{ batch?.batch_name || '-' }}</span>
-        <a-tooltip :title="batch?.batch_code">
-          <span class="annotation-code">{{ shortBusinessCode(batch?.batch_code) }}</span>
-        </a-tooltip>
-        <a-tooltip v-if="batch?.description" :title="batch.description">
-          <span class="annotation-batch-description">{{ batch.description }}</span>
-        </a-tooltip>
-      </div>
-
-      <div class="annotation-batch-attribute-group">
-        <div class="annotation-batch-info-item">
-          <span>标注人员数</span>
-          <strong>{{ annotatorText() }}</strong>
-        </div>
-        <div class="annotation-batch-info-item">
-          <span>样本条件</span>
-          <a-popover
-            v-if="batch && batch.sample_condition_count > 0"
-            trigger="hover"
-            placement="top"
-            overlay-class-name="annotation-condition-expression-popover"
-          >
-            <template #content>
-              <ConditionExpression :conditions="batch.sample_conditions" popover />
-            </template>
-            <strong class="annotation-batch-condition-link">{{ sampleConditionText() }}</strong>
-          </a-popover>
-          <strong v-else>{{ sampleConditionText() }}</strong>
-        </div>
-        <div class="annotation-batch-info-item">
-          <span>样本条数</span>
-          <strong>{{ sampleTotalText() }}</strong>
-        </div>
-        <div class="annotation-batch-info-item">
-          <span>创建信息</span>
-          <strong>{{ batch?.created_by || '-' }}</strong>
-          <strong>{{ formatDateTime(batch?.created_at) }}</strong>
-        </div>
-        <div class="annotation-batch-info-item">
-          <span>最近更新</span>
-          <strong>{{ batch?.updated_by || '-' }}</strong>
-          <strong>{{ formatDateTime(batch?.updated_at) }}</strong>
-        </div>
-      </div>
-
-      <div class="annotation-batch-progress-card">
-        <div class="annotation-batch-progress-block">
-          <div class="annotation-batch-progress-meta">
-            <span>总任务进度</span>
-            <strong>{{ totalProgressText() }}</strong>
-          </div>
-          <div class="annotation-batch-progress-line">
-            <a-progress :percent="batch?.progress || 0" size="small" :show-info="false" />
-            <em>{{ Math.round(batch?.progress || 0) }}%</em>
-          </div>
-        </div>
-        <div class="annotation-batch-progress-block annotation-batch-progress-block-mine">
-          <div class="annotation-batch-progress-meta">
-            <span>我的任务进度</span>
-            <strong>{{ myProgressText() }}</strong>
-          </div>
-          <div class="annotation-batch-progress-line">
-            <a-progress :percent="batch?.my_progress || 0" size="small" :show-info="false" />
-            <em>{{ Math.round(batch?.my_progress || 0) }}%</em>
-          </div>
-        </div>
-      </div>
-
-      <div class="annotation-batch-status-actions">
-        <div class="annotation-batch-status-line">
-          <span>当前状态</span>
-          <strong :class="statusClass(batch?.status)">{{ batch?.status_label || '-' }}</strong>
-        </div>
-        <a-space class="annotation-action-buttons">
-          <a-button size="small" :icon="h(ArrowLeftOutlined)" @click="goBack">
-            返回
-          </a-button>
-          <a-button
-            v-if="batch?.status === 'unpublished'"
-            size="small"
-            disabled
-            :icon="h(SendOutlined)"
-          >
-            发布
-          </a-button>
-          <a-button
-            v-if="['in_progress', 'rejected'].includes(batch?.status || '')"
-            size="small"
-            disabled
-            :icon="h(CheckCircleOutlined)"
-          >
-            完成
-          </a-button>
-          <a-button
-            v-if="batch?.status === 'annotation_completed'"
-            size="small"
-            disabled
-            :icon="h(ExperimentOutlined)"
-          >
-            质检
-          </a-button>
-          <a-button
-            v-if="batch?.status === 'in_progress'"
-            size="small"
-            disabled
-            :icon="h(CloseCircleOutlined)"
-          >
-            关闭
-          </a-button>
-          <a-button
-            v-if="batch?.status !== 'in_progress'"
-            size="small"
-            danger
-            disabled
-            :icon="h(DeleteOutlined)"
-          >
-            删除
-          </a-button>
-        </a-space>
-      </div>
-    </article>
+    <section v-if="batch?.status === 'rejected'" class="annotation-reject-reason-card">
+      <strong>打回原因</strong>
+      <p>{{ rejectReasonText }}</p>
+    </section>
 
     <section class="annotation-workbench-card">
       <AnnotationTaskWorkbench
@@ -414,11 +310,14 @@ function normalizeReturnTab(value: unknown) {
         :can-annotate="canAnnotate"
         :can-transfer="canTransfer"
         :can-complete="canComplete"
+        :task-scope="taskScopeForRequest"
+        :can-toggle-task-scope="canToggleTaskScope"
         :sort-field="taskSortField"
         :sort-order="taskSortOrder"
         @page-change="handlePageChange"
         @selection-change="(keys) => (selectedTaskKeys = keys)"
         @sort-change="handleTaskSortChange"
+        @task-scope-change="handleTaskScopeChange"
         @annotate="openAnnotate"
         @transfer="openTransfer"
         @batch-transfer="() => openTransfer()"
@@ -428,6 +327,10 @@ function normalizeReturnTab(value: unknown) {
     </section>
 
     <TaskAnnotationModal v-model:open="annotationOpen" :task="taskDetail" @saved="handleTaskChanged" />
+    <QualityDetailModal
+      v-model:open="qualityDetailOpen"
+      :batch="batch"
+    />
     <TransferModal
       v-model:open="transferOpen"
       :batch="batch"

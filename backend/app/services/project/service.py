@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 from collections import Counter
-from dataclasses import dataclass
 from datetime import UTC, datetime
 
 from sqlalchemy.exc import IntegrityError
@@ -41,64 +40,16 @@ from app.schemas.projects import (
     ProjectOption,
     ProjectUpdate,
 )
-from app.services.audit_logs import AuditLogService, AuditRequestContext
+from app.services.platform.audit_failures import AuditOperation, record_failure_operation
+from app.services.platform.audit_logs import AuditLogService, AuditRequestContext
 from app.services.business_codes import BusinessCodeService
+from app.services.project.audit import project_audit_target
+from app.services.project.errors import project_integrity_constraint_name, project_integrity_message
+from app.services.project.types import ProjectActor
 
 
 def utc_now() -> datetime:
     return datetime.now(UTC).replace(tzinfo=None)
-
-
-def _integrity_constraint_name(exc: IntegrityError) -> str:
-    text = str(getattr(exc, "orig", exc))
-    for marker in (
-        "uq_scm_project_project_code",
-        "uq_scm_project_active_name",
-        "uq_scm_project_data_source_project",
-        "uq_scm_project_display_field_project_field",
-        "uq_scm_project_annotation_item_project_field",
-        "uq_scm_project_annotation_result_option_project_code",
-        "uq_scm_project_annotation_result_option_project_name",
-        "uq_scm_project_data_source_field_snapshot_field",
-    ):
-        if marker in text:
-            return marker
-    return ""
-
-
-def _project_integrity_message(exc: IntegrityError) -> str:
-    constraint = _integrity_constraint_name(exc)
-    if constraint == "uq_scm_project_project_code":
-        return "项目业务编号重复，请检查数据库业务编号流水"
-    if constraint == "uq_scm_project_active_name":
-        return "项目名称已存在，请使用其他名称"
-    if constraint == "uq_scm_project_display_field_project_field":
-        return "任务列表展示字段不能重复"
-    if constraint == "uq_scm_project_annotation_item_project_field":
-        return "标注项不能选择重复字段"
-    if constraint in {
-        "uq_scm_project_annotation_result_option_project_code",
-        "uq_scm_project_annotation_result_option_project_name",
-    }:
-        return "标注结果不能重复"
-    return "项目名称或配置项重复"
-
-
-@dataclass(frozen=True)
-class ProjectActor:
-    user_id: str
-    display_name: str
-    role_codes: tuple[str, ...] = ()
-
-
-@dataclass(frozen=True)
-class ProjectAuditTarget:
-    target_id: str = ""
-    target_code: str = ""
-    target_name: str = ""
-    project_id: int | None = None
-    project_code: str = ""
-    project_name: str = ""
 
 
 class ProjectService:
@@ -176,11 +127,14 @@ class ProjectService:
         owner_candidates: list[ApplicationUserOption],
         request_context: AuditRequestContext | None = None,
     ) -> ProjectDetail:
-        operation = {
-            "operation_code": "project.create",
-            "operation_name": "新增项目",
-            "operation_type": "create",
-        }
+        operation = AuditOperation(
+            module_code="information.project",
+            module_name="信息配置-项目信息",
+            operation_code="project.create",
+            operation_name="新增项目",
+            operation_type="create",
+            target_type="project",
+        )
         project: ProjectModel | None = None
         try:
             source_fields = self._validate_project_payload(payload)
@@ -208,33 +162,37 @@ class ProjectService:
                 project,
                 actor=actor,
                 request_context=request_context,
-                **operation,
+                operation_code=operation.operation_code,
+                operation_name=operation.operation_name,
+                operation_type=operation.operation_type,
             )
             self.db.commit()
         except IntegrityError as exc:
-            scene_exc = SceneMapError("DUPLICATE", _project_integrity_message(exc))
+            scene_exc = SceneMapError("DUPLICATE", project_integrity_message(exc))
             logger.bind(
-                constraint=_integrity_constraint_name(exc),
+                constraint=project_integrity_constraint_name(exc),
                 detail=str(getattr(exc, "orig", exc)),
-                operation_code=operation["operation_code"],
+                operation_code=operation.operation_code,
                 project_name=payload.project_name,
                 project_code=project.project_code if project is not None else "",
             ).warning("project create integrity error")
-            self._record_project_failure_audit(
+            record_failure_operation(
+                self.db,
+                operation=operation,
                 actor=actor,
                 request_context=request_context,
                 error=scene_exc,
-                target=self._project_audit_target(project=project, fallback_name=payload.project_name),
-                **operation,
+                target=project_audit_target(project=project, fallback_name=payload.project_name),
             )
             raise scene_exc from exc
         except SceneMapError as exc:
-            self._record_project_failure_audit(
+            record_failure_operation(
+                self.db,
+                operation=operation,
                 actor=actor,
                 request_context=request_context,
                 error=exc,
-                target=self._project_audit_target(project=project, fallback_name=payload.project_name),
-                **operation,
+                target=project_audit_target(project=project, fallback_name=payload.project_name),
             )
             raise
         self.db.refresh(project)
@@ -249,11 +207,14 @@ class ProjectService:
         owner_candidates: list[ApplicationUserOption],
         request_context: AuditRequestContext | None = None,
     ) -> ProjectDetail:
-        operation = {
-            "operation_code": "project.update",
-            "operation_name": "编辑项目",
-            "operation_type": "update",
-        }
+        operation = AuditOperation(
+            module_code="information.project",
+            module_name="信息配置-项目信息",
+            operation_code="project.update",
+            operation_name="编辑项目",
+            operation_type="update",
+            target_type="project",
+        )
         project: ProjectModel | None = None
         try:
             project = self.repo.get_project(project_id)
@@ -277,41 +238,45 @@ class ProjectService:
                 project,
                 actor=actor,
                 request_context=request_context,
-                **operation,
+                operation_code=operation.operation_code,
+                operation_name=operation.operation_name,
+                operation_type=operation.operation_type,
             )
             self.db.commit()
         except IntegrityError as exc:
-            scene_exc = SceneMapError("DUPLICATE", _project_integrity_message(exc))
+            scene_exc = SceneMapError("DUPLICATE", project_integrity_message(exc))
             logger.bind(
-                constraint=_integrity_constraint_name(exc),
+                constraint=project_integrity_constraint_name(exc),
                 detail=str(getattr(exc, "orig", exc)),
-                operation_code=operation["operation_code"],
+                operation_code=operation.operation_code,
                 project_id=project_id,
                 project_name=payload.project_name,
             ).warning("project update integrity error")
-            self._record_project_failure_audit(
+            record_failure_operation(
+                self.db,
+                operation=operation,
                 actor=actor,
                 request_context=request_context,
                 error=scene_exc,
-                target=self._project_audit_target(
+                target=project_audit_target(
                     project=project,
                     fallback_id=str(project_id),
                     fallback_name=payload.project_name,
                 ),
-                **operation,
             )
             raise scene_exc from exc
         except SceneMapError as exc:
-            self._record_project_failure_audit(
+            record_failure_operation(
+                self.db,
+                operation=operation,
                 actor=actor,
                 request_context=request_context,
                 error=exc,
-                target=self._project_audit_target(
+                target=project_audit_target(
                     project=project,
                     fallback_id=str(project_id),
                     fallback_name=payload.project_name,
                 ),
-                **operation,
             )
             raise
         self.db.refresh(project)
@@ -326,11 +291,14 @@ class ProjectService:
         request_context: AuditRequestContext | None = None,
     ) -> dict[str, str]:
         operation_type = "enable" if status == ProjectStatus.ENABLED else "disable"
-        operation = {
-            "operation_code": f"project.{operation_type}",
-            "operation_name": f"{PROJECT_STATUS_LABELS[status.value]}项目",
-            "operation_type": operation_type,
-        }
+        operation = AuditOperation(
+            module_code="information.project",
+            module_name="信息配置-项目信息",
+            operation_code=f"project.{operation_type}",
+            operation_name=f"{PROJECT_STATUS_LABELS[status.value]}项目",
+            operation_type=operation_type,
+            target_type="project",
+        )
         project: ProjectModel | None = None
         try:
             project = self.repo.get_project(project_id)
@@ -342,17 +310,20 @@ class ProjectService:
                 project,
                 actor=actor,
                 request_context=request_context,
-                **operation,
+                operation_code=operation.operation_code,
+                operation_name=operation.operation_name,
+                operation_type=operation.operation_type,
             )
             self.db.commit()
             return {"status": project.status, "status_label": PROJECT_STATUS_LABELS[project.status]}
         except SceneMapError as exc:
-            self._record_project_failure_audit(
+            record_failure_operation(
+                self.db,
+                operation=operation,
                 actor=actor,
                 request_context=request_context,
                 error=exc,
-                target=self._project_audit_target(project=project, fallback_id=str(project_id)),
-                **operation,
+                target=project_audit_target(project=project, fallback_id=str(project_id)),
             )
             raise
 
@@ -363,11 +334,14 @@ class ProjectService:
         actor: ProjectActor,
         request_context: AuditRequestContext | None = None,
     ) -> dict[str, bool]:
-        operation = {
-            "operation_code": "project.delete",
-            "operation_name": "删除项目",
-            "operation_type": "delete",
-        }
+        operation = AuditOperation(
+            module_code="information.project",
+            module_name="信息配置-项目信息",
+            operation_code="project.delete",
+            operation_name="删除项目",
+            operation_type="delete",
+            target_type="project",
+        )
         project: ProjectModel | None = None
         try:
             project = self.repo.get_project(project_id)
@@ -383,17 +357,20 @@ class ProjectService:
                 project,
                 actor=actor,
                 request_context=request_context,
-                **operation,
+                operation_code=operation.operation_code,
+                operation_name=operation.operation_name,
+                operation_type=operation.operation_type,
             )
             self.db.commit()
             return {"deleted": True}
         except SceneMapError as exc:
-            self._record_project_failure_audit(
+            record_failure_operation(
+                self.db,
+                operation=operation,
                 actor=actor,
                 request_context=request_context,
                 error=exc,
-                target=self._project_audit_target(project=project, fallback_id=str(project_id)),
-                **operation,
+                target=project_audit_target(project=project, fallback_id=str(project_id)),
             )
             raise
 
@@ -416,91 +393,6 @@ class ProjectService:
             actor_name=actor.display_name,
             actor_role_codes=actor.role_codes,
             request_context=request_context,
-        )
-
-    def _record_project_failure_audit(
-        self,
-        *,
-        operation_code: str,
-        operation_name: str,
-        operation_type: str,
-        actor: ProjectActor,
-        request_context: AuditRequestContext | None,
-        error: SceneMapError,
-        target: ProjectAuditTarget,
-    ) -> None:
-        logger.bind(
-            operation_code=operation_code,
-            operation_type=operation_type,
-            target_id=target.target_id,
-            target_code=target.target_code,
-            target_name=target.target_name,
-            project_id=target.project_id,
-            project_code=target.project_code,
-            project_name=target.project_name,
-            actor_id=actor.user_id,
-            actor_name=actor.display_name,
-            error_code=error.code,
-            error_message=error.message,
-            request_id=(request_context.request_id if request_context else ""),
-        ).warning("project operation failed")
-        self.db.rollback()
-        try:
-            AuditLogService(self.db).record_operation(
-                module_code="information.project",
-                module_name="信息配置-项目信息",
-                operation_code=operation_code,
-                operation_name=operation_name,
-                operation_type=operation_type,
-                target_type="project",
-                target_id=target.target_id,
-                target_code=target.target_code,
-                target_name=target.target_name,
-                project_id=target.project_id,
-                project_code=target.project_code,
-                project_name=target.project_name,
-                actor_id=actor.user_id,
-                actor_name=actor.display_name,
-                actor_role_codes=actor.role_codes,
-                request_context=request_context,
-                result="failure",
-                error_code=error.code,
-                error_message=error.message,
-            )
-            self.db.commit()
-        except Exception:
-            self.db.rollback()
-            logger.bind(
-                operation_code=operation_code,
-                error_code=error.code,
-                target_name=target.target_name,
-            ).exception("failed to record project failure audit")
-
-    def _project_audit_target(
-        self,
-        *,
-        project: ProjectModel | None = None,
-        fallback_id: str = "",
-        fallback_name: str = "",
-    ) -> ProjectAuditTarget:
-        if project is None:
-            clean_name = fallback_name.strip()
-            return ProjectAuditTarget(
-                target_id=fallback_id,
-                target_name=clean_name,
-                project_id=int(fallback_id) if fallback_id.isdigit() else None,
-                project_name=clean_name,
-            )
-        project_id = project.id
-        project_code = project.project_code or ""
-        project_name = project.project_name or fallback_name.strip()
-        return ProjectAuditTarget(
-            target_id=str(project_id or fallback_id),
-            target_code=project_code,
-            target_name=project_name,
-            project_id=project_id,
-            project_code=project_code,
-            project_name=project_name,
         )
 
     def _require_project_owner(

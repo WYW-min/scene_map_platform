@@ -1,9 +1,17 @@
 <script setup lang="ts">
 import { computed, h } from 'vue'
-import { CheckCircleOutlined, EditOutlined, ReloadOutlined, SwapOutlined } from '@ant-design/icons-vue'
+import {
+  CheckCircleOutlined,
+  EditOutlined,
+  ReloadOutlined,
+  SwapOutlined,
+  TeamOutlined,
+  UserOutlined,
+} from '@ant-design/icons-vue'
 import type {
   AnnotationTaskList,
   AnnotationTaskListItem,
+  AnnotationTaskScope,
   AnnotationTaskSortField,
   AnnotationTaskSortOrder,
 } from '../../api/annotation'
@@ -26,6 +34,8 @@ const props = defineProps<{
   canAnnotate: boolean
   canTransfer: boolean
   canComplete?: boolean
+  taskScope?: AnnotationTaskScope
+  canToggleTaskScope?: boolean
   sortField?: AnnotationTaskSortField
   sortOrder?: AnnotationTaskSortOrder
 }>()
@@ -37,6 +47,7 @@ const emit = defineEmits<{
   transfer: [task: AnnotationTaskListItem]
   'batch-transfer': []
   complete: []
+  'task-scope-change': [scope: AnnotationTaskScope]
   'sort-change': [field?: AnnotationTaskSortField, order?: AnnotationTaskSortOrder]
   reload: []
 }>()
@@ -59,6 +70,10 @@ const taskTableScrollX = computed(() => {
     ACTION_COLUMN_WIDTH
   )
 })
+const normalizedTaskScope = computed<AnnotationTaskScope>(() => (props.taskScope === 'mine' ? 'mine' : 'all'))
+const taskScopeText = computed(() => (normalizedTaskScope.value === 'mine' ? '当前：我的任务' : '当前：全部任务'))
+const taskScopeButtonText = computed(() => (normalizedTaskScope.value === 'mine' ? '查看全部' : '查看我的'))
+const taskScopeButtonIcon = computed(() => h(normalizedTaskScope.value === 'mine' ? TeamOutlined : UserOutlined))
 
 function valueText(value: unknown) {
   if (value === null || value === undefined || value === '') return '-'
@@ -95,6 +110,10 @@ function handleTableChange(_pagination: unknown, _filters: unknown, sorter: unkn
   }
   emit('sort-change', field, order)
 }
+
+function toggleTaskScope() {
+  emit('task-scope-change', normalizedTaskScope.value === 'mine' ? 'all' : 'mine')
+}
 </script>
 
 <template>
@@ -103,8 +122,12 @@ function handleTableChange(_pagination: unknown, _filters: unknown, sorter: unkn
       <div class="scene-list-title">
         <strong>标注工作台</strong>
         <span>共 {{ taskList?.total ?? 0 }} 条</span>
+        <em v-if="taskScope" class="annotation-task-scope-hint">{{ taskScopeText }}</em>
       </div>
-      <a-space>
+      <a-space class="annotation-toolbar-actions">
+        <a-button v-if="canToggleTaskScope" :icon="taskScopeButtonIcon" @click="toggleTaskScope">
+          {{ taskScopeButtonText }}
+        </a-button>
         <a-button :icon="h(ReloadOutlined)" @click="emit('reload')">刷新</a-button>
         <a-button
           :disabled="!canTransfer || selectedRowKeys.length === 0"

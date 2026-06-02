@@ -35,12 +35,28 @@ describe('router', () => {
     expect(resolved.path).toBe('/standard-library')
   })
 
-  it('registers annotation route', async () => {
+  it('registers annotation parent route', async () => {
     const { router } = await loadFreshRouter()
     const resolved = router.resolve('/annotation')
 
     expect(resolved.matched).toHaveLength(1)
     expect(resolved.path).toBe('/annotation')
+  })
+
+  it('registers annotation overview route', async () => {
+    const { router } = await loadFreshRouter()
+    const resolved = router.resolve('/annotation/overview')
+
+    expect(resolved.matched).toHaveLength(1)
+    expect(resolved.path).toBe('/annotation/overview')
+  })
+
+  it('registers annotation management route', async () => {
+    const { router } = await loadFreshRouter()
+    const resolved = router.resolve('/annotation/batches')
+
+    expect(resolved.matched).toHaveLength(1)
+    expect(resolved.path).toBe('/annotation/batches')
   })
 
   it('registers annotation batch detail route', async () => {

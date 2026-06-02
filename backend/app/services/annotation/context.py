@@ -8,10 +8,11 @@ from sqlalchemy.orm import Session
 from app.adapters.datasource import DataSourceProvider, get_data_source_provider
 from app.domains.standard_rules import normalize_field_kind, normalize_logic_relation, validate_compare_value
 from app.core.exceptions import SceneMapError
-from app.domains.enums import AnnotationBatchStatus, ProjectStatus
+from app.domains.enums import AnnotationBatchStatus, AnnotationConditionType, ProjectStatus
 from app.models.annotation import (
     AnnotationBatch,
     AnnotationBatchCondition,
+    AnnotationQualitySnapshot,
     AnnotationTaskResult,
     AnnotationTask,
     AnnotationTaskAssignment,
@@ -20,9 +21,9 @@ from app.models.projects import AnnotationItem, AnnotationResultOption, DataSour
 from app.models.time import utc_now
 from app.schemas.annotation import AnnotationConditionPayload
 from app.services.annotation.read_models import AnnotationReadModels
-from app.services.audit_logs import AuditLogService, AuditRequestContext
+from app.services.platform.audit_logs import AuditLogService, AuditRequestContext
 from app.services.business_codes import BusinessCodeService
-from app.services.projects import ProjectActor
+from app.services.project import ProjectActor
 
 
 def _annotation_field_kind(field_type: str) -> str:
@@ -162,7 +163,9 @@ class AnnotationContext:
                 data={"task_id": task.id, "current_version": task.task_version},
             )
 
-    def task_visibility_condition(self, batch: AnnotationBatch, actor: ProjectActor):
+    def task_visibility_condition(self, batch: AnnotationBatch, actor: ProjectActor, *, scope: str = "all"):
+        if scope == "mine":
+            return AnnotationTask.current_handler_id == actor.user_id
         if self.is_batch_owner_or_admin(batch, actor):
             return AnnotationTask.id.is_not(None)
         return AnnotationTask.current_handler_id == actor.user_id
@@ -197,6 +200,7 @@ class AnnotationContext:
         if task_ids:
             self.db.execute(delete(AnnotationTaskResult).where(AnnotationTaskResult.task_id.in_(task_ids)))
             self.db.execute(delete(AnnotationTaskAssignment).where(AnnotationTaskAssignment.task_id.in_(task_ids)))
+        self.db.execute(delete(AnnotationQualitySnapshot).where(AnnotationQualitySnapshot.batch_id == batch_id))
         self.db.execute(delete(AnnotationTask).where(AnnotationTask.batch_id == batch_id))
         self.db.execute(delete(AnnotationBatchCondition).where(AnnotationBatchCondition.batch_id == batch_id))
         self.db.execute(delete(AnnotationBatch).where(AnnotationBatch.id == batch_id))
@@ -207,11 +211,12 @@ class AnnotationContext:
         condition_type: str,
         conditions: list[AnnotationConditionPayload],
     ) -> None:
-        if condition_type == "assignment":
+        if condition_type == AnnotationConditionType.ASSIGNMENT.value:
             self.db.execute(
                 delete(AnnotationBatchCondition).where(
                     AnnotationBatchCondition.batch_id == batch_id,
-                    AnnotationBatchCondition.condition_type == "assignment",
+                    AnnotationBatchCondition.condition_type
+                    == AnnotationConditionType.ASSIGNMENT.value,
                 )
             )
         for index, item in enumerate(conditions, start=1):
@@ -291,16 +296,17 @@ class AnnotationContext:
         operation_type: str,
         actor: ProjectActor,
         request_context: AuditRequestContext | None,
+        target_type: str = "annotation_batch",
         target_id: str | None = None,
         target_name: str | None = None,
     ) -> None:
         AuditLogService(self.db).record_operation(
-            module_code="annotation",
-            module_name="数据标注",
+            module_code="annotation.management",
+            module_name="数据标注-标注管理",
             operation_code=operation_code,
             operation_name=operation_name,
             operation_type=operation_type,
-            target_type="annotation_batch",
+            target_type=target_type,
             target_id=target_id or str(batch.id or ""),
             target_code=batch.batch_code,
             target_name=target_name or batch.batch_name,

@@ -1,7 +1,8 @@
 from __future__ import annotations
 
 from typing import Any
-from uuid import uuid4
+
+from app.core.request_context import current_request_id, new_request_id
 
 
 def api_response(data: Any = None, code: str = "OK", message: str = "success") -> dict[str, Any]:
@@ -9,5 +10,5 @@ def api_response(data: Any = None, code: str = "OK", message: str = "success") -
         "code": code,
         "message": message,
         "data": data,
-        "request_id": str(uuid4()),
+        "request_id": current_request_id() or new_request_id(),
     }

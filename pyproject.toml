@@ -3,7 +3,9 @@ name = "scene-map-platform-manager"
 version = "0.1.0"
 description = "Command manager for the Scene Map platform."
 requires-python = ">=3.13"
-dependencies = []
+dependencies = [
+    "tqdm>=4.67.3",
+]
 
 [tool.uv]
 managed = true

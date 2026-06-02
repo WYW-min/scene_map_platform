@@ -14,6 +14,10 @@ function normalizeKeyPart(value: string) {
   return encodeURIComponent(value.trim()).replace(/%/g, '').slice(0, 80) || 'empty'
 }
 
+function normalizeContent(content: string, fallback = '操作失败，请稍后重试') {
+  return String(content ?? '').trim() || fallback
+}
+
 function buildKey(type: FeedbackType, content: string, options: FeedbackOptions) {
   if (options.key) return options.key
   if (options.scope) return `${DEFAULT_PREFIX}-${normalizeKeyPart(options.scope)}`
@@ -21,10 +25,11 @@ function buildKey(type: FeedbackType, content: string, options: FeedbackOptions)
 }
 
 function show(type: FeedbackType, content: string, options: FeedbackOptions = {}) {
+  const normalizedContent = normalizeContent(content)
   const payload = {
     type,
-    content,
-    key: buildKey(type, content, options),
+    content: normalizedContent,
+    key: buildKey(type, normalizedContent, options),
     duration: options.duration,
   }
 

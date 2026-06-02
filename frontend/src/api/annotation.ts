@@ -8,9 +8,11 @@ export type AnnotationBatchStatus =
   | 'quality_completed'
   | 'closed'
 
-export type AnnotationTaskStatus = 'unannotated' | 'annotated'
+export type AnnotationTaskStatus = 'unannotated' | 'annotated' | 'rejected'
 export type AnnotationTaskSortField = 'task_code' | 'status' | 'current_handler'
 export type AnnotationTaskSortOrder = 'asc' | 'desc'
+export type AnnotationTaskScope = 'all' | 'mine'
+export type AnnotationBatchScope = 'all' | 'mine'
 
 export type AnnotationConditionPayload = {
   source_field_name: string
@@ -106,6 +108,32 @@ export type AnnotationQualityPackagePayload = {
   conditions: AnnotationConditionPayload[]
 }
 
+export type AnnotationQualityReviewPayload = {
+  task_id: number
+  decision: 'pass' | 'fail' | ''
+}
+
+export type AnnotationQualityPackageCount = {
+  batch_id: number
+  batch_code: string
+  matched_count: number
+  requested_count: number
+  expected_count: number
+}
+
+export type AnnotationTaskResultRecord = {
+  id: number
+  annotation_item_id: number
+  result_option_id: number
+  result_code: string
+  result_name: string
+  annotation_item_label?: string
+  annotated_by_id: string
+  annotated_by: string
+  annotated_at: string
+  remark: string
+}
+
 export type AnnotationBatchListItem = {
   id: number
   batch_code: string
@@ -122,6 +150,8 @@ export type AnnotationBatchListItem = {
   my_task_total: number
   my_annotated_count: number
   my_progress: number
+  reject_count?: number
+  latest_reject_reason?: string
   annotator_count: number
   sample_condition_count: number
   sample_conditions: AnnotationCondition[]
@@ -140,6 +170,9 @@ export type AnnotationBatchListItem = {
 export type AnnotationBatchList = {
   items: AnnotationBatchListItem[]
   total: number
+  status_options: Array<{ value: AnnotationBatchStatus; label: string }>
+  created_by_options: Array<{ value: string; label: string }>
+  updated_by_options: Array<{ value: string; label: string }>
 }
 
 export type AnnotationCondition = AnnotationConditionPayload & {
@@ -153,6 +186,7 @@ export type AnnotationBatchDetail = AnnotationBatchListItem & {
     total: number
     annotated: number
     unannotated: number
+    rejected?: number
   }
 }
 
@@ -189,6 +223,12 @@ export type AnnotationTaskListItem = {
   sample_snapshot: Record<string, unknown>
   prediction_result: string
   prediction_method: string
+}
+
+export type AnnotationQualityItem = AnnotationTaskListItem & {
+  annotation_results: AnnotationTaskResultRecord[]
+  quality_decision?: 'pass' | 'fail' | ''
+  quality_decision_label?: string
 }
 
 export type AnnotationTaskList = {
@@ -263,15 +303,43 @@ export type AnnotationBatchFilters = {
   projectId: number
   status?: string
   createdBy?: string
+  updatedBy?: string
   keyword?: string
+  scope?: AnnotationBatchScope
   page?: number
   pageSize?: number
 }
 
 export type AnnotationQualityPackage = {
+  batch_id: number
+  batch_code: string
   batch_status: AnnotationBatchStatus
-  items: AnnotationTaskListItem[]
+  display_fields: Array<{
+    id: number
+    source_field_name: string
+    field_type: string
+    display_alias: string
+    sort_order: number
+  }>
+  items: AnnotationQualityItem[]
   total: number
+  quality_pass_rate: number
+  reviewed_count?: number
+  pass_count?: number
+  fail_count?: number
+}
+
+export type AnnotationQualityDetail = AnnotationQualityPackage & {
+  id: number
+  quality_result: string
+  quality_result_label: string
+  reviewed_count: number
+  pass_count: number
+  fail_count: number
+  remark: string
+  operated_by_id: string
+  operated_by: string
+  operated_at: string
 }
 
 export async function fetchAnnotationOverview(projectId: number): Promise<AnnotationOverview> {
@@ -284,7 +352,9 @@ export async function fetchAnnotationBatches(filters: AnnotationBatchFilters): P
   params.set('project_id', String(filters.projectId))
   if (filters.status) params.set('status', filters.status)
   if (filters.createdBy) params.set('created_by', filters.createdBy)
+  if (filters.updatedBy) params.set('updated_by', filters.updatedBy)
   if (filters.keyword) params.set('keyword', filters.keyword)
+  if (filters.scope) params.set('scope', filters.scope)
   params.set('page', String(filters.page ?? 1))
   params.set('page_size', String(filters.pageSize ?? 10))
   const resp = await apiGet<AnnotationBatchList>(`/api/v1/annotation/batches?${params.toString()}`)
@@ -302,10 +372,12 @@ export async function fetchAnnotationBatchTasks(
   pageSize = 20,
   sortField?: AnnotationTaskSortField,
   sortOrder?: AnnotationTaskSortOrder,
+  scope?: AnnotationTaskScope,
 ): Promise<AnnotationTaskList> {
   const params = new URLSearchParams()
   params.set('page', String(page))
   params.set('page_size', String(pageSize))
+  if (scope) params.set('scope', scope)
   if (sortField && sortOrder) {
     params.set('sort_field', sortField)
     params.set('sort_order', sortOrder)
@@ -372,6 +444,14 @@ export function completeAnnotationBatch(
   )
 }
 
+export function completeAnnotationAssignment(
+  batchId: number,
+): Promise<ApiResponse<{ batch_completed: boolean; status: string }>> {
+  return apiPost<{ batch_completed: boolean; status: string }>(
+    `/api/v1/annotation/batches/${batchId}/complete-assignment`,
+  )
+}
+
 export function saveAnnotationTask(
   taskId: number,
   payload: AnnotationTaskSavePayload,
@@ -400,16 +480,42 @@ export function generateAnnotationQualityPackage(
   return apiPost<AnnotationQualityPackage>(`/api/v1/annotation/batches/${batchId}/quality/package`, payload)
 }
 
-export function saveAnnotationQuality(batchId: number): Promise<ApiResponse<{ status: string; status_label: string }>> {
-  return apiPost<{ status: string; status_label: string }>(`/api/v1/annotation/batches/${batchId}/quality/save`)
+export function countAnnotationQualityPackage(
+  batchId: number,
+  payload: AnnotationQualityPackagePayload,
+): Promise<ApiResponse<AnnotationQualityPackageCount>> {
+  return apiPost<AnnotationQualityPackageCount>(
+    `/api/v1/annotation/batches/${batchId}/quality/package-count`,
+    payload,
+  )
+}
+
+export async function fetchAnnotationQualityDetail(batchId: number): Promise<AnnotationQualityDetail> {
+  const resp = await apiGet<AnnotationQualityDetail>(`/api/v1/annotation/batches/${batchId}/quality/detail`)
+  if (resp.code !== 'OK') {
+    throw new Error(resp.message)
+  }
+  return resp.data
+}
+
+export function saveAnnotationQuality(
+  batchId: number,
+  remark = '',
+  reviews: AnnotationQualityReviewPayload[] = [],
+): Promise<ApiResponse<{ status: string; status_label: string }>> {
+  return apiPost<{ status: string; status_label: string }>(
+    `/api/v1/annotation/batches/${batchId}/quality/save`,
+    { remark, reviews },
+  )
 }
 
 export function rejectAnnotationQuality(
   batchId: number,
-  reason: string,
+  remark: string,
+  reviews: AnnotationQualityReviewPayload[] = [],
 ): Promise<ApiResponse<{ status: string; status_label: string }>> {
   return apiPost<{ status: string; status_label: string }>(
     `/api/v1/annotation/batches/${batchId}/quality/reject`,
-    { reason },
+    { remark, reviews },
   )
 }

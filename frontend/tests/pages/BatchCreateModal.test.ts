@@ -27,6 +27,12 @@ const fields = [
     label: '预测行业',
     title: '预测行业（new_predict_industry_name1，string）',
   },
+  {
+    source_field_name: 'print_count',
+    field_type: 'decimal',
+    label: '打印张数',
+    title: '打印张数（print_count，decimal）',
+  },
 ]
 
 const stubs = {
@@ -173,5 +179,34 @@ describe('BatchCreateModal', () => {
     await flushPromises()
 
     expect(wrapper.text()).toContain('待计算：1 条筛选条件，样本数未统计')
+  })
+
+  it('shows precise condition validation error before requesting sample count', async () => {
+    const wrapper = mount(BatchCreateModal, {
+      props: {
+        open: true,
+        projectId: 1,
+        fields,
+      },
+      global: { stubs },
+    })
+
+    await wrapper.find('input[placeholder="请输入批次名称"]').setValue('非法区间样本')
+    await wrapper.find('input[placeholder="请输入抽取条数"]').setValue('100')
+    await wrapper.findAll('button').find((item) => item.text().includes('增加'))!.trigger('click')
+    await flushPromises()
+    await wrapper.findAll('select')[0].setValue('print_count')
+    await flushPromises()
+    await wrapper.findAll('select')[1].setValue('介于')
+    await flushPromises()
+    const numberInputs = wrapper.findAll('input[type="number"]')
+    await numberInputs[1].setValue('10')
+    await numberInputs[2].setValue('1')
+
+    await wrapper.findAll('button').find((item) => item.text().includes('计算'))!.trigger('click')
+    await flushPromises()
+
+    expect(apiMock.countAnnotationSamples).not.toHaveBeenCalled()
+    expect(wrapper.text()).toContain('数值区间下限不能大于上限')
   })
 })

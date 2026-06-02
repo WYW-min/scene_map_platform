@@ -30,7 +30,7 @@ restart *args:
     {{manager}} restart {{args}}
 
 test target="all" suite="" selector="" *args:
-    {{manager}} test "$1" "$2" "$3" "${@:4}"
+    @{{manager}} test "$1" "$2" "$3" "${@:4}"
 
 health:
     {{manager}} health

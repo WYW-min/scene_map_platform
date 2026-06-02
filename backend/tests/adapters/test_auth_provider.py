@@ -58,7 +58,7 @@ def test_mock_auth_provider_returns_three_fixed_roles() -> None:
     assert [item.role_name for item in roles] == ["通用角色", "运营人员", "管理员"]
 
 
-def test_mock_auth_general_role_has_view_permissions_only() -> None:
+def test_mock_auth_general_role_has_view_and_personal_task_permissions() -> None:
     snapshot = MockAuthProvider().complete_login(code="general", state=None, redirect_uri="")
 
     assert snapshot.authenticated is True
@@ -69,6 +69,8 @@ def test_mock_auth_general_role_has_view_permissions_only() -> None:
         "menu.information.scenes",
         "menu.standard_library",
         "menu.annotation",
+        "menu.annotation.overview",
+        "menu.annotation.management",
     }
     assert "api.project.list" in api_codes(snapshot)
     assert "api.project.detail" in api_codes(snapshot)
@@ -77,15 +79,25 @@ def test_mock_auth_general_role_has_view_permissions_only() -> None:
     assert "api.rule.detail" in api_codes(snapshot)
     assert "api.annotation.batch.list" in api_codes(snapshot)
     assert "api.annotation.overview" in api_codes(snapshot)
+    assert "api.annotation.task.save" in api_codes(snapshot)
+    assert "api.annotation.task.transfer" in api_codes(snapshot)
+    assert "api.annotation.task.batch_transfer" in api_codes(snapshot)
+    assert "api.annotation.assignment.complete" in api_codes(snapshot)
     assert "api.scene.create" not in api_codes(snapshot)
     assert "api.project.create" not in api_codes(snapshot)
     assert "api.rule.create" not in api_codes(snapshot)
     assert "api.annotation.batch.create" not in api_codes(snapshot)
+    assert "api.annotation.batch.complete" not in api_codes(snapshot)
+    assert "api.annotation.quality.save" not in api_codes(snapshot)
     assert button_codes(snapshot) == {
         "button.information.project.view",
         "button.information.scene.view",
         "button.standard_library.view",
+        "button.annotation.overview.view",
         "button.annotation.view",
+        "button.annotation.annotate",
+        "button.annotation.transfer",
+        "button.annotation.assignment.complete",
     }
 
 
@@ -104,6 +116,8 @@ def test_mock_auth_operator_role_cannot_delete() -> None:
     assert "api.rule.publish" in api_codes(snapshot)
     assert "api.rule.delete" not in api_codes(snapshot)
     assert "api.annotation.batch.create" in api_codes(snapshot)
+    assert "api.annotation.batch.complete" in api_codes(snapshot)
+    assert "api.annotation.assignment.complete" in api_codes(snapshot)
     assert "api.annotation.batch.delete" not in api_codes(snapshot)
     assert "button.information.project.view" in button_codes(snapshot)
     assert "button.information.project.create" in button_codes(snapshot)
@@ -113,7 +127,10 @@ def test_mock_auth_operator_role_cannot_delete() -> None:
     assert "button.standard_library.create" in button_codes(snapshot)
     assert "button.standard_library.status" in button_codes(snapshot)
     assert "button.standard_library.delete" not in button_codes(snapshot)
+    assert "button.annotation.overview.view" in button_codes(snapshot)
     assert "button.annotation.create" in button_codes(snapshot)
+    assert "button.annotation.batch.complete" in button_codes(snapshot)
+    assert "button.annotation.assignment.complete" in button_codes(snapshot)
     assert "button.annotation.delete" not in button_codes(snapshot)
 
 
@@ -176,16 +193,24 @@ def test_mock_auth_buttons_keep_application_menu_id() -> None:
         for item in snapshot.menus
         if item["code"] == "menu.standard_library"
     )
-    annotation_menu_id = next(
+    annotation_overview_menu_id = next(
         item["menu_id"]
         for item in snapshot.menus
-        if item["code"] == "menu.annotation"
+        if item["code"] == "menu.annotation.overview"
+    )
+    annotation_management_menu_id = next(
+        item["menu_id"]
+        for item in snapshot.menus
+        if item["code"] == "menu.annotation.management"
     )
 
     assert project_button_menu_ids(snapshot) == {project_menu_id}
     assert scene_button_menu_ids(snapshot) == {scene_menu_id}
     assert rule_button_menu_ids(snapshot) == {rule_menu_id}
-    assert annotation_button_menu_ids(snapshot) == {annotation_menu_id}
+    assert annotation_button_menu_ids(snapshot) == {
+        annotation_overview_menu_id,
+        annotation_management_menu_id,
+    }
     for item in snapshot.buttons:
         assert "description" in item
         assert item["status"] is True

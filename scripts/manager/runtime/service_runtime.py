@@ -19,7 +19,7 @@ from ..processes import (
 
 ROOT = Path(__file__).resolve().parents[3]
 GENERATED_DIR = ROOT / ".generated"
-LOG_DIR = ROOT / "logs"
+LOG_DIR = ROOT / "logs" / "server"
 
 PROCESS_TARGETS = ("backend", "frontend")
 SERVICE_TARGETS = ("backend", "frontend", "nginx")

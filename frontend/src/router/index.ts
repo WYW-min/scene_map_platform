@@ -18,9 +18,14 @@ const informationRouteCandidates = [
   { path: '/information/scenes', menuCode: 'menu.information.scenes' },
 ]
 
+const annotationRouteCandidates = [
+  { path: '/annotation/overview', menuCode: 'menu.annotation.overview' },
+  { path: '/annotation/batches', menuCode: 'menu.annotation.management' },
+]
+
 const appRouteCandidates = [
   ...informationRouteCandidates,
-  { path: '/annotation', menuCode: 'menu.annotation' },
+  ...annotationRouteCandidates,
   { path: '/standard-library', menuCode: 'menu.standard_library' },
   { path: '/analysis', menuCode: 'menu.analysis' },
 ]
@@ -59,13 +64,29 @@ export const router = createRouter({
     },
     {
       path: '/annotation',
-      component: AnnotationPage,
+      component: ModulePlaceholder,
       meta: { menuCode: 'menu.annotation' },
+      props: {
+        title: '数据标注',
+        subtitle: '请选择数据标注子模块。',
+      },
+    },
+    {
+      path: '/annotation/overview',
+      component: AnnotationPage,
+      meta: { menuCode: 'menu.annotation.overview' },
+      props: { mode: 'overview' },
+    },
+    {
+      path: '/annotation/batches',
+      component: AnnotationPage,
+      meta: { menuCode: 'menu.annotation.management' },
+      props: { mode: 'management' },
     },
     {
       path: '/annotation/batches/:batchId',
       component: AnnotationBatchDetailPage,
-      meta: { menuCode: 'menu.annotation' },
+      meta: { menuCode: 'menu.annotation.management' },
     },
     {
       path: '/standard-library',
@@ -122,6 +143,10 @@ router.beforeEach(async (to) => {
   }
   if (to.path === '/information') {
     const fallback = firstAllowedPath(informationRouteCandidates) ?? firstAllowedPath(appRouteCandidates)
+    if (fallback && fallback !== to.path) return fallback
+  }
+  if (to.path === '/annotation') {
+    const fallback = firstAllowedPath(annotationRouteCandidates) ?? firstAllowedPath(appRouteCandidates)
     if (fallback && fallback !== to.path) return fallback
   }
   const menuCode = typeof to.meta.menuCode === 'string' ? to.meta.menuCode : undefined

@@ -6,8 +6,20 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.domains.projects import clean_field_display_name
-from app.domains.enums import ANNOTATION_BATCH_STATUS_LABELS, ANNOTATION_TASK_STATUS_LABELS, AnnotationTaskStatus
-from app.models.annotation import AnnotationBatch, AnnotationBatchCondition, AnnotationTaskResult, AnnotationTask
+from app.domains.enums import (
+    ANNOTATION_BATCH_STATUS_LABELS,
+    ANNOTATION_TASK_STATUS_LABELS,
+    AnnotationConditionType,
+    AnnotationQualityResult,
+    AnnotationTaskStatus,
+)
+from app.models.annotation import (
+    AnnotationBatch,
+    AnnotationBatchCondition,
+    AnnotationQualitySnapshot,
+    AnnotationTaskResult,
+    AnnotationTask,
+)
 from app.models.projects import AnnotationItem, AnnotationResultOption, Project, ProjectDisplayField
 from app.schemas.annotation import (
     AnnotationBatchListItem,
@@ -37,6 +49,7 @@ class AnnotationReadModels:
             else {"total": 0, "annotated": 0, "unannotated": 0}
         )
         sample_conditions = self.sample_conditions(batch.id, project.id)
+        reject_count, latest_reject_reason = self.reject_summary(batch.id)
         return AnnotationBatchListItem(
             id=batch.id,
             batch_code=batch.batch_code,
@@ -53,6 +66,8 @@ class AnnotationReadModels:
             my_task_total=my_summary["total"],
             my_annotated_count=my_summary["annotated"],
             my_progress=round(rate(my_summary["annotated"], my_summary["total"])),
+            reject_count=reject_count,
+            latest_reject_reason=latest_reject_reason,
             annotator_count=self.annotator_count(batch.id),
             sample_condition_count=len(sample_conditions),
             sample_conditions=sample_conditions,
@@ -67,6 +82,26 @@ class AnnotationReadModels:
             quality_completed_at=batch.quality_completed_at,
             closed_at=batch.closed_at,
         )
+
+    def reject_summary(self, batch_id: int) -> tuple[int, str]:
+        filters = (
+            AnnotationQualitySnapshot.batch_id == batch_id,
+            AnnotationQualitySnapshot.quality_result == AnnotationQualityResult.REJECTED.value,
+        )
+        reject_count = int(
+            self.db.scalar(select(func.count()).select_from(AnnotationQualitySnapshot).where(*filters))
+            or 0
+        )
+        latest_reason = (
+            self.db.scalar(
+                select(AnnotationQualitySnapshot.remark)
+                .where(*filters)
+                .order_by(AnnotationQualitySnapshot.id.desc())
+                .limit(1)
+            )
+            or ""
+        )
+        return reject_count, latest_reason
 
     def to_batch_ranking(self, batch: AnnotationBatch, project: Project) -> dict[str, Any]:
         item = self.to_batch_list_item(batch, project)
@@ -102,7 +137,7 @@ class AnnotationReadModels:
             select(AnnotationBatchCondition)
             .where(
                 AnnotationBatchCondition.batch_id == batch_id,
-                AnnotationBatchCondition.condition_type == "sample",
+                AnnotationBatchCondition.condition_type == AnnotationConditionType.SAMPLE.value,
             )
             .order_by(AnnotationBatchCondition.sort_order.asc(), AnnotationBatchCondition.id.asc())
         ).all()
@@ -168,7 +203,25 @@ class AnnotationReadModels:
             )
             or 0
         )
-        return {"total": total, "annotated": annotated, "unannotated": max(total - annotated, 0)}
+        rejected = int(
+            self.db.scalar(
+                select(func.count()).select_from(AnnotationTask).where(
+                    *filters,
+                    AnnotationTask.status == AnnotationTaskStatus.REJECTED.value,
+                )
+            )
+            or 0
+        )
+        unannotated = int(
+            self.db.scalar(
+                select(func.count()).select_from(AnnotationTask).where(
+                    *filters,
+                    AnnotationTask.status == AnnotationTaskStatus.UNANNOTATED.value,
+                )
+            )
+            or 0
+        )
+        return {"total": total, "annotated": annotated, "unannotated": unannotated, "rejected": rejected}
 
     def display_field_dicts(self, project_id: int) -> list[dict[str, Any]]:
         return [
@@ -239,6 +292,21 @@ class AnnotationReadModels:
         result: dict[int, AnnotationTaskResult] = {}
         for record in records:
             result.setdefault(record.task_id, record)
+        return result
+
+    def current_record_lists_by_task(self, task_ids: list[int]) -> dict[int, list[AnnotationTaskResult]]:
+        if not task_ids:
+            return {}
+        records = list(
+            self.db.scalars(
+                select(AnnotationTaskResult)
+                .where(AnnotationTaskResult.task_id.in_(task_ids), AnnotationTaskResult.is_current.is_(True))
+                .order_by(AnnotationTaskResult.task_id.asc(), AnnotationTaskResult.id.asc())
+            ).all()
+        )
+        result: dict[int, list[AnnotationTaskResult]] = {}
+        for record in records:
+            result.setdefault(record.task_id, []).append(record)
         return result
 
     def record_to_dict(self, record: AnnotationTaskResult) -> dict[str, Any]:

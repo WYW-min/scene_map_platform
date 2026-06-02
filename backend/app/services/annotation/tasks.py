@@ -6,7 +6,11 @@ from sqlalchemy import func, select, update
 from sqlalchemy.orm.attributes import InstrumentedAttribute
 
 from app.core.exceptions import SceneMapError
-from app.domains.enums import AnnotationBatchStatus, AnnotationTaskStatus
+from app.domains.enums import (
+    AnnotationBatchStatus,
+    AnnotationTaskAssignmentOperationType,
+    AnnotationTaskStatus,
+)
 from app.models.annotation import AnnotationTaskResult, AnnotationTask
 from app.models.time import utc_now
 from app.schemas.annotation import (
@@ -17,8 +21,8 @@ from app.schemas.annotation import (
     AnnotationTaskTransferRequest,
 )
 from app.services.annotation.context import AnnotationContext
-from app.services.audit_logs import AuditRequestContext
-from app.services.projects import ProjectActor
+from app.services.platform.audit_logs import AuditRequestContext
+from app.services.project import ProjectActor
 
 
 ANNOTATION_ALLOWED_BATCH_STATUSES = {
@@ -50,11 +54,15 @@ class AnnotationTaskService:
         actor: ProjectActor,
         page: int,
         page_size: int,
+        scope: str = "all",
         sort_field: str | None = None,
         sort_order: str | None = None,
     ) -> AnnotationTaskList:
+        normalized_scope = (scope or "all").strip().lower()
+        if normalized_scope not in {"all", "mine"}:
+            raise SceneMapError("INVALID_PARAM", "标注任务查看范围不在可选范围内")
         batch = self.ctx.require_batch(batch_id)
-        visible_condition = self.ctx.task_visibility_condition(batch, actor)
+        visible_condition = self.ctx.task_visibility_condition(batch, actor, scope=normalized_scope)
         stmt = select(AnnotationTask).where(
             AnnotationTask.batch_id == batch.id,
             AnnotationTask.is_deleted.is_(False),
@@ -200,7 +208,7 @@ class AnnotationTaskService:
             task,
             target_user_id=payload.target_user_id,
             target_user_name=payload.target_user_name,
-            operation_type="transfer",
+            operation_type=AnnotationTaskAssignmentOperationType.TRANSFER.value,
             actor=actor,
             now=utc_now(),
             bump_version=True,
@@ -251,7 +259,7 @@ class AnnotationTaskService:
                 tasks_by_id[item.task_id],
                 target_user_id=payload.target_user_id,
                 target_user_name=payload.target_user_name,
-                operation_type="batch_transfer",
+                operation_type=AnnotationTaskAssignmentOperationType.BATCH_TRANSFER.value,
                 actor=actor,
                 now=now,
                 bump_version=True,
@@ -268,7 +276,7 @@ class AnnotationTaskService:
         self.ctx.db.commit()
         return {"transferred_count": len(payload.tasks)}
 
-    def complete_annotation(
+    def complete_batch_annotation(
         self,
         batch_id: int,
         *,
@@ -277,30 +285,39 @@ class AnnotationTaskService:
     ) -> dict[str, Any]:
         batch = self.ctx.require_batch(batch_id)
         project = self.ctx.require_project(batch.project_id)
-        if self.ctx.is_batch_owner_or_admin(batch, actor):
-            not_done = self.ctx.db.scalar(
-                select(func.count()).select_from(AnnotationTask).where(
-                    AnnotationTask.batch_id == batch.id,
-                    AnnotationTask.is_deleted.is_(False),
-                    AnnotationTask.status != AnnotationTaskStatus.ANNOTATED.value,
-                )
+        self.ctx.require_batch_owner_or_admin(batch, actor)
+        not_done = self.ctx.db.scalar(
+            select(func.count()).select_from(AnnotationTask).where(
+                AnnotationTask.batch_id == batch.id,
+                AnnotationTask.is_deleted.is_(False),
+                AnnotationTask.status != AnnotationTaskStatus.ANNOTATED.value,
             )
-            if int(not_done or 0) > 0:
-                raise SceneMapError("INVALID_STATE", "仍有未标注任务，不能完成标注")
-            batch.status = AnnotationBatchStatus.ANNOTATION_COMPLETED.value
-            batch.completed_at = utc_now()
-            self.ctx.touch_batch(batch, actor)
-            self.ctx.record_batch_audit(
-                batch,
-                project,
-                operation_code="annotation.batch.complete",
-                operation_name="标注完成",
-                operation_type="complete",
-                actor=actor,
-                request_context=request_context,
-            )
-            self.ctx.db.commit()
-            return {"batch_completed": True, "status": batch.status}
+        )
+        if int(not_done or 0) > 0:
+            raise SceneMapError("INVALID_STATE", "仍有未完成标注任务，不能完成标注")
+        batch.status = AnnotationBatchStatus.ANNOTATION_COMPLETED.value
+        batch.completed_at = utc_now()
+        self.ctx.touch_batch(batch, actor)
+        self.ctx.record_batch_audit(
+            batch,
+            project,
+            operation_code="annotation.batch.complete",
+            operation_name="标注完成",
+            operation_type="complete",
+            actor=actor,
+            request_context=request_context,
+        )
+        self.ctx.db.commit()
+        return {"batch_completed": True, "status": batch.status}
+
+    def complete_assignment_annotation(
+        self,
+        batch_id: int,
+        *,
+        actor: ProjectActor,
+        request_context: AuditRequestContext | None = None,
+    ) -> dict[str, Any]:
+        batch = self.ctx.require_batch(batch_id)
         personal_not_done = self.ctx.db.scalar(
             select(func.count()).select_from(AnnotationTask).where(
                 AnnotationTask.batch_id == batch.id,
@@ -319,5 +336,5 @@ class AnnotationTaskService:
         if int(personal_total or 0) <= 0:
             raise SceneMapError("FORBIDDEN", "当前用户没有分配的标注任务", status_code=403)
         if int(personal_not_done or 0) > 0:
-            raise SceneMapError("INVALID_STATE", "当前处理人仍有未标注任务")
+            raise SceneMapError("INVALID_STATE", "当前处理人仍有未完成标注任务")
         return {"batch_completed": False, "status": batch.status}

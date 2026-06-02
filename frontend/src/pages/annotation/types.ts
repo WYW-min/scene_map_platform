@@ -15,5 +15,6 @@ export type TargetUserOption = {
 export type AnnotationBatchFilters = {
   status?: AnnotationBatchStatus
   createdBy?: string
+  updatedBy?: string
   keyword?: string
 }

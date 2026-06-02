@@ -186,7 +186,7 @@ describe('BatchPublishModal', () => {
         expect.objectContaining({ assign_count: 6 }),
       ],
     })
-    expect(wrapper.emitted('published')).toHaveLength(1)
+    expect(wrapper.emitted('published')).toEqual([[batch.id]])
   })
 
   it('calculates all assignments from the footer action', async () => {
@@ -335,5 +335,82 @@ describe('BatchPublishModal', () => {
     expect((wrapper.find('.annotation-publish-count-field input').element as HTMLInputElement).value).toBe('')
     expect(wrapper.text()).toContain('未设置')
     expect(wrapper.find('.annotation-publish-condition-body').exists()).toBe(true)
+  })
+
+  it('rejects duplicate assignees before requesting assignment preview', async () => {
+    const wrapper = mount(BatchPublishModal, {
+      props: {
+        open: true,
+        batch,
+        fields,
+        users,
+        currentUser: users[0],
+      },
+      global: { stubs },
+    })
+
+    await wrapper.findAll('button').find((item) => item.text().includes('增加分配项'))!.trigger('click')
+    await flushPromises()
+    await wrapper.findAll('.annotation-publish-assignee-field select')[1].setValue('mock-user-admin')
+    await flushPromises()
+    await wrapper.findAll('button').filter((item) => item.text().includes('计算'))[1].trigger('click')
+    await flushPromises()
+
+    expect(apiMock.previewAnnotationBatchAssignment).not.toHaveBeenCalled()
+    expect(wrapper.text()).toContain('被分配人已重复，请选择其他人员')
+  })
+
+  it('marks later calculated assignments stale after changing a previous assignment', async () => {
+    apiMock.previewAnnotationBatchAssignment.mockResolvedValue({
+      code: 'OK',
+      data: {
+        batch_id: 8,
+        task_total: 6,
+        assigned_count: 6,
+        remaining_count: 0,
+        items: [
+          {
+            assignment_index: 1,
+            target_user_id: 'mock-user-admin',
+            target_user_name: '管理员用户',
+            expected_count: 6,
+            matched_count: 6,
+            assigned_count: 4,
+            remaining_count: 2,
+            insufficient: false,
+          },
+          {
+            assignment_index: 2,
+            target_user_id: 'mock-user-operator',
+            target_user_name: '运营人员用户',
+            expected_count: 6,
+            matched_count: 2,
+            assigned_count: 2,
+            remaining_count: 0,
+            insufficient: true,
+          },
+        ],
+      },
+    })
+    const wrapper = mount(BatchPublishModal, {
+      props: {
+        open: true,
+        batch,
+        fields,
+        users,
+        currentUser: users[0],
+      },
+      global: { stubs },
+    })
+
+    await wrapper.findAll('button').find((item) => item.text().includes('增加分配项'))!.trigger('click')
+    await wrapper.findAll('button').find((item) => item.text().includes('计算全部'))!.trigger('click')
+    await flushPromises()
+    expect(wrapper.text()).toContain('已计算 2/2 项')
+
+    await wrapper.find('.annotation-publish-count-field input').setValue('3')
+    await flushPromises()
+
+    expect(wrapper.text()).toContain('需重新计算')
   })
 })

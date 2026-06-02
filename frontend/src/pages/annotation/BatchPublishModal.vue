@@ -47,7 +47,7 @@ const props = defineProps<{
 
 const emit = defineEmits<{
   'update:open': [value: boolean]
-  published: []
+  published: [batchId: number]
 }>()
 
 const assignments = ref<AssignmentDraft[]>([])
@@ -258,7 +258,7 @@ async function submitPublish() {
         { scope: 'annotation-publish' },
       )
       emit('update:open', false)
-      emit('published')
+      emit('published', props.batch.id)
     } finally {
       submitting.value = false
     }

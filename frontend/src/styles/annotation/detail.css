@@ -44,6 +44,59 @@
   color: #98a2b3 !important;
 }
 
+.annotation-batch-detail-row .annotation-subtle-close-action[disabled] {
+  border-color: transparent;
+  background: transparent;
+  color: #98a2b3;
+  cursor: not-allowed;
+  opacity: 0.75;
+}
+
+.annotation-batch-detail-row .annotation-subtle-close-action[disabled]:hover {
+  border-color: transparent;
+  background: transparent;
+  color: #98a2b3;
+  opacity: 0.75;
+}
+
+.annotation-rework-round {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  height: 20px;
+  padding: 0 8px;
+  border: 1px solid #fecaca;
+  border-radius: 999px;
+  background: #fff1f2;
+  color: #d92d20;
+  font-size: 12px;
+  font-style: normal;
+  font-weight: 750;
+  line-height: 18px;
+}
+
+.annotation-reject-reason-card {
+  display: grid;
+  gap: 8px;
+  padding: 13px 16px;
+  border: 1px solid #fecaca;
+  border-radius: 8px;
+  background: #fff7f7;
+}
+
+.annotation-reject-reason-card strong {
+  color: #d92d20;
+  font-size: 13px;
+  font-weight: 800;
+}
+
+.annotation-reject-reason-card p {
+  margin: 0;
+  color: #344054;
+  font-size: 13px;
+  line-height: 22px;
+}
+
 .annotation-detail-summary-card {
   display: grid;
   grid-template-columns: minmax(220px, 0.9fr) minmax(640px, 2fr) minmax(280px, 0.8fr);

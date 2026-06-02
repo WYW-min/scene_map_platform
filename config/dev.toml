@@ -68,7 +68,7 @@ max_sample_count = 10000
 candidate_multiplier = 20
 
 [runtime.auth]
-provider = "unified"
+provider = "mock"
 base_url = "https://passport.jc-test.cn"
 timeout_seconds = 5
 client_id_env = "SCENE_MAP_AUTH_CLIENT_ID"

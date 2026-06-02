@@ -3,21 +3,21 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import LoginPage from '../../src/pages/LoginPage.vue'
 import * as authApi from '../../src/api/auth'
 
+const routeMock = vi.hoisted(() => ({
+  query: { next: '/information/projects' } as Record<string, string>,
+}))
+
 vi.mock('vue-router', () => ({
-  useRoute: () => ({ query: { next: '/information/projects' } }),
+  useRoute: () => routeMock,
 }))
 
 vi.mock('../../src/api/auth', () => ({
   fetchLoginOptions: vi.fn(),
-  loginUrl: vi.fn((roleCode: string, nextPath: string) => (
-    `/api/auth/login?role_code=${roleCode}&next=${encodeURIComponent(nextPath)}`
-  )),
   redirectToLogin: vi.fn(),
 }))
 
 const stubs = {
   'a-spin': { template: '<div><slot /></div>' },
-  'a-button': { template: '<a><slot name="icon" /><slot /></a>' },
   CrownOutlined: { template: '<span />' },
   LoginOutlined: { template: '<span />' },
   TeamOutlined: { template: '<span />' },
@@ -27,6 +27,7 @@ const stubs = {
 describe('LoginPage', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    routeMock.query = { next: '/information/projects' }
     vi.mocked(authApi.fetchLoginOptions).mockResolvedValue({
       provider: 'mock',
       roles: [

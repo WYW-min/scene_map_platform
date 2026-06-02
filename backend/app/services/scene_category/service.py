@@ -21,7 +21,7 @@ from app.schemas.scene_categories import (
     SceneCategoryList,
     SceneCategoryUpdate,
 )
-from app.services.audit_logs import AuditLogService, AuditRequestContext
+from app.services.platform.audit_logs import AuditLogService, AuditRequestContext
 from app.services.business_codes import BusinessCodeService
 from app.services.imports import (
     ImportBatchStore,
@@ -29,7 +29,7 @@ from app.services.imports import (
     build_import_result,
     read_excel_import_frame,
 )
-from app.services.projects import ProjectActor
+from app.services.project import ProjectActor
 from app.services.scene_category.import_columns import (
     IMPORT_ADDITIONAL_NOTES,
     IMPORT_COLUMNS,

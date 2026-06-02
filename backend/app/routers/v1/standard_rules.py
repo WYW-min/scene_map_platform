@@ -9,13 +9,14 @@ from app.core.permission_guard import require_api_permission
 from app.core.responses import api_response
 from app.core.session_store import SessionSnapshot
 from app.db import get_db
-from app.routers.v1.projects import actor_from_session, audit_context_from_request
+from app.routers.v1.request_helpers import actor_from_session, audit_context_from_request
 from app.schemas.standard_rules import (
     StandardRuleCreate,
     StandardRuleImportCommitRequest,
     StandardRuleImportValidateRequest,
     StandardRuleUpdate,
 )
+from app.services.platform.audit_failures import AuditOperation, AuditTarget, run_with_failure_audit
 from app.services.standard_rule import StandardRuleService
 
 router = APIRouter(prefix="/rules", tags=["standard-rules"])
@@ -115,10 +116,26 @@ def commit_import(
     snapshot: SessionSnapshot = Depends(require_api_permission("api.rule.import_commit")),
     db: Session = Depends(get_db),
 ) -> dict:
-    result = StandardRuleService(db).commit_import(
-        payload.import_batch_id,
-        actor=actor_from_session(snapshot),
-        request_context=audit_context_from_request(request),
+    actor = actor_from_session(snapshot)
+    request_context = audit_context_from_request(request)
+    result = run_with_failure_audit(
+        lambda: StandardRuleService(db).commit_import(
+            payload.import_batch_id,
+            actor=actor,
+            request_context=request_context,
+        ),
+        db=db,
+        operation=AuditOperation(
+            module_code="standard.rule",
+            module_name="标准规则库",
+            operation_code="rule.import",
+            operation_name="批量导入标准规则",
+            operation_type="import",
+            target_type="standard_rule_import",
+        ),
+        target=AuditTarget(target_id=payload.import_batch_id, target_code=payload.import_batch_id),
+        actor=actor,
+        request_context=request_context,
     )
     return api_response(result)
 
@@ -135,10 +152,26 @@ def create_rule(
     snapshot: SessionSnapshot = Depends(require_api_permission("api.rule.create")),
     db: Session = Depends(get_db),
 ) -> dict:
-    item = StandardRuleService(db).create_rule(
-        payload,
-        actor=actor_from_session(snapshot),
-        request_context=audit_context_from_request(request),
+    actor = actor_from_session(snapshot)
+    request_context = audit_context_from_request(request)
+    item = run_with_failure_audit(
+        lambda: StandardRuleService(db).create_rule(
+            payload,
+            actor=actor,
+            request_context=request_context,
+        ),
+        db=db,
+        operation=AuditOperation(
+            module_code="standard.rule",
+            module_name="标准规则库",
+            operation_code="rule.create",
+            operation_name="新建标准规则",
+            operation_type="create",
+            target_type="standard_rule",
+        ),
+        target=AuditTarget(target_name=payload.rule_name, project_id=payload.project_id),
+        actor=actor,
+        request_context=request_context,
     )
     return api_response(item.model_dump())
 
@@ -151,11 +184,27 @@ def update_rule(
     snapshot: SessionSnapshot = Depends(require_api_permission("api.rule.update")),
     db: Session = Depends(get_db),
 ) -> dict:
-    item = StandardRuleService(db).update_rule(
-        rule_id,
-        payload,
-        actor=actor_from_session(snapshot),
-        request_context=audit_context_from_request(request),
+    actor = actor_from_session(snapshot)
+    request_context = audit_context_from_request(request)
+    item = run_with_failure_audit(
+        lambda: StandardRuleService(db).update_rule(
+            rule_id,
+            payload,
+            actor=actor,
+            request_context=request_context,
+        ),
+        db=db,
+        operation=AuditOperation(
+            module_code="standard.rule",
+            module_name="标准规则库",
+            operation_code="rule.update",
+            operation_name="编辑标准规则",
+            operation_type="update",
+            target_type="standard_rule",
+        ),
+        target=AuditTarget(target_id=str(rule_id), target_name=payload.rule_name, project_id=payload.project_id),
+        actor=actor,
+        request_context=request_context,
     )
     return api_response(item.model_dump())
 
@@ -167,11 +216,27 @@ def publish_rule(
     snapshot: SessionSnapshot = Depends(require_api_permission("api.rule.publish")),
     db: Session = Depends(get_db),
 ) -> dict:
+    actor = actor_from_session(snapshot)
+    request_context = audit_context_from_request(request)
     return api_response(
-        StandardRuleService(db).publish_rule(
-            rule_id,
-            actor=actor_from_session(snapshot),
-            request_context=audit_context_from_request(request),
+        run_with_failure_audit(
+            lambda: StandardRuleService(db).publish_rule(
+                rule_id,
+                actor=actor,
+                request_context=request_context,
+            ),
+            db=db,
+            operation=AuditOperation(
+                module_code="standard.rule",
+                module_name="标准规则库",
+                operation_code="rule.publish",
+                operation_name="发布标准规则",
+                operation_type="publish",
+                target_type="standard_rule",
+            ),
+            target=AuditTarget(target_id=str(rule_id)),
+            actor=actor,
+            request_context=request_context,
         )
     )
 
@@ -183,11 +248,27 @@ def offline_rule(
     snapshot: SessionSnapshot = Depends(require_api_permission("api.rule.offline")),
     db: Session = Depends(get_db),
 ) -> dict:
+    actor = actor_from_session(snapshot)
+    request_context = audit_context_from_request(request)
     return api_response(
-        StandardRuleService(db).offline_rule(
-            rule_id,
-            actor=actor_from_session(snapshot),
-            request_context=audit_context_from_request(request),
+        run_with_failure_audit(
+            lambda: StandardRuleService(db).offline_rule(
+                rule_id,
+                actor=actor,
+                request_context=request_context,
+            ),
+            db=db,
+            operation=AuditOperation(
+                module_code="standard.rule",
+                module_name="标准规则库",
+                operation_code="rule.offline",
+                operation_name="下线标准规则",
+                operation_type="offline",
+                target_type="standard_rule",
+            ),
+            target=AuditTarget(target_id=str(rule_id)),
+            actor=actor,
+            request_context=request_context,
         )
     )
 
@@ -199,10 +280,26 @@ def delete_rule(
     snapshot: SessionSnapshot = Depends(require_api_permission("api.rule.delete")),
     db: Session = Depends(get_db),
 ) -> dict:
+    actor = actor_from_session(snapshot)
+    request_context = audit_context_from_request(request)
     return api_response(
-        StandardRuleService(db).delete_rule(
-            rule_id,
-            actor=actor_from_session(snapshot),
-            request_context=audit_context_from_request(request),
+        run_with_failure_audit(
+            lambda: StandardRuleService(db).delete_rule(
+                rule_id,
+                actor=actor,
+                request_context=request_context,
+            ),
+            db=db,
+            operation=AuditOperation(
+                module_code="standard.rule",
+                module_name="标准规则库",
+                operation_code="rule.delete",
+                operation_name="删除标准规则",
+                operation_type="delete",
+                target_type="standard_rule",
+            ),
+            target=AuditTarget(target_id=str(rule_id)),
+            actor=actor,
+            request_context=request_context,
         )
     )

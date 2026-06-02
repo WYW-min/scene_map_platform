@@ -15,45 +15,17 @@ from app.schemas.scene_categories import (
     SceneCategoryImportValidateRequest,
     SceneCategoryUpdate,
 )
-from app.services.audit_logs import AuditRequestContext
-from app.services.projects import ProjectActor
-from app.services.scene_categories import SceneCategoryService
+from app.routers.v1.request_helpers import actor_from_session, audit_context_from_request
+from app.services.platform.audit_failures import AuditOperation, AuditTarget, run_with_failure_audit
+from app.services.scene_category import SceneCategoryService
 
 router = APIRouter(prefix="/scene-categories", tags=["scene-categories"])
 
 
-def actor_from_session(snapshot: SessionSnapshot) -> ProjectActor:
-    user = snapshot.user
-    user_id = str(
-        user.get("uid")
-        or user.get("user_uid")
-        or user.get("user_id")
-        or user.get("id")
-        or ""
-    ).strip()
-    display_name = str(
-        user.get("display_name") or user.get("real_name") or user.get("name") or user_id
-    ).strip()
-    if not user_id or not display_name:
-        raise SceneMapError("AUTH_USER_MISSING", "当前登录用户信息不完整", status_code=401)
-    role_codes = tuple(
-        str(item.get("code") or item.get("uid") or item.get("name") or "").strip()
-        for item in snapshot.roles
-        if str(item.get("code") or item.get("uid") or item.get("name") or "").strip()
-    )
-    return ProjectActor(user_id=user_id, display_name=display_name[:80], role_codes=role_codes)
-
-
-def audit_context_from_request(request: Request) -> AuditRequestContext:
-    forwarded_for = request.headers.get("x-forwarded-for", "").split(",", 1)[0].strip()
-    client_ip = forwarded_for
-    if not client_ip and request.client is not None:
-        client_ip = request.client.host
-    return AuditRequestContext(
-        request_id=request.headers.get("x-request-id") or request.headers.get("x-correlation-id") or "",
-        client_ip=client_ip,
-        user_agent=request.headers.get("user-agent", ""),
-    )
+def _scene_create_target_name(payload: SceneCategoryCreate) -> str:
+    level_1 = payload.level_1.name or f"一级分类#{payload.level_1.id or ''}"
+    level_2 = payload.level_2.name or f"二级分类#{payload.level_2.id or ''}"
+    return f"{level_1}/{level_2}/{payload.level_3_name}"
 
 
 @router.get("", dependencies=[Depends(require_api_permission("api.scene.list"))])
@@ -99,10 +71,29 @@ def create_scene_category(
     snapshot: SessionSnapshot = Depends(require_api_permission("api.scene.create")),
     db: Session = Depends(get_db),
 ) -> dict:
-    item = SceneCategoryService(db).create_scene_category(
-        payload,
-        actor=actor_from_session(snapshot),
-        request_context=audit_context_from_request(request),
+    actor = actor_from_session(snapshot)
+    request_context = audit_context_from_request(request)
+    item = run_with_failure_audit(
+        lambda: SceneCategoryService(db).create_scene_category(
+            payload,
+            actor=actor,
+            request_context=request_context,
+        ),
+        db=db,
+        operation=AuditOperation(
+            module_code="information.scene",
+            module_name="信息配置-场景信息",
+            operation_code="scene.create",
+            operation_name="新增场景分类",
+            operation_type="create",
+            target_type="scene_category_purpose",
+        ),
+        target=AuditTarget(
+            target_name=_scene_create_target_name(payload),
+            project_id=payload.project_id,
+        ),
+        actor=actor,
+        request_context=request_context,
     )
     return api_response(item.model_dump())
 
@@ -115,11 +106,27 @@ def update_level_3(
     snapshot: SessionSnapshot = Depends(require_api_permission("api.scene.update")),
     db: Session = Depends(get_db),
 ) -> dict:
-    item = SceneCategoryService(db).update_level_3(
-        level_3_id,
-        payload,
-        actor=actor_from_session(snapshot),
-        request_context=audit_context_from_request(request),
+    actor = actor_from_session(snapshot)
+    request_context = audit_context_from_request(request)
+    item = run_with_failure_audit(
+        lambda: SceneCategoryService(db).update_level_3(
+            level_3_id,
+            payload,
+            actor=actor,
+            request_context=request_context,
+        ),
+        db=db,
+        operation=AuditOperation(
+            module_code="information.scene",
+            module_name="信息配置-场景信息",
+            operation_code="scene.update",
+            operation_name="编辑场景分类",
+            operation_type="update",
+            target_type="scene_category_purpose",
+        ),
+        target=AuditTarget(target_id=str(level_3_id), target_name=payload.level_3_name),
+        actor=actor,
+        request_context=request_context,
     )
     return api_response(item.model_dump())
 
@@ -131,11 +138,27 @@ def delete_level_3(
     snapshot: SessionSnapshot = Depends(require_api_permission("api.scene.delete")),
     db: Session = Depends(get_db),
 ) -> dict:
+    actor = actor_from_session(snapshot)
+    request_context = audit_context_from_request(request)
     return api_response(
-        SceneCategoryService(db).delete_level_3(
-            level_3_id,
-            actor=actor_from_session(snapshot),
-            request_context=audit_context_from_request(request),
+        run_with_failure_audit(
+            lambda: SceneCategoryService(db).delete_level_3(
+                level_3_id,
+                actor=actor,
+                request_context=request_context,
+            ),
+            db=db,
+            operation=AuditOperation(
+                module_code="information.scene",
+                module_name="信息配置-场景信息",
+                operation_code="scene.delete",
+                operation_name="删除场景分类",
+                operation_type="delete",
+                target_type="scene_category_purpose",
+            ),
+            target=AuditTarget(target_id=str(level_3_id)),
+            actor=actor,
+            request_context=request_context,
         )
     )
 
@@ -192,9 +215,25 @@ def commit_import(
     snapshot: SessionSnapshot = Depends(require_api_permission("api.scene.import_commit")),
     db: Session = Depends(get_db),
 ) -> dict:
-    result = SceneCategoryService(db).commit_import(
-        payload.import_batch_id,
-        actor=actor_from_session(snapshot),
-        request_context=audit_context_from_request(request),
+    actor = actor_from_session(snapshot)
+    request_context = audit_context_from_request(request)
+    result = run_with_failure_audit(
+        lambda: SceneCategoryService(db).commit_import(
+            payload.import_batch_id,
+            actor=actor,
+            request_context=request_context,
+        ),
+        db=db,
+        operation=AuditOperation(
+            module_code="information.scene",
+            module_name="信息配置-场景信息",
+            operation_code="scene.import",
+            operation_name="批量导入场景分类",
+            operation_type="import",
+            target_type="scene_category_import",
+        ),
+        target=AuditTarget(target_id=payload.import_batch_id, target_code=payload.import_batch_id),
+        actor=actor,
+        request_context=request_context,
     )
     return api_response(result)

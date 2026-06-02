@@ -4,6 +4,7 @@ from app.models.auth import AuthUserSnapshot
 from app.models.annotation import (
     AnnotationBatch,
     AnnotationBatchCondition,
+    AnnotationQualitySnapshot,
     AnnotationTaskResult,
     AnnotationTask,
     AnnotationTaskAssignment,
@@ -27,6 +28,7 @@ __all__ = [
     "AnnotationItem",
     "AnnotationBatch",
     "AnnotationBatchCondition",
+    "AnnotationQualitySnapshot",
     "AnnotationTaskResult",
     "AnnotationResultOption",
     "AnnotationTask",

@@ -162,6 +162,7 @@ def test_unified_auth_complete_login_builds_normalized_session(
     assert snapshot.provider == "unified"
     assert snapshot.user["uid"] == "user-001"
     assert snapshot.access_token == "access-token-001"
+    assert {item["code"] for item in snapshot.roles} == {"operator"}
     assert {item["code"] for item in snapshot.menus} == {
         "menu.information",
         "menu.information.projects",

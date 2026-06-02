@@ -4,6 +4,7 @@ from dataclasses import dataclass
 
 from sqlalchemy.orm import Session
 
+from app.domains.enums import AuditOperationResult
 from app.models.logs import AuditOperationLog
 from app.models.projects import Project as ProjectModel
 from app.models.time import utc_now
@@ -39,7 +40,7 @@ class AuditLogService:
         actor_name: str,
         actor_role_codes: tuple[str, ...] = (),
         request_context: AuditRequestContext | None = None,
-        result: str = "success",
+        result: str = AuditOperationResult.SUCCESS.value,
         error_code: str = "",
         error_message: str = "",
     ) -> None:
@@ -83,7 +84,7 @@ class AuditLogService:
         actor_name: str,
         actor_role_codes: tuple[str, ...] = (),
         request_context: AuditRequestContext | None = None,
-        result: str = "success",
+        result: str = AuditOperationResult.SUCCESS.value,
         error_code: str = "",
         error_message: str = "",
     ) -> None:

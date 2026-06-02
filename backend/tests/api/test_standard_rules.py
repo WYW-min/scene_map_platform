@@ -316,9 +316,26 @@ def test_rule_create_detail_edit_publish_offline_republish_and_delete() -> None:
     assert publish_resp.status_code == 200
     assert publish_resp.json()["data"]["status"] == "active"
 
-    active_delete_resp = client.post(f"/api/v1/rules/{created['id']}/delete")
+    active_delete_request_id = f"test-rule-delete-{uuid4().hex[:8]}"
+    active_delete_resp = client.post(
+        f"/api/v1/rules/{created['id']}/delete",
+        headers={"x-request-id": active_delete_request_id},
+    )
     assert active_delete_resp.status_code == 400
+    assert active_delete_resp.headers["x-request-id"] == active_delete_request_id
+    assert active_delete_resp.json()["request_id"] == active_delete_request_id
     assert active_delete_resp.json()["code"] == "INVALID_STATE"
+    with SessionLocal() as db:
+        failure_audit = db.scalar(
+            select(AuditOperationLog).where(
+                AuditOperationLog.operation_code == "rule.delete",
+                AuditOperationLog.target_id == str(created["id"]),
+                AuditOperationLog.result == "failure",
+                AuditOperationLog.request_id == active_delete_request_id,
+            )
+        )
+    assert failure_audit is not None
+    assert failure_audit.error_code == "INVALID_STATE"
 
     offline_resp = client.post(f"/api/v1/rules/{created['id']}/offline")
     assert offline_resp.status_code == 200

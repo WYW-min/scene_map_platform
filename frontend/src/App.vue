@@ -1,15 +1,21 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import { RouterView, useRoute, useRouter } from 'vue-router'
+import { Modal } from 'ant-design-vue'
 import { BellOutlined, LogoutOutlined, UserOutlined } from '@ant-design/icons-vue'
 import AppTopBrand from './components/AppTopBrand.vue'
 import {
   currentRoleName,
   currentUserName,
   hasMenu,
-  logout,
   sessionSnapshot,
 } from './session/sessionState'
+import {
+  fetchLoginOptions,
+  logout as logoutRequest,
+  redirectToLocalLogin,
+  redirectToLogin,
+} from './api/auth'
 import {
   currentProject,
   currentProjectId,
@@ -68,12 +74,33 @@ const informationTabs = [
   },
 ]
 
+const annotationTabs = [
+  {
+    key: 'overview',
+    label: '数据概览',
+    path: '/annotation/overview',
+    match: '/annotation/overview',
+    menuCode: 'menu.annotation.overview',
+  },
+  {
+    key: 'management',
+    label: '标注管理',
+    path: '/annotation/batches',
+    match: '/annotation/batches',
+    menuCode: 'menu.annotation.management',
+  },
+]
+
 const authenticated = computed(() => sessionSnapshot.value.authenticated)
 const visibleNavItems = computed(() => navItems.filter((item) => hasMenu(item.menuCode)))
 const visibleInformationTabs = computed(() =>
   informationTabs.filter((item) => hasMenu(item.menuCode)),
 )
+const visibleAnnotationTabs = computed(() =>
+  annotationTabs.filter((item) => hasMenu(item.menuCode)),
+)
 const showInformationTabs = computed(() => route.path.startsWith('/information'))
+const showAnnotationTabs = computed(() => route.path.startsWith('/annotation'))
 const showProjectContextSelector = computed(() =>
   true,
 )
@@ -83,6 +110,8 @@ const selectedProjectId = computed({
 })
 const projectDropdownOpen = ref(false)
 const projectTooltipOpen = ref(false)
+const logoutConfirmOpen = ref(false)
+const logoutRedirecting = ref(false)
 const currentProjectTitle = computed(() => formatProjectTitle(currentProject.value))
 const currentProjectDisplayName = computed(() => currentProject.value?.name ?? '')
 const currentProjectSelectStyle = computed(() => ({
@@ -121,9 +150,46 @@ watch(
   { immediate: true },
 )
 
-async function handleLogout() {
-  await logout()
-  await router.push({ path: '/login', query: { next: route.fullPath } })
+function handleLogout() {
+  if (logoutRedirecting.value || logoutConfirmOpen.value) return
+  logoutConfirmOpen.value = true
+  Modal.confirm({
+    title: '确定退出登录？',
+    okText: '确定退出',
+    cancelText: '取消',
+    centered: true,
+    onOk: startLogoutRedirect,
+    onCancel: () => {
+      logoutConfirmOpen.value = false
+    },
+  })
+}
+
+async function startLogoutRedirect() {
+  logoutConfirmOpen.value = false
+  if (logoutRedirecting.value) return
+  logoutRedirecting.value = true
+  const nextPath = route.fullPath
+  try {
+    await logoutRequest()
+  } catch {
+    // 退出接口异常时仍离开当前应用，避免用户停留在已请求退出的页面。
+  } finally {
+    await redirectAfterLogout(nextPath)
+  }
+}
+
+async function redirectAfterLogout(nextPath: string) {
+  try {
+    const options = await fetchLoginOptions()
+    if (options.provider === 'unified') {
+      redirectToLogin('', nextPath)
+      return
+    }
+  } catch {
+    // 读取认证模式失败时回到本地登录页，避免在模拟认证下误跳外部入口。
+  }
+  redirectToLocalLogin(nextPath)
 }
 </script>
 
@@ -189,7 +255,12 @@ async function handleLogout() {
             <span>{{ currentUserName }}</span>
             <em v-if="currentRoleName">{{ currentRoleName }}</em>
           </button>
-          <button class="topbar-action" type="button" @click="handleLogout">
+          <button
+            class="topbar-action"
+            type="button"
+            :disabled="logoutRedirecting || logoutConfirmOpen"
+            @click="handleLogout"
+          >
             <LogoutOutlined />
             <span>退出</span>
           </button>
@@ -208,8 +279,24 @@ async function handleLogout() {
         {{ item.label }}
       </button>
     </div>
+    <div v-if="authenticated && showAnnotationTabs" class="subnav">
+      <button
+        v-for="item in visibleAnnotationTabs"
+        :key="item.key"
+        class="subnav-link"
+        :aria-selected="route.path.startsWith(item.match)"
+        type="button"
+        @click="router.push(item.path)"
+      >
+        {{ item.label }}
+      </button>
+    </div>
     <main :class="authenticated ? 'app-main' : 'login-main'">
       <RouterView />
     </main>
+    <div v-if="logoutRedirecting" class="app-logout-overlay" role="status" aria-live="polite">
+      <a-spin size="large" />
+      <span>正在退出中，请稍候...</span>
+    </div>
   </div>
 </template>

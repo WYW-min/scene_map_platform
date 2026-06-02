@@ -148,7 +148,7 @@ def parse_test_item_counts(cmd: list[str], output: str) -> TestItemCounts | None
     return None
 
 
-def print_test_summary(results: list[TestCategoryResult]) -> None:
+def format_test_summary_lines(results: list[TestCategoryResult]) -> list[str]:
     labels = {
         "passed": "PASS",
         "failed": "FAIL",
@@ -157,7 +157,7 @@ def print_test_summary(results: list[TestCategoryResult]) -> None:
     passed_count = sum(1 for item in results if item.status == "passed")
     skipped_count = sum(1 for item in results if item.status == "skipped")
     skipped_text = f", {skipped_count} skipped" if skipped_count else ""
-    info(f"test summary: {passed_count}/{len(results)} categories passed{skipped_text}")
+    lines = [f"test summary: {passed_count}/{len(results)} categories passed{skipped_text}"]
     for result in results:
         duration = f"{result.duration_seconds:.1f}s" if result.duration_seconds else "-"
         exit_code = f", exit={result.exit_code}" if result.exit_code not in (None, 0) else ""
@@ -167,12 +167,18 @@ def print_test_summary(results: list[TestCategoryResult]) -> None:
             skipped = f", {result.skipped_items} skipped" if result.skipped_items else ""
             failed = f", {result.failed_items} failed" if result.failed_items else ""
             item_summary = f" {result.passed_items}/{result.total_items} passed{failed}{skipped}"
-        info(
+        lines.append(
             f"  {result.name}: {labels.get(result.status, result.status)}"
             f"{item_summary} ({duration}{exit_code}{detail})"
         )
     failed = [item for item in results if item.status == "failed"]
+    lines.append("overall: FAIL" if failed else "overall: PASS")
+    return lines
+
+
+def print_test_summary(results: list[TestCategoryResult]) -> None:
+    for line in format_test_summary_lines(results):
+        info(line)
+    failed = [item for item in results if item.status == "failed"]
     if failed:
-        info("overall: FAIL")
         raise SystemExit(1)
-    info("overall: PASS")
