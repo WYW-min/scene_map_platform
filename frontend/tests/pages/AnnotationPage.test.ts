@@ -130,7 +130,11 @@ const projectDetail = {
 
 const stubs = {
   ModuleWelcomeHeader: { template: '<header />' },
-  AnnotationOverviewPanel: { template: '<section />' },
+  AnnotationOverviewPanel: {
+    emits: ['open-batch'],
+    template:
+      '<section><button class="overview-open-mine" type="button" @click="$emit(\'open-batch\', 8, \'mine\')">我的批次</button></section>',
+  },
   BatchAssignmentSummaryModal: { template: '<div />' },
   BatchCreateModal: { template: '<div />' },
   BatchPublishModal: {
@@ -156,9 +160,9 @@ const stubs = {
   'a-tab-pane': { template: '<section><slot /></section>' },
 }
 
-function mountPage() {
+function mountPage(mode: 'overview' | 'management' = 'management') {
   return mount(AnnotationPage, {
-    props: { mode: 'management' },
+    props: { mode },
     global: { stubs },
   })
 }
@@ -307,5 +311,17 @@ describe('AnnotationPage', () => {
       expect.objectContaining({ projectId: 12, scope: 'mine', page: 1, pageSize: 10 }),
     )
     expect(wrapper.find('.batch-scope').text()).toBe('mine')
+  })
+
+  it('opens overview batch detail with personal task scope', async () => {
+    const wrapper = mountPage('overview')
+    await flushPromises()
+
+    await wrapper.find('.overview-open-mine').trigger('click')
+
+    expect(routerMock.push).toHaveBeenCalledWith({
+      path: '/annotation/batches/8',
+      query: { from: 'overview', task_scope: 'mine' },
+    })
   })
 })

@@ -280,14 +280,51 @@ export type AnnotationOverview = {
     model_accuracy: number
     rule_accuracy: number
   }
+  my_metrics: {
+    assigned_tasks: number
+    annotated_tasks: number
+    pending_tasks: number
+    completion_rate: number
+    quality_pass_rate?: number | null
+  }
   annotated_distribution: Record<string, number>
   batch_rankings: Array<{
     batch_id: number
     batch_code: string
     batch_name: string
     accuracy: number
+    coverage: number
     progress: number
     task_total: number
+    annotated_count: number
+    pass_count: number
+    group_accuracy?: Array<{
+      group_value: string
+      total: number
+      passed: number
+      accuracy: number
+    }>
+  }>
+  group_field_name: string
+  group_field_label: string
+  group_accuracy: Array<{
+    group_value: string
+    total: number
+    passed: number
+    accuracy: number
+  }>
+  annotation_item_accuracy_by_batch: Array<{
+    batch_id: number
+    batch_code: string
+    batch_name: string
+    items: Array<{
+      item_id: number
+      source_field_name: string
+      item_label: string
+      total: number
+      passed: number
+      accuracy: number
+    }>
   }>
   category_accuracy: Array<{
     level_2_name: string
@@ -295,6 +332,20 @@ export type AnnotationOverview = {
     total: number
     passed: number
     accuracy: number
+  }>
+  my_task_batches: Array<{
+    index: number
+    batch_id: number
+    batch_code: string
+    batch_name: string
+    created_by: string
+    created_at: string
+    assigned_count: number
+    annotated_count: number
+    status: AnnotationBatchStatus
+    status_label: string
+    completion_rate: number
+    quality_pass_rate?: number | null
   }>
   my_tasks: AnnotationBatchListItem[]
 }

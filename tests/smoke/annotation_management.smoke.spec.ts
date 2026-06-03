@@ -57,6 +57,14 @@ test('标注管理真实链路最小冒烟', async ({ page }) => {
   await expect(page.getByText('数据标注')).toBeVisible()
   await expect(page.getByText('数据概览')).toBeVisible()
   await expect(page.getByText('标注管理')).toBeVisible()
+
+  await page.goto('/annotation/overview')
+  await page.waitForLoadState('networkidle')
+  await expect(page.getByText('大盘数据', { exact: true })).toBeVisible()
+  await expect(page.getByText('我的标注', { exact: true })).toBeVisible()
+
+  await page.goto('/annotation/batches')
+  await page.waitForLoadState('networkidle')
   await expect(page.getByText('当前项目').first()).toBeVisible()
   const filterBand = page.locator('.annotation-filter-band')
   await expect(filterBand.getByText('批次状态', { exact: true })).toBeVisible()

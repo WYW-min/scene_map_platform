@@ -37,6 +37,14 @@ function detailFieldTooltip(item: {
 }) {
   return fieldInfoText(item.source_field_name, item.field_type, item.display_alias || item.item_alias)
 }
+
+function overviewGroupFieldTitle(detail: ProjectDetail) {
+  const field = detail.display_fields.find(
+    (item) => item.source_field_name === detail.overview_group_field_name,
+  )
+  if (!field) return detail.overview_group_field_name || '-'
+  return displayFieldTitle(field)
+}
 </script>
 
 <template>
@@ -73,6 +81,10 @@ function detailFieldTooltip(item: {
             <div class="project-detail-summary-item">
               <span>依赖数据源</span>
               <strong>{{ detail.data_source.source_table }}</strong>
+            </div>
+            <div class="project-detail-summary-item">
+              <span>概览分组字段</span>
+              <strong>{{ overviewGroupFieldTitle(detail) }}</strong>
             </div>
             <div class="project-detail-summary-item">
               <span>创建人</span>

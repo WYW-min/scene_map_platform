@@ -149,6 +149,7 @@ class ProjectService:
                 start_date=payload.start_date,
                 end_date=payload.end_date,
                 description=payload.description.strip(),
+                overview_group_field_name=payload.overview_group_field_name.strip(),
                 status=ProjectStatus.ENABLED.value,
                 is_deleted=False,
                 created_by_id=actor.user_id,
@@ -232,6 +233,7 @@ class ProjectService:
             project.start_date = payload.start_date
             project.end_date = payload.end_date
             project.description = payload.description.strip()
+            project.overview_group_field_name = payload.overview_group_field_name.strip()
             self._touch_project(project, actor)
             data_source = self._upsert_config(project, payload, source_fields)
             self._record_project_audit(
@@ -517,6 +519,10 @@ class ProjectService:
             raise SceneMapError("CONFIG_MISSING", "依赖数据源字段列表为空")
         self._validate_field_rows(payload.display_fields, known_fields, "任务列表展示字段")
         self._validate_field_rows(payload.annotation_items, known_fields, "标注项")
+        display_field_names = {item.source_field_name.strip() for item in payload.display_fields}
+        overview_group_field_name = payload.overview_group_field_name.strip()
+        if overview_group_field_name and overview_group_field_name not in display_field_names:
+            raise SceneMapError("INVALID_PARAM", "概览分组字段必须来自任务列表展示字段")
         result_names = [item.result_name.strip() for item in payload.result_options]
         duplicate_result_names = [name for name, count in Counter(result_names).items() if count > 1]
         if duplicate_result_names:
@@ -614,6 +620,7 @@ class ProjectService:
             start_date=project.start_date,
             end_date=project.end_date,
             description=project.description,
+            overview_group_field_name=project.overview_group_field_name,
             status=project.status,
             status_label=PROJECT_STATUS_LABELS.get(project.status, project.status),
             data_source_name=data_source.source_name if data_source else None,

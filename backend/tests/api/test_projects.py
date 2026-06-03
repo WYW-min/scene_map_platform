@@ -168,6 +168,7 @@ def make_payload(name: str) -> dict:
         "start_date": "2026-05-01",
         "end_date": "2026-12-31",
         "description": "API 自测项目",
+        "overview_group_field_name": "device_id",
         "data_source": {
             "source_type": "clickhouse",
             "source_name": "ODS_print_records",
@@ -222,6 +223,7 @@ def test_project_create_detail_list_and_duplicate_guard() -> None:
     assert re.fullmatch(r"PRJ-\d{8}-\d{4,}", created["project_code"])
     assert created["project_name"] == project_name
     assert created["status"] == "enabled"
+    assert created["overview_group_field_name"] == "device_id"
     assert created["data_source"]["source_table"] == "ODS_print_records"
     assert len(created["display_fields"]) == 2
     assert created["annotation_items"][0]["item_alias"] == "行业预测结果"
@@ -270,6 +272,7 @@ def test_project_create_detail_list_and_duplicate_guard() -> None:
     assert detail_resp.json()["data"]["project_code"] == created["project_code"]
     assert detail_resp.json()["data"]["owner_id"] == "mock-user-operator"
     assert detail_resp.json()["data"]["owner_name"] == "运营人员用户"
+    assert detail_resp.json()["data"]["overview_group_field_name"] == "device_id"
     assert detail_resp.json()["data"]["created_by_id"] == "mock-user-admin"
     assert detail_resp.json()["data"]["created_by"] == "管理员用户"
 
@@ -368,6 +371,7 @@ def test_project_update_status_delete_and_options() -> None:
     assert update_resp.status_code == 200
     updated = update_resp.json()["data"]
     assert updated["description"] == "更新后的描述"
+    assert updated["overview_group_field_name"] == "device_id"
     assert updated["updated_by_id"] == "mock-user-admin"
     assert updated["updated_by"] == "管理员用户"
     assert len(updated["display_fields"]) == 1
@@ -543,6 +547,12 @@ def test_project_datasource_field_mock_and_validation() -> None:
     invalid_owner_resp = client.post("/api/v1/projects", json=invalid_owner_payload)
     assert invalid_owner_resp.status_code == 400
     assert invalid_owner_resp.json()["code"] == "INVALID_PARAM"
+
+    invalid_overview_payload = make_payload(f"自测项目-{uuid4().hex[:8]}")
+    invalid_overview_payload["overview_group_field_name"] = "pred_industry"
+    invalid_overview_resp = client.post("/api/v1/projects", json=invalid_overview_payload)
+    assert invalid_overview_resp.status_code == 400
+    assert invalid_overview_resp.json()["code"] == "INVALID_PARAM"
 
 
 def test_project_result_names_allow_signed_numeric_labels() -> None:

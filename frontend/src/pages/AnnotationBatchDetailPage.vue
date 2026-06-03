@@ -226,7 +226,13 @@ async function handleTaskChanged() {
 }
 
 function resetTaskScopeForCurrentUser() {
-  taskScope.value = canToggleTaskScope.value ? 'all' : 'mine'
+  const routeScope = normalizeTaskScope(route.query.task_scope)
+  taskScope.value = canToggleTaskScope.value && routeScope !== 'mine' ? 'all' : 'mine'
+}
+
+function normalizeTaskScope(value: unknown): AnnotationTaskScope | undefined {
+  if (value === 'all' || value === 'mine') return value
+  return undefined
 }
 
 function confirmComplete() {

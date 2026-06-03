@@ -32,6 +32,12 @@ class Project(Base):
     start_date: Mapped[date] = mapped_column(Date, nullable=False, comment="项目开始日期")
     end_date: Mapped[date] = mapped_column(Date, nullable=False, comment="项目结束日期")
     description: Mapped[str] = mapped_column(Text, default="", nullable=False, comment="项目描述")
+    overview_group_field_name: Mapped[str] = mapped_column(
+        String(120),
+        default="",
+        nullable=False,
+        comment="数据概览分组字段名，用于按样本快照字段值统计识别准确率",
+    )
     status: Mapped[str] = mapped_column(
         String(32),
         default="enabled",

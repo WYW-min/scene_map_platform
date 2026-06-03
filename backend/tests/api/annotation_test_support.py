@@ -90,6 +90,7 @@ def make_project_payload(name: str) -> dict:
         "start_date": "2026-05-01",
         "end_date": "2026-12-31",
         "description": "数据标注 API 自测项目",
+        "overview_group_field_name": "pred_usage",
         "data_source": {
             "source_type": "clickhouse",
             "source_name": "ODS_print_records",

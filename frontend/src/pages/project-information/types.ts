@@ -28,6 +28,7 @@ export type ProjectFormState = {
   sourceName: string
   sourceTable?: string
   sourceDescription: string
+  overviewGroupFieldName: string
   displayFieldRows: EditableDisplayField[]
   annotationRows: EditableAnnotationRow[]
   resultRows: EditableResultRow[]

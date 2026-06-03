@@ -232,9 +232,23 @@ class AnnotationOverviewMetric(BaseModel):
     rule_accuracy: float
 
 
+class AnnotationOverviewMyMetric(BaseModel):
+    assigned_tasks: int
+    annotated_tasks: int
+    pending_tasks: int
+    completion_rate: float
+    quality_pass_rate: float | None = None
+
+
 class AnnotationOverview(BaseModel):
     metrics: AnnotationOverviewMetric
+    my_metrics: AnnotationOverviewMyMetric
     annotated_distribution: dict[str, int]
     batch_rankings: list[dict[str, Any]]
+    group_field_name: str = ""
+    group_field_label: str = ""
+    group_accuracy: list[dict[str, Any]] = Field(default_factory=list)
+    annotation_item_accuracy_by_batch: list[dict[str, Any]] = Field(default_factory=list)
     category_accuracy: list[dict[str, Any]]
+    my_task_batches: list[dict[str, Any]] = Field(default_factory=list)
     my_tasks: list[AnnotationBatchListItem]

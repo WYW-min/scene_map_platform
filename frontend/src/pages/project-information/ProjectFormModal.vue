@@ -19,6 +19,7 @@ defineProps<{
   dataSourceSelectOptions: SelectProps['options']
   ownerSelectOptions: SelectProps['options']
   fieldSelectOptions: SelectProps['options']
+  overviewGroupFieldOptions: SelectProps['options']
   draggedDisplayFieldName: string | null
   displayFieldDropTargetName: string | null
 }>()
@@ -186,6 +187,20 @@ const emit = defineEmits<{
                 </a-spin>
               </div>
             </div>
+          </div>
+          <div class="modal-form-row">
+            <label class="modal-field">
+              <span>概览分组字段</span>
+              <a-select
+                v-model:value="projectForm.overviewGroupFieldName"
+                allow-clear
+                show-search
+                option-filter-prop="label"
+                placeholder="请选择概览分组字段"
+                :options="overviewGroupFieldOptions"
+              />
+              <em class="config-help inline-help">用于数据概览中按该字段值统计识别准确率。</em>
+            </label>
           </div>
         </div>
       </div>

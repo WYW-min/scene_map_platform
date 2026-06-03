@@ -283,6 +283,38 @@ def test_annotation_batch_task_lifecycle_and_overview_metrics() -> None:
         if task["prediction_result"].strip().casefold() not in INVALID_PREDICTION_VALUES
     )
     assert metrics["prediction_effective_rate"] == round(expected_effective * 100 / len(tasks), 2)
+    overview_data = overview_resp.json()["data"]
+    assert overview_data["group_field_name"] == "pred_usage"
+    assert overview_data["group_field_label"] == "用途预测结果"
+    assert overview_data["group_accuracy"]
+    assert {item["group_value"] for item in overview_data["group_accuracy"]}
+    assert overview_data["batch_rankings"] == [
+        {
+            "batch_id": batch["id"],
+            "batch_code": batch["batch_code"],
+            "batch_name": batch["batch_name"],
+            "accuracy": 50,
+            "coverage": 100,
+            "progress": 100,
+            "task_total": 4,
+            "annotated_count": 4,
+            "pass_count": 2,
+            "group_accuracy": overview_data["batch_rankings"][0]["group_accuracy"],
+        }
+    ]
+    assert overview_data["batch_rankings"][0]["group_accuracy"]
+    item_accuracy = overview_data["annotation_item_accuracy_by_batch"]
+    assert len(item_accuracy) == 1
+    assert item_accuracy[0]["batch_id"] == batch["id"]
+    assert {item["item_label"] for item in item_accuracy[0]["items"]} == {"场景预测结果", "用途预测结果"}
+    assert overview_data["my_metrics"]["assigned_tasks"] == 1
+    assert overview_data["my_metrics"]["annotated_tasks"] == 1
+    assert overview_data["my_metrics"]["completion_rate"] == 100
+    assert overview_data["my_metrics"]["quality_pass_rate"] is None
+    assert len(overview_data["my_task_batches"]) == 1
+    assert overview_data["my_task_batches"][0]["batch_id"] == batch["id"]
+    assert overview_data["my_task_batches"][0]["assigned_count"] == 1
+    assert overview_data["my_task_batches"][0]["annotated_count"] == 1
 
     with SessionLocal() as db:
         assert db.scalar(

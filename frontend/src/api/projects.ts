@@ -65,6 +65,7 @@ export type ProjectSavePayload = {
   start_date: string
   end_date: string
   description: string
+  overview_group_field_name: string
   data_source: ProjectDataSourcePayload
   display_fields: ProjectDisplayFieldPayload[]
   annotation_items: AnnotationItemPayload[]
@@ -80,6 +81,7 @@ export type ProjectListItem = {
   start_date: string
   end_date: string
   description: string
+  overview_group_field_name: string
   status: ProjectStatus
   status_label: string
   data_source_name: string | null

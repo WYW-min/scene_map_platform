@@ -274,6 +274,31 @@ describe('AnnotationBatchDetailPage', () => {
     expect(apiMock.fetchAnnotationBatchTasks).toHaveBeenLastCalledWith(8, 1, 20, undefined, undefined, 'mine')
   })
 
+  it('defaults to personal task scope for owner when opened from overview personal list', async () => {
+    routeMock.query = { from: 'overview', task_scope: 'mine' }
+    sessionStateMock.hasButton.mockReturnValue(false)
+    sessionStateMock.sessionSnapshot.value = {
+      authenticated: true,
+      session: {
+        user: { uid: 'mock-user-admin', display_name: '管理员用户' },
+        roles: [{ code: 'operator', name: '运营人员' }],
+      },
+    }
+    apiMock.fetchAnnotationBatchDetail.mockResolvedValue({ ...batch, status: 'in_progress', my_task_total: 4 })
+    apiMock.fetchAnnotationBatchTasks.mockResolvedValue(taskList)
+    projectApiMock.fetchProjectOwners.mockResolvedValue([])
+
+    const wrapper = mount(AnnotationBatchDetailPage, {
+      global: { stubs },
+    })
+    await flushPromises()
+
+    const workbench = wrapper.find('.workbench-stub')
+    expect(workbench.attributes('data-task-scope')).toBe('mine')
+    expect(workbench.attributes('data-can-toggle-task-scope')).toBe('true')
+    expect(apiMock.fetchAnnotationBatchTasks).toHaveBeenLastCalledWith(8, 1, 20, undefined, undefined, 'mine')
+  })
+
   it('renders rejected reason and rework round in batch detail', async () => {
     apiMock.fetchAnnotationBatchDetail.mockResolvedValue({
       ...batch,

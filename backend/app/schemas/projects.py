@@ -61,6 +61,7 @@ class ProjectBasePayload(BaseModel):
     start_date: date
     end_date: date
     description: str = Field(default="", max_length=1000)
+    overview_group_field_name: str = Field(default="", max_length=120)
     data_source: ProjectDataSourcePayload
     display_fields: list[ProjectDisplayFieldPayload] = Field(min_length=1)
     annotation_items: list[AnnotationItemPayload] = Field(min_length=1)
@@ -121,6 +122,7 @@ class ProjectListItem(BaseModel):
     start_date: date
     end_date: date
     description: str
+    overview_group_field_name: str
     status: str
     status_label: str
     data_source_name: str | None

@@ -13,6 +13,7 @@ import {
   fetchAnnotationOverview,
   type AnnotationBatchScope,
   type AnnotationBatchStatus,
+  type AnnotationTaskScope,
   type AnnotationBatchAssignmentSummary,
   type AnnotationBatchListItem,
   type AnnotationOverview,
@@ -295,15 +296,15 @@ function openPublish(batch: AnnotationBatchListItem) {
   publishOpen.value = true
 }
 
-async function openBatchDetail(batchId: number, from: AnnotationPageMode) {
+async function openBatchDetail(batchId: number, from: AnnotationPageMode, taskScope?: AnnotationTaskScope) {
   await router.push({
     path: `/annotation/batches/${batchId}`,
-    query: { from },
+    query: taskScope ? { from, task_scope: taskScope } : { from },
   })
 }
 
-async function openOverviewBatch(batchId: number) {
-  await openBatchDetail(batchId, 'overview')
+async function openOverviewBatch(batchId: number, taskScope?: AnnotationTaskScope) {
+  await openBatchDetail(batchId, 'overview', taskScope)
 }
 
 async function openTasks(batch: AnnotationBatchListItem) {

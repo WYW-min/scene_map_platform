@@ -89,6 +89,7 @@ const projectForm = reactive<ProjectFormState>({
   sourceName: '',
   sourceTable: undefined,
   sourceDescription: '',
+  overviewGroupFieldName: '',
   displayFieldRows: [],
   annotationRows: [],
   resultRows: [],
@@ -144,6 +145,18 @@ const fieldSelectOptions = computed(() =>
       value: item.source_field_name,
     }
   }),
+)
+const overviewGroupFieldOptions = computed(() =>
+  projectForm.displayFieldRows
+    .filter((item) => item.checked)
+    .map((item) => {
+      const label = cleanFieldDisplayName(item.display_alias, item.source_field_name)
+      return {
+        label,
+        title: fieldInfoText(item.source_field_name, item.field_type, item.default_label),
+        value: item.source_field_name,
+      }
+    }),
 )
 const canCreateProject = computed(() => hasButton('button.information.project.create'))
 const canEditProject = computed(() => hasButton('button.information.project.edit'))
@@ -230,6 +243,7 @@ function resetProjectForm() {
     sourceName: '',
     sourceTable: undefined,
     sourceDescription: '',
+    overviewGroupFieldName: '',
     displayFieldRows: [],
     annotationRows: [{ row_id: nextRowId(), source_field_name: undefined, item_alias: '' }],
     resultRows: [{ row_id: nextRowId(), result_name: '', result_code: undefined }],
@@ -276,6 +290,7 @@ async function openEditProject(record: ProjectListItem) {
       sourceName: item.data_source.source_name,
       sourceTable: item.data_source.source_table,
       sourceDescription: item.data_source.description,
+      overviewGroupFieldName: item.overview_group_field_name || '',
       annotationRows: item.annotation_items.map((row) => ({
         row_id: nextRowId(),
         source_field_name: row.source_field_name,
@@ -314,6 +329,7 @@ async function handleSourceChange(sourceTable: string | undefined) {
   projectForm.sourceName = source?.source_name ?? ''
   projectForm.sourceTable = sourceTable
   projectForm.sourceDescription = source?.description ?? ''
+  projectForm.overviewGroupFieldName = ''
   projectForm.annotationRows = [{ row_id: nextRowId(), source_field_name: undefined, item_alias: '' }]
   await loadFieldsForSource(sourceTable)
 }
@@ -361,6 +377,7 @@ async function loadFieldsForSource(
     const selectedNames = new Set(selectedOrderedRows.map((item) => item.source_field_name))
     const unselectedRows = nextRows.filter((item) => !selectedNames.has(item.source_field_name))
     projectForm.displayFieldRows = [...selectedOrderedRows, ...unselectedRows]
+    syncOverviewGroupFieldSelection()
   } finally {
     fieldsLoading.value = false
   }
@@ -418,6 +435,16 @@ function moveDisplayField(sourceName: string | null | undefined, targetName: str
   if (sourceIndex < 0 || targetIndex < 0) return
   const [moved] = rows.splice(sourceIndex, 1)
   rows.splice(targetIndex, 0, moved)
+}
+
+function syncOverviewGroupFieldSelection() {
+  if (!projectForm.overviewGroupFieldName) return
+  const selected = projectForm.displayFieldRows.some(
+    (item) => item.checked && item.source_field_name === projectForm.overviewGroupFieldName,
+  )
+  if (!selected) {
+    projectForm.overviewGroupFieldName = ''
+  }
 }
 
 function addAnnotationRow() {
@@ -498,6 +525,11 @@ function buildSavePayload(): ProjectSavePayload | null {
     feedback.warning('请至少勾选一个任务列表展示字段', { scope: 'project-submit' })
     return null
   }
+  const overviewGroupFieldName = projectForm.overviewGroupFieldName.trim()
+  if (overviewGroupFieldName && !displayFields.some((item) => item.source_field_name === overviewGroupFieldName)) {
+    feedback.warning('概览分组字段必须来自已勾选的任务列表展示字段', { scope: 'project-submit' })
+    return null
+  }
   const annotationRows = projectForm.annotationRows.filter((item) => item.source_field_name)
   if (annotationRows.length === 0) {
     feedback.warning('请至少配置一个标注项', { scope: 'project-submit' })
@@ -536,6 +568,7 @@ function buildSavePayload(): ProjectSavePayload | null {
     start_date: projectForm.dateRange[0].format('YYYY-MM-DD'),
     end_date: projectForm.dateRange[1].format('YYYY-MM-DD'),
     description: projectForm.description.trim(),
+    overview_group_field_name: overviewGroupFieldName,
     data_source: {
       source_type: projectForm.sourceType,
       source_name: projectForm.sourceName || projectForm.sourceTable,
@@ -777,6 +810,7 @@ function ownerOptionLabel(item: ApplicationUserOption) {
       :data-source-select-options="dataSourceSelectOptions"
       :owner-select-options="ownerSelectOptions"
       :field-select-options="fieldSelectOptions"
+      :overview-group-field-options="overviewGroupFieldOptions"
       :dragged-display-field-name="draggedDisplayFieldName"
       :display-field-drop-target-name="displayFieldDropTargetName"
       @ok="submitProject"

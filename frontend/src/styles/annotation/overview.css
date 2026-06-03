@@ -1,82 +1,479 @@
 .annotation-overview {
   display: flex;
+  min-width: 0;
   flex-direction: column;
   gap: 14px;
 }
 
-.annotation-metric-grid {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(180px, 1fr));
-  gap: 12px;
-}
-
-.annotation-metric-card {
-  display: grid;
-  min-height: 112px;
-  align-content: center;
-  gap: 8px;
-  padding: 16px;
-  border: 1px solid #e6ebf1;
-  border-radius: 8px;
-  background: #fff;
-}
-
-.annotation-metric-card span {
-  color: #667085;
-  font-size: 13px;
-}
-
-.annotation-metric-card strong {
-  color: #101828;
-  font-size: 26px;
-  font-weight: 800;
-  line-height: 1.1;
-}
-
-.annotation-metric-card em {
-  color: #8a96a8;
-  font-size: 12px;
-  font-style: normal;
-}
-
-.annotation-overview-grid {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  gap: 14px;
-}
-
-.annotation-panel {
+.annotation-overview-section {
   min-width: 0;
-  padding: 12px 16px 16px;
-  border: 1px solid #e6ebf1;
-  border-radius: 8px;
-  background: #fff;
+  padding: 14px;
+  border: 1px solid var(--panel-border);
+  border-radius: var(--module-panel-radius);
+  background: var(--surface);
+  box-shadow: var(--shadow-md);
 }
 
-.annotation-panel-head {
+.annotation-overview-section-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+.annotation-overview-section-head strong {
+  color: var(--ink-1);
+  font-size: 15px;
+  font-weight: 800;
+}
+
+.annotation-dashboard-grid {
+  display: grid;
+  grid-template-columns:
+    minmax(230px, 0.82fr)
+    minmax(360px, 1.08fr)
+    minmax(390px, 1.22fr)
+    minmax(390px, 1.18fr);
+  gap: 12px;
+  align-items: stretch;
+}
+
+.annotation-dashboard-panel {
+  display: flex;
+  min-width: 0;
+  min-height: 290px;
+  flex-direction: column;
+  padding: 12px;
+  border: 1px solid #edf0f5;
+  border-radius: 8px;
+  background: #fff;
+}
+
+.annotation-dashboard-panel-head {
+  display: flex;
+  min-height: 28px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
   margin-bottom: 10px;
 }
 
-.annotation-panel-head strong {
-  color: #101828;
-  font-size: 15px;
+.annotation-dashboard-panel-head strong {
+  min-width: 0;
+  color: var(--ink-1);
+  font-size: 14px;
+  font-weight: 800;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-.annotation-overview-batch-link {
+.annotation-dashboard-panel-head span {
+  color: var(--ink-3);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.annotation-dashboard-head-actions {
+  display: inline-flex;
+  min-width: 0;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.annotation-chart {
+  min-width: 0;
+  width: 100%;
+}
+
+.annotation-pie-chart {
+  flex: 1;
+  height: 238px;
+  min-height: 220px;
+}
+
+.annotation-group-chart {
+  flex: 1;
+  min-height: 142px;
+}
+
+.annotation-overview-clear {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--brand);
+  cursor: pointer;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.annotation-overview-clear:hover {
+  color: var(--brand-hover);
+}
+
+.annotation-ranking-board,
+.annotation-item-accuracy-board {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  flex-direction: column;
+}
+
+.annotation-ranking-header,
+.annotation-ranking-row {
+  display: grid;
+  grid-template-columns: minmax(78px, 0.82fr) minmax(92px, 1fr) minmax(92px, 0.9fr) 72px 54px;
+  gap: 8px;
+  align-items: center;
+}
+
+.annotation-ranking-header,
+.annotation-item-accuracy-header {
+  min-height: 30px;
+  padding: 0 8px;
+  border-bottom: 1px solid var(--line-soft);
+  color: var(--ink-3);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.annotation-ranking-row {
+  width: 100%;
+  min-height: 36px;
+  padding: 0 8px;
+  border: 0;
+  border-bottom: 1px solid #f3f5f8;
+  background: transparent;
+  color: var(--ink-2);
+  cursor: pointer;
+  font: inherit;
+  text-align: left;
+}
+
+.annotation-ranking-row:hover,
+.annotation-ranking-row.is-active {
+  background: #fff8f2;
+}
+
+.annotation-ranking-row span,
+.annotation-ranking-row strong,
+.annotation-ranking-row em {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.annotation-ranking-row strong {
+  color: var(--ink-1);
+  font-size: 12px;
+  font-weight: 750;
+}
+
+.annotation-ranking-row em {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--brand-hover);
+  font-style: normal;
+  font-weight: 800;
+}
+
+.annotation-ranking-row i,
+.annotation-item-meter em {
+  position: relative;
+  display: block;
+  min-width: 34px;
+  height: 6px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: #edf1f6;
+}
+
+.annotation-ranking-row i b,
+.annotation-item-meter em b {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--brand);
+}
+
+.annotation-trend-metrics {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.annotation-trend-metrics div,
+.annotation-my-metric-card {
+  display: grid;
+  gap: 3px;
+  justify-items: center;
+  padding: 8px 10px;
+  border: 1px solid #eef1f5;
+  border-radius: 8px;
+  background: #fbfcfd;
+}
+
+.annotation-trend-metrics strong,
+.annotation-my-metric-card strong {
+  color: var(--ink-1);
+  font-size: 17px;
+  font-weight: 800;
+  line-height: 1.1;
+  text-align: center;
+}
+
+.annotation-trend-metrics span,
+.annotation-my-metric-card span {
+  color: var(--ink-3);
+  font-size: 12px;
+  text-align: center;
+}
+
+.annotation-item-accuracy-header,
+.annotation-item-accuracy-row {
+  display: grid;
+  gap: 10px;
+  align-items: center;
+}
+
+.annotation-item-accuracy-row {
+  min-height: 38px;
+  padding: 0 8px;
+  border-bottom: 1px solid #f3f5f8;
+}
+
+.annotation-item-accuracy-row > button {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 8px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--ink-1);
+  cursor: pointer;
+  font: inherit;
+  font-weight: 750;
+  text-align: left;
+}
+
+.annotation-item-accuracy-row > button:hover {
+  color: var(--brand);
+}
+
+.annotation-item-accuracy-row > button i {
+  display: inline-flex;
+  width: 18px;
+  height: 18px;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  background: var(--brand-soft);
+  color: var(--brand-hover);
+  font-size: 12px;
+  font-style: normal;
+  font-weight: 800;
+}
+
+.annotation-item-accuracy-row > button strong {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.annotation-item-meter {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 6px;
+  color: var(--ink-2);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.annotation-item-meter span {
+  width: 34px;
+  flex: 0 0 auto;
+}
+
+.annotation-item-meter em {
+  flex: 1;
+  min-width: 42px;
+}
+
+.annotation-my-metrics {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(120px, 1fr));
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+.annotation-my-task-panel {
+  min-width: 0;
+}
+
+.annotation-my-task-table {
+  overflow-x: auto;
+}
+
+.annotation-my-task-table .ant-table-tbody > tr > td {
+  height: 42px;
+  padding-top: 8px;
+  padding-bottom: 8px;
+}
+
+.annotation-my-task-table .ant-table-body {
+  scrollbar-gutter: stable;
+}
+
+.annotation-row-index {
+  display: inline-flex;
+  width: 34px;
+  height: 24px;
+  align-items: center;
+  justify-content: center;
+  border-radius: 999px;
+  background: #f4f6f8;
+  color: var(--ink-2);
+  font-size: 12px;
+  font-weight: 800;
+}
+
+.annotation-overview-batch-link,
+.annotation-overview-detail-link {
   max-width: 100%;
   padding: 0;
   border: 0;
   background: transparent;
-  color: #101828;
+  color: var(--ink-1);
   cursor: pointer;
   font: inherit;
-  font-weight: 650;
+  font-weight: 750;
+  overflow: hidden;
   text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-.annotation-overview-batch-link:hover {
+.annotation-overview-detail-link {
   color: var(--brand);
+  font-size: 12px;
+}
+
+.annotation-overview-batch-link:hover,
+.annotation-overview-detail-link:hover {
+  color: var(--brand-hover);
+}
+
+.annotation-overview-empty {
+  display: flex;
+  min-height: 72px;
+  align-items: center;
+  justify-content: center;
+  color: var(--ink-3);
+  font-size: 13px;
+}
+
+.annotation-overview-detail-modal-wrap .ant-modal-content {
+  border-radius: 8px;
+}
+
+.annotation-overview-detail-modal-wrap .ant-modal-body {
+  padding-top: 10px;
+}
+
+.annotation-overview-modal-board {
+  max-height: 62vh;
+  min-width: 0;
+  overflow: auto;
+}
+
+.annotation-ranking-modal-header,
+.annotation-ranking-modal-row {
+  grid-template-columns: minmax(190px, 1.2fr) minmax(180px, 1fr) minmax(140px, 0.86fr) 120px 96px;
+}
+
+.annotation-ranking-modal-row {
+  min-height: 42px;
+}
+
+.annotation-group-modal-header,
+.annotation-group-modal-row {
+  display: grid;
+  grid-template-columns: minmax(180px, 1.4fr) 100px 100px minmax(150px, 1fr);
+  gap: 12px;
+  align-items: center;
+}
+
+.annotation-group-modal-header {
+  min-height: 34px;
+  padding: 0 10px;
+  border-bottom: 1px solid var(--line-soft);
+  color: var(--ink-3);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.annotation-group-modal-row {
+  min-height: 42px;
+  padding: 0 10px;
+  border-bottom: 1px solid #f3f5f8;
+  color: var(--ink-2);
+  font-size: 13px;
+}
+
+.annotation-group-modal-row strong {
+  min-width: 0;
+  color: var(--ink-1);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.annotation-group-modal-row em {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 10px;
+  color: var(--brand-hover);
+  font-style: normal;
+  font-weight: 800;
+}
+
+.annotation-group-modal-row em i {
+  display: block;
+  min-width: 70px;
+  height: 6px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: #edf1f6;
+}
+
+.annotation-group-modal-row em b {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--brand);
+}
+
+.annotation-item-accuracy-modal-board {
+  padding-bottom: 4px;
+}
+
+.annotation-item-accuracy-modal-board .annotation-item-accuracy-header,
+.annotation-item-accuracy-modal-board .annotation-item-accuracy-row {
+  min-width: max-content;
+}
+
+@media (max-width: 1700px) {
+  .annotation-dashboard-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }

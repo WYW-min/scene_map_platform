@@ -10,6 +10,8 @@
 
 @media (max-width: 900px) {
   .annotation-metric-grid,
+  .annotation-dashboard-grid,
+  .annotation-my-metrics,
   .annotation-overview-grid,
   .annotation-filter-band,
   .annotation-form-grid,
@@ -43,5 +45,16 @@
 
   .annotation-create-wide {
     grid-column: auto;
+  }
+
+  .annotation-ranking-header,
+  .annotation-ranking-row,
+  .annotation-item-accuracy-header,
+  .annotation-item-accuracy-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .annotation-trend-metrics {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
