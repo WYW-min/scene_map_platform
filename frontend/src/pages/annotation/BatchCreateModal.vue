@@ -7,7 +7,17 @@ import {
   type AnnotationBatchDetail,
   type AnnotationConditionPayload,
 } from '../../api/annotation'
+import FieldError from '../../components/form/FieldError.vue'
 import { feedback } from '../../utils/feedback'
+import {
+  clearFieldError,
+  clearFieldErrors,
+  createFieldErrors,
+  FORM_ERROR_SUMMARY,
+  hasFieldErrors,
+  replaceFieldErrors,
+  type FieldErrors,
+} from '../../utils/formErrors'
 import { useActionGuard } from '../../utils/useActionGuard'
 import ConditionEditor from './ConditionEditor.vue'
 import { validateAnnotationCondition } from './conditionContract'
@@ -29,12 +39,12 @@ const emit = defineEmits<{
 const submitting = ref(false)
 const counting = ref(false)
 const sampleCount = ref<number | null>(null)
-const limitCountError = ref('')
 const sectionValidationMessage = ref('')
 const conditionValidationStatus = ref<ConditionValidationStatus>('pending')
 const conditionValidationErrors = ref<Record<number, string>>({})
 const conditionEditorRef = ref<InstanceType<typeof ConditionEditor> | null>(null)
 const { runOnce } = useActionGuard()
+const fieldErrors = createFieldErrors()
 const form = reactive({
   batchName: '',
   description: '',
@@ -76,7 +86,7 @@ function resetForm() {
   })
   sampleCount.value = null
   resetCalculationState()
-  limitCountError.value = ''
+  clearFieldErrors(fieldErrors)
 }
 
 function updateConditions(value: AnnotationConditionPayload[]) {
@@ -130,8 +140,10 @@ async function submit() {
       feedback.warning('请先选择当前项目', { scope: 'annotation-create' })
       return
     }
-    if (!form.batchName.trim()) {
-      feedback.warning('请填写批次名称', { scope: 'annotation-create' })
+    const errors = validateBaseFields(true)
+    if (hasFieldErrors(errors)) {
+      replaceFieldErrors(fieldErrors, errors)
+      feedback.warning(FORM_ERROR_SUMMARY, { scope: 'annotation-create' })
       return
     }
     const normalized = normalizeConditions()
@@ -159,7 +171,6 @@ async function submit() {
 }
 
 function normalizeConditions() {
-  limitCountError.value = ''
   sectionValidationMessage.value = ''
   conditionValidationErrors.value = {}
   if (!props.projectId) {
@@ -167,11 +178,13 @@ function normalizeConditions() {
     sectionValidationMessage.value = '请先选择当前项目'
     return null
   }
-  if (!Number.isFinite(Number(form.limitCount)) || Number(form.limitCount) < 1) {
-    limitCountError.value = '请填写有效的抽取条数'
+  const baseErrors = validateBaseFields(false)
+  if (hasFieldErrors(baseErrors)) {
+    replaceFieldErrors(fieldErrors, baseErrors)
     conditionValidationStatus.value = 'invalid'
     return null
   }
+  clearFieldError(fieldErrors, 'limitCount')
   const fieldByName = new Map(props.fields.map((field) => [field.source_field_name, field]))
   const errors: Record<number, string> = {}
   for (const [index, condition] of form.conditions.entries()) {
@@ -196,10 +209,21 @@ function normalizeConditions() {
   })
 }
 
+function validateBaseFields(includeBatchName: boolean) {
+  const errors: FieldErrors = {}
+  if (includeBatchName && !form.batchName.trim()) {
+    errors.batchName = '请填写批次名称'
+  }
+  if (!Number.isFinite(Number(form.limitCount)) || Number(form.limitCount) < 1) {
+    errors.limitCount = '请填写有效的抽取条数'
+  }
+  return errors
+}
+
 watch(
   () => form.limitCount,
   () => {
-    limitCountError.value = ''
+    clearFieldError(fieldErrors, 'limitCount')
     resetCalculationState()
   },
 )
@@ -219,19 +243,25 @@ watch(
       <div class="annotation-create-grid">
         <label class="annotation-create-field">
           <span><em>*</em> 批次名称</span>
-          <a-input v-model:value="form.batchName" placeholder="请输入批次名称" />
+          <a-input
+            v-model:value="form.batchName"
+            :status="fieldErrors.batchName ? 'error' : undefined"
+            placeholder="请输入批次名称"
+            @update:value="clearFieldError(fieldErrors, 'batchName')"
+          />
+          <FieldError :message="fieldErrors.batchName" />
         </label>
         <label class="annotation-create-field">
           <span><em>*</em> 抽取条数</span>
           <a-input-number
             v-model:value="form.limitCount"
             class="annotation-count-input"
-            :status="limitCountError ? 'error' : undefined"
+            :status="fieldErrors.limitCount ? 'error' : undefined"
             :min="1"
             :max="10000"
             placeholder="请输入抽取条数"
           />
-          <span v-if="limitCountError" class="annotation-field-error">{{ limitCountError }}</span>
+          <FieldError :message="fieldErrors.limitCount" />
         </label>
         <label class="annotation-create-field annotation-create-wide">
           <span>业务描述</span>

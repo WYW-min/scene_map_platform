@@ -4,6 +4,11 @@ from app.domains.enums import SCENE_CATEGORY_AREA_OPTIONS, SceneCategoryArea
 
 
 AREA_VALUES = tuple(item.value for item in SCENE_CATEGORY_AREA_OPTIONS)
+CATEGORY_NAME_MAX_LENGTH = 80
+CATEGORY_DEFINITION_MAX_LENGTH = 500
+CATEGORY_KEYWORDS_MAX_LENGTH = 500
+CATEGORY_REMARK_MAX_LENGTH = 500
+SCENE_CATEGORY_IMPORT_MAX_ROWS = 2000
 
 
 def normalize_name(value: str) -> str:
@@ -23,4 +28,15 @@ def join_keywords(value: str | list[str] | None) -> str:
     return ";".join(split_keywords(value))
 
 
-__all__ = ["AREA_VALUES", "SceneCategoryArea", "join_keywords", "normalize_name", "split_keywords"]
+__all__ = [
+    "AREA_VALUES",
+    "CATEGORY_DEFINITION_MAX_LENGTH",
+    "CATEGORY_KEYWORDS_MAX_LENGTH",
+    "CATEGORY_NAME_MAX_LENGTH",
+    "CATEGORY_REMARK_MAX_LENGTH",
+    "SCENE_CATEGORY_IMPORT_MAX_ROWS",
+    "SceneCategoryArea",
+    "join_keywords",
+    "normalize_name",
+    "split_keywords",
+]

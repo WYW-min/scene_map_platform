@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import dayjs from 'dayjs'
 import { EditOutlined } from '@ant-design/icons-vue'
 import type { ProjectDetail } from '../../api/projects'
+import { formatBeijingDateTime } from '../../utils/dateTime'
 import { cleanFieldDisplayName, fieldDisplayKind, fieldInfoText } from '../../utils/fieldLabels'
 
 defineProps<{
@@ -21,8 +21,7 @@ function getStatusColor(status: string) {
 }
 
 function formatDateTime(value: string) {
-  const parsed = dayjs(value)
-  return parsed.isValid() ? parsed.format('YYYY-MM-DD HH:mm') : value
+  return formatBeijingDateTime(value)
 }
 
 function displayFieldTitle(item: { display_alias?: string; item_alias?: string; source_field_name: string }) {

@@ -181,6 +181,30 @@ describe('BatchCreateModal', () => {
     expect(wrapper.text()).toContain('待计算：1 条筛选条件，样本数未统计')
   })
 
+  it('renders base field errors inside the form before submit', async () => {
+    const wrapper = mount(BatchCreateModal, {
+      props: {
+        open: true,
+        projectId: 1,
+        fields,
+      },
+      global: { stubs },
+    })
+
+    await wrapper.findAll('button').find((item) => item.text().includes('保存'))!.trigger('click')
+    await flushPromises()
+
+    expect(apiMock.createAnnotationBatch).not.toHaveBeenCalled()
+    expect(messageMock.open).toHaveBeenCalledWith({
+      type: 'warning',
+      content: '请修正红字提示项',
+      key: 'scene-map-feedback-annotation-create',
+      duration: undefined,
+    })
+    expect(wrapper.text()).toContain('请填写批次名称')
+    expect(wrapper.text()).toContain('请填写有效的抽取条数')
+  })
+
   it('shows precise condition validation error before requesting sample count', async () => {
     const wrapper = mount(BatchCreateModal, {
       props: {

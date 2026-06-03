@@ -1,16 +1,18 @@
 from __future__ import annotations
 
+from datetime import timedelta
 from io import BytesIO
 import re
 from uuid import uuid4
 
 from fastapi.testclient import TestClient
 from openpyxl import Workbook, load_workbook
-from sqlalchemy import delete, select
+from sqlalchemy import delete, select, update
 
 from app.core.session_store import session_store
 from app.db import SessionLocal
 from app.main import app
+from app.models.time import utc_now
 from app.models.logs import AuditOperationLog
 from app.models.projects import (
     AnnotationItem,
@@ -250,6 +252,94 @@ def test_scene_category_list_candidates_and_filters() -> None:
     assert body["items"][0]["created_by"] == "管理员用户"
 
 
+def test_scene_category_list_uses_backend_pagination() -> None:
+    client = logged_in_client()
+    project = create_project(client)
+    first = create_scene_category(client, project["id"], level_3_name="分页分类00")
+    for index in range(1, 13):
+        resp = client.post(
+            "/api/v1/scene-categories",
+            json={
+                "project_id": project["id"],
+                "level_1": {"mode": "existing", "id": first["level_1_id"]},
+                "level_2": {"mode": "existing", "id": first["level_2_id"]},
+                "level_3_name": f"分页分类{index:02d}",
+                "level_3_definition": f"分页分类定义{index:02d}",
+                "keywords": ["分页", str(index)],
+                "area": "中国大陆",
+                "remark": "",
+            },
+        )
+        assert resp.status_code == 200
+
+    page_resp = client.get(
+        "/api/v1/scene-categories",
+        params={"project_id": project["id"], "page": 2, "page_size": 5},
+    )
+
+    assert page_resp.status_code == 200
+    body = page_resp.json()["data"]
+    assert body["total"] == 13
+    assert len(body["items"]) == 5
+
+
+def test_scene_category_list_orders_by_updated_time_desc() -> None:
+    client = logged_in_client()
+    project = create_project(client)
+    older = create_scene_category(
+        client,
+        project["id"],
+        level_1_name="排序一级A",
+        level_2_name="排序二级A",
+        level_3_name="较早更新分类",
+    )
+    newer = create_scene_category(
+        client,
+        project["id"],
+        level_1_name="排序一级B",
+        level_2_name="排序二级B",
+        level_3_name="最近更新分类",
+    )
+    newest = create_scene_category(
+        client,
+        project["id"],
+        level_1_name="排序一级C",
+        level_2_name="排序二级C",
+        level_3_name="最新更新分类",
+    )
+    now = utc_now()
+    with SessionLocal() as db:
+        db.execute(
+            update(SceneCategoryTertiary)
+            .where(SceneCategoryTertiary.id == older["level_3_id"])
+            .values(updated_at=now - timedelta(days=2))
+        )
+        db.execute(
+            update(SceneCategoryTertiary)
+            .where(SceneCategoryTertiary.id == newer["level_3_id"])
+            .values(updated_at=now - timedelta(days=1))
+        )
+        db.execute(
+            update(SceneCategoryTertiary)
+            .where(SceneCategoryTertiary.id == newest["level_3_id"])
+            .values(updated_at=now)
+        )
+        db.commit()
+
+    list_resp = client.get(
+        "/api/v1/scene-categories",
+        params={"project_id": project["id"], "page": 1, "page_size": 3},
+    )
+
+    assert list_resp.status_code == 200
+    items = list_resp.json()["data"]["items"]
+    assert [item["level_3_name"] for item in items] == [
+        "最新更新分类",
+        "最近更新分类",
+        "较早更新分类",
+    ]
+
+
 def test_create_scene_category_with_existing_path_and_duplicate_guard() -> None:
     client = logged_in_client()
     project = create_project(client)
@@ -305,6 +395,58 @@ def test_create_scene_category_with_existing_path_and_duplicate_guard() -> None:
         )
     assert failure_audit is not None
     assert failure_audit.error_code == "DUPLICATE"
+
+
+def test_scene_category_validates_required_definitions_and_text_lengths() -> None:
+    client = logged_in_client()
+    project = create_project(client)
+
+    missing_level_1_definition = client.post(
+        "/api/v1/scene-categories",
+        json={
+            "project_id": project["id"],
+            "level_1": {"mode": "new", "name": "一级分类", "definition": ""},
+            "level_2": {"mode": "new", "name": "二级分类", "definition": "二级定义"},
+            "level_3_name": "三级分类",
+            "level_3_definition": "三级定义",
+            "keywords": ["关键词"],
+            "area": "中国大陆",
+            "remark": "",
+        },
+    )
+    assert missing_level_1_definition.status_code == 400
+    assert missing_level_1_definition.json()["message"] == "一级分类定义不能为空"
+
+    missing_level_3_definition = client.post(
+        "/api/v1/scene-categories",
+        json={
+            "project_id": project["id"],
+            "level_1": {"mode": "new", "name": "一级分类", "definition": "一级定义"},
+            "level_2": {"mode": "new", "name": "二级分类", "definition": "二级定义"},
+            "level_3_name": "三级分类",
+            "level_3_definition": "",
+            "keywords": ["关键词"],
+            "area": "中国大陆",
+            "remark": "",
+        },
+    )
+    assert missing_level_3_definition.status_code == 400
+    assert missing_level_3_definition.json()["message"] == "三级分类定义不能为空"
+
+    scene = create_scene_category(client, project["id"])
+    long_remark = "长" * 501
+    edit_resp = client.patch(
+        f"/api/v1/scene-categories/level-3/{scene['level_3_id']}",
+        json={
+            "level_3_name": scene["level_3_name"],
+            "level_3_definition": scene["level_3_definition"],
+            "keywords": scene["keywords"],
+            "area": scene["area"],
+            "remark": long_remark,
+        },
+    )
+    assert edit_resp.status_code == 400
+    assert edit_resp.json()["message"] == "备注不能超过 500 字"
 
 
 def test_edit_and_delete_level_3() -> None:
@@ -609,7 +751,7 @@ def test_import_excel_validation_summary_counts_row_level_valid_items() -> None:
     assert len(body["data"]["errors"]) == 2
 
 
-def test_import_excel_validation_errors_are_sorted_and_limited_to_first_error_per_row() -> None:
+def test_import_excel_validation_reports_all_errors_sorted_by_row_and_field() -> None:
     client = logged_in_client()
     project = create_project(client)
 
@@ -622,12 +764,12 @@ def test_import_excel_validation_errors_are_sorted_and_limited_to_first_error_pe
                 build_import_workbook(
                     [
                         [
-                            "售前服务",
-                            "售前定义",
-                            "商品咨询",
-                            "商品定义",
-                            "第三行错误分类",
                             "",
+                            "售前定义",
+                            "",
+                            "商品定义",
+                            "",
+                            "第三行错误定义",
                             "",
                             "非法区域",
                             "",
@@ -637,9 +779,9 @@ def test_import_excel_validation_errors_are_sorted_and_limited_to_first_error_pe
                             "交易定义",
                             "订单咨询",
                             "订单定义",
-                            "重复三级",
-                            "",
-                            "",
+                            "非法区域分类",
+                            "非法区域定义",
+                            "非法区域关键词",
                             "火星",
                             "",
                         ],
@@ -649,8 +791,19 @@ def test_import_excel_validation_errors_are_sorted_and_limited_to_first_error_pe
                             "订单咨询",
                             "订单定义",
                             "重复三级",
+                            "重复三级定义",
+                            "重复关键词",
+                            "中国大陆",
                             "",
-                            "",
+                        ],
+                        [
+                            "交易服务",
+                            "交易定义",
+                            "订单咨询",
+                            "订单定义",
+                            "重复三级",
+                            "重复三级定义",
+                            "重复关键词",
                             "中国大陆",
                             "",
                         ],
@@ -664,12 +817,152 @@ def test_import_excel_validation_errors_are_sorted_and_limited_to_first_error_pe
     body = resp.json()
     assert resp.status_code == 200
     assert body["code"] == "IMPORT_VALIDATION_ERROR"
-    assert body["data"]["summary"] == {"total": 3, "valid": 0}
+    assert body["data"]["summary"] == {"total": 4, "valid": 0}
     assert body["data"]["errors"] == [
+        {"row_number": 2, "field": "一级分类名称", "message": "字段不能为空"},
+        {"row_number": 2, "field": "二级分类名称", "message": "字段不能为空"},
+        {"row_number": 2, "field": "三级分类名称", "message": "字段不能为空"},
+        {"row_number": 2, "field": "关键词", "message": "字段不能为空"},
         {"row_number": 2, "field": "作用区域", "message": "作用区域非法"},
         {"row_number": 3, "field": "作用区域", "message": "作用区域非法"},
         {"row_number": 4, "field": "三级分类名称", "message": "导入文件内路径重复"},
+        {"row_number": 5, "field": "三级分类名称", "message": "导入文件内路径重复"},
     ]
+
+
+def test_import_validation_requires_business_fields_and_limits_lengths() -> None:
+    client = logged_in_client()
+    project = create_project(client)
+
+    required_resp = client.post(
+        "/api/v1/scene-categories/import/validate",
+        params={"project_id": project["id"]},
+        json={
+            "rows": [
+                {
+                    "level_1_name": "交易服务",
+                    "level_1_definition": "",
+                    "level_2_name": "订单咨询",
+                    "level_2_definition": "订单定义",
+                    "level_3_name": "物流进度查询",
+                    "level_3_definition": "物流定义",
+                    "keywords": "物流",
+                    "area": "中国大陆",
+                    "remark": "",
+                },
+                {
+                    "level_1_name": "交易服务",
+                    "level_1_definition": "交易定义",
+                    "level_2_name": "订单咨询",
+                    "level_2_definition": "订单定义",
+                    "level_3_name": "物流进度查询",
+                    "level_3_definition": "物流定义",
+                    "keywords": "",
+                    "area": "中国大陆",
+                    "remark": "",
+                },
+            ]
+        },
+    )
+    assert required_resp.status_code == 200
+    required_body = required_resp.json()
+    assert required_body["code"] == "IMPORT_VALIDATION_ERROR"
+    assert required_body["data"]["errors"] == [
+        {"row_number": 1, "field": "level_1_definition", "message": "字段不能为空"},
+        {"row_number": 1, "field": "level_3_name", "message": "导入文件内路径重复"},
+        {"row_number": 2, "field": "keywords", "message": "字段不能为空"},
+        {"row_number": 2, "field": "level_3_name", "message": "导入文件内路径重复"},
+    ]
+
+    long_resp = client.post(
+        "/api/v1/scene-categories/import/validate",
+        params={"project_id": project["id"]},
+        json={
+            "rows": [
+                {
+                    "level_1_name": "交易服务",
+                    "level_1_definition": "交易定义",
+                    "level_2_name": "订单咨询",
+                    "level_2_definition": "订单定义",
+                    "level_3_name": "物流进度查询",
+                    "level_3_definition": "物流定义",
+                    "keywords": "物流",
+                    "area": "中国大陆",
+                    "remark": "长" * 501,
+                }
+            ]
+        },
+    )
+    assert long_resp.status_code == 200
+    assert long_resp.json()["data"]["errors"] == [
+        {"row_number": 1, "field": "remark", "message": "字段不能超过 500 字"}
+    ]
+
+
+def test_import_validation_reports_all_duplicate_path_rows() -> None:
+    client = logged_in_client()
+    project = create_project(client)
+    rows = [
+        {
+            "level_1_name": "交易服务",
+            "level_1_definition": "交易定义",
+            "level_2_name": "订单咨询",
+            "level_2_definition": "订单定义",
+            "level_3_name": "物流进度查询",
+            "level_3_definition": "物流定义",
+            "keywords": "物流",
+            "area": "中国大陆",
+            "remark": "",
+        },
+        {
+            "level_1_name": "交易服务",
+            "level_1_definition": "交易定义",
+            "level_2_name": "订单咨询",
+            "level_2_definition": "订单定义",
+            "level_3_name": "物流进度查询",
+            "level_3_definition": "物流定义",
+            "keywords": "物流",
+            "area": "中国大陆",
+            "remark": "",
+        },
+    ]
+
+    resp = client.post(
+        "/api/v1/scene-categories/import/validate",
+        params={"project_id": project["id"]},
+        json={"rows": rows},
+    )
+
+    assert resp.status_code == 200
+    assert resp.json()["data"]["errors"] == [
+        {"row_number": 1, "field": "level_3_name", "message": "导入文件内路径重复"},
+        {"row_number": 2, "field": "level_3_name", "message": "导入文件内路径重复"},
+    ]
+
+
+def test_import_validation_rejects_too_many_rows() -> None:
+    client = logged_in_client()
+    project = create_project(client)
+    row = {
+        "level_1_name": "交易服务",
+        "level_1_definition": "交易定义",
+        "level_2_name": "订单咨询",
+        "level_2_definition": "订单定义",
+        "level_3_name": "物流进度查询",
+        "level_3_definition": "物流定义",
+        "keywords": "物流",
+        "area": "中国大陆",
+        "remark": "",
+    }
+
+    resp = client.post(
+        "/api/v1/scene-categories/import/validate",
+        params={"project_id": project["id"]},
+        json={"rows": [row] * 2001},
+    )
+
+    assert resp.status_code == 400
+    assert resp.json()["message"] == "单次导入最多支持 2000 行"
 
 
 def test_import_validate_and_commit_create_categories() -> None:
@@ -754,8 +1047,8 @@ def test_scene_permissions_follow_role_matrix() -> None:
             "level_1": {"mode": "existing", "id": scene["level_1_id"]},
             "level_2": {"mode": "existing", "id": scene["level_2_id"]},
             "level_3_name": "通用角色越权新增",
-            "level_3_definition": "",
-            "keywords": [],
+            "level_3_definition": "越权新增定义",
+            "keywords": ["越权"],
             "area": "中国大陆",
             "remark": "",
         },

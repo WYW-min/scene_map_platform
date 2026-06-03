@@ -18,9 +18,11 @@ import {
 } from '../session/projectContext'
 import ModuleEmptyState from '../components/layout/ModuleEmptyState.vue'
 import ModuleListToolbar from '../components/layout/ModuleListToolbar.vue'
+import OverflowTooltip from '../components/OverflowTooltip.vue'
 import SceneCreateModal from './scene-information/SceneCreateModal.vue'
 import SceneEditModal from './scene-information/SceneEditModal.vue'
 import SceneImportModal from './scene-information/SceneImportModal.vue'
+import { formatBeijingDateTime } from '../utils/dateTime'
 import { feedback } from '../utils/feedback'
 
 const rows = ref<SceneCategoryItem[]>([])
@@ -28,6 +30,8 @@ const filterOptionRows = ref<SceneCategoryItem[]>([])
 const total = ref(0)
 const loading = ref(false)
 const projectContextReady = ref(false)
+const page = ref(1)
+const pageSize = ref(10)
 
 const filters = reactive<{
   level1Name?: string
@@ -58,7 +62,7 @@ const columns = [
   { title: '最近编辑人', dataIndex: 'updated_by', key: 'updated_by', width: 120 },
   { title: '最近编辑时间', dataIndex: 'updated_at', key: 'updated_at', width: 150 },
   { title: '作用区域', dataIndex: 'area', key: 'area', width: 110 },
-  { title: '操作', key: 'actions', width: 120, fixed: 'right' },
+  { title: '操作', key: 'actions', width: 120, fixed: 'right', className: 'scene-actions-column' },
 ]
 
 const createOpen = ref(false)
@@ -73,10 +77,10 @@ const editProject = computed(() =>
     : undefined,
 )
 const tablePagination = computed(() => ({
-  pageSize: 10,
+  current: page.value,
+  pageSize: pageSize.value,
   showSizeChanger: false,
   total: total.value,
-  // showTotal: (count: number) => `${count} 条三级分类`,
 }))
 const tableLocale = computed(() => ({
   emptyText: h(ModuleEmptyState, {
@@ -130,6 +134,8 @@ async function loadRows() {
       level3Name: filters.level3Name?.trim() || undefined,
       createdBy: filters.createdBy?.trim() || undefined,
       area: filters.area,
+      page: page.value,
+      pageSize: pageSize.value,
     })
     rows.value = data.items
     total.value = data.total
@@ -143,7 +149,7 @@ async function loadFilterOptionRows() {
     filterOptionRows.value = []
     return
   }
-  const data = await fetchSceneCategories({ projectId: currentProjectId.value })
+  const data = await fetchSceneCategories({ projectId: currentProjectId.value, page: 1, pageSize: 200 })
   filterOptionRows.value = data.items
 }
 
@@ -157,6 +163,18 @@ function resetFilterState() {
 
 function resetFilters() {
   resetFilterState()
+  page.value = 1
+  void loadRows()
+}
+
+function searchRows() {
+  page.value = 1
+  void loadRows()
+}
+
+function handlePageChange(nextPage: number, nextPageSize: number) {
+  page.value = nextPage
+  pageSize.value = nextPageSize
   void loadRows()
 }
 
@@ -217,6 +235,14 @@ function uniqueOptions(values: string[]) {
   return Array.from(new Set(values.filter(Boolean))).map((value) => ({ label: value, value }))
 }
 
+function filterSelectOption(input: string, option?: { value?: string; label?: string; children?: string }) {
+  const keyword = input.trim().toLowerCase()
+  if (!keyword) return true
+  return String(option?.label ?? option?.children ?? option?.value ?? '')
+    .toLowerCase()
+    .includes(keyword)
+}
+
 function formatCell(record: SceneCategoryItem, dataIndex?: string) {
   if (!dataIndex) return '-'
   const value = record[dataIndex as keyof SceneCategoryItem]
@@ -225,14 +251,12 @@ function formatCell(record: SceneCategoryItem, dataIndex?: string) {
   return String(value)
 }
 
+function rowIndex(index: number) {
+  return (page.value - 1) * pageSize.value + index + 1
+}
+
 function formatDateTime(value: string) {
-  if (!value) return '-'
-  const date = new Date(value)
-  if (Number.isNaN(date.getTime())) return value
-  const pad = (part: number) => String(part).padStart(2, '0')
-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(
-    date.getHours(),
-  )}:${pad(date.getMinutes())}`
+  return formatBeijingDateTime(value)
 }
 </script>
 
@@ -264,8 +288,14 @@ function formatDateTime(value: string) {
             option-filter-prop="children"
             placeholder="请选择一级分类"
             show-search
+            :filter-option="filterSelectOption"
           >
-            <a-select-option v-for="item in level1FilterOptions" :key="item.value" :value="item.value">
+            <a-select-option
+              v-for="item in level1FilterOptions"
+              :key="item.value"
+              :value="item.value"
+              :label="item.label"
+            >
               {{ item.label }}
             </a-select-option>
           </a-select>
@@ -279,8 +309,14 @@ function formatDateTime(value: string) {
             option-filter-prop="children"
             placeholder="请选择二级分类"
             show-search
+            :filter-option="filterSelectOption"
           >
-            <a-select-option v-for="item in level2FilterOptions" :key="item.value" :value="item.value">
+            <a-select-option
+              v-for="item in level2FilterOptions"
+              :key="item.value"
+              :value="item.value"
+              :label="item.label"
+            >
               {{ item.label }}
             </a-select-option>
           </a-select>
@@ -294,8 +330,14 @@ function formatDateTime(value: string) {
             option-filter-prop="children"
             placeholder="请选择三级分类"
             show-search
+            :filter-option="filterSelectOption"
           >
-            <a-select-option v-for="item in level3FilterOptions" :key="item.value" :value="item.value">
+            <a-select-option
+              v-for="item in level3FilterOptions"
+              :key="item.value"
+              :value="item.value"
+              :label="item.label"
+            >
               {{ item.label }}
             </a-select-option>
           </a-select>
@@ -309,11 +351,13 @@ function formatDateTime(value: string) {
             option-filter-prop="children"
             placeholder="请选择创建人"
             show-search
+            :filter-option="filterSelectOption"
           >
             <a-select-option
               v-for="item in createdByFilterOptions"
               :key="item.value"
               :value="item.value"
+              :label="item.label"
             >
               {{ item.label }}
             </a-select-option>
@@ -333,7 +377,7 @@ function formatDateTime(value: string) {
           </a-select>
         </label>
         <a-space class="scene-filter-actions">
-          <a-button type="primary" @click="loadRows">查询</a-button>
+          <a-button type="primary" @click="searchRows">查询</a-button>
           <a-button @click="resetFilters">重置</a-button>
         </a-space>
       </div>
@@ -346,26 +390,25 @@ function formatDateTime(value: string) {
         :data-source="rows"
         :loading="loading"
         :locale="tableLocale"
-        :pagination="tablePagination"
+        :pagination="false"
         :scroll="{ x: 2380 }"
         row-key="level_3_id"
         size="middle"
       >
         <template #bodyCell="{ column, record, index }">
           <template v-if="column.key === 'row_index'">
-            <span class="scene-row-index">{{ Number(index ?? 0) + 1 }}</span>
+            <span class="scene-row-index">{{ rowIndex(Number(index ?? 0)) }}</span>
           </template>
           <template v-else-if="column.key === 'keywords'">
-            <a-tooltip :title="record.keywords.join('、') || '-'">
-              <span class="scene-keyword-text">{{ record.keywords.join('、') || '-' }}</span>
-            </a-tooltip>
+            <OverflowTooltip
+              :content="record.keywords.join('、') || '-'"
+              text-class="scene-keyword-text"
+            />
           </template>
           <template v-else-if="column.key === 'created_at' || column.key === 'updated_at'">
-            <a-tooltip :title="formatDateTime(formatCell(record, column.dataIndex))">
-              <span class="scene-table-cell-text">
-                {{ formatDateTime(formatCell(record, column.dataIndex)) }}
-              </span>
-            </a-tooltip>
+            <span class="scene-table-cell-text">
+              {{ formatDateTime(formatCell(record, column.dataIndex)) }}
+            </span>
           </template>
           <template v-else-if="column.key === 'actions'">
             <a-space v-if="canEditScene || canDeleteScene" class="scene-action-buttons">
@@ -385,17 +428,30 @@ function formatDateTime(value: string) {
             <span v-else>-</span>
           </template>
           <template v-else>
-            <a-tooltip :title="formatCell(record, column.dataIndex)">
-              <span class="scene-table-cell-text">{{ formatCell(record, column.dataIndex) }}</span>
-            </a-tooltip>
+            <OverflowTooltip
+              :content="formatCell(record, column.dataIndex)"
+              text-class="scene-table-cell-text"
+            />
           </template>
         </template>
       </a-table>
+      <div class="pagination-wrapper">
+        <span>共 {{ total }} 条</span>
+        <a-pagination
+          :current="tablePagination.current"
+          :page-size="tablePagination.pageSize"
+          :show-size-changer="false"
+          :total="tablePagination.total"
+          @change="handlePageChange"
+        />
+      </div>
     </div>
 
     <SceneCreateModal
       v-model:open="createOpen"
       :project-id="currentProjectId"
+      :project-name="currentProject?.name"
+      :project-code="currentProject?.project_code"
       @created="reloadSceneData"
     />
 

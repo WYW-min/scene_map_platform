@@ -149,7 +149,8 @@
   overflow-wrap: anywhere;
 }
 
-.project-meta-desc strong {
+.project-meta-desc strong,
+.project-description-text {
   display: -webkit-box;
   overflow: hidden;
   font-weight: 500;
@@ -327,6 +328,11 @@
 
 .modal-field > span {
   white-space: nowrap;
+}
+
+.modal-field > .form-field-error {
+  grid-column: 2;
+  margin-top: -6px;
 }
 
 .modal-field.required > span::before {
@@ -668,7 +674,11 @@
 }
 
 .project-detail-result {
+  max-width: 100%;
+  min-height: 24px;
   margin: 0;
+  white-space: normal;
+  word-break: break-all;
   border-color: #ffd8c4;
   border-radius: 7px;
   background: #fff7f2;

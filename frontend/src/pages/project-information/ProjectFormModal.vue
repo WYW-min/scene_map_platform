@@ -6,8 +6,10 @@ import {
   SaveOutlined,
 } from '@ant-design/icons-vue'
 import type { SelectProps } from 'ant-design-vue'
+import FieldError from '../../components/form/FieldError.vue'
 import type { EditableDisplayField, ProjectFormState } from './types'
 import { fieldDisplayKind, fieldInfoText } from '../../utils/fieldLabels'
+import type { FieldErrors } from '../../utils/formErrors'
 
 defineProps<{
   open: boolean
@@ -16,6 +18,7 @@ defineProps<{
   ownersLoading: boolean
   fieldsLoading: boolean
   projectForm: ProjectFormState
+  fieldErrors: FieldErrors
   dataSourceSelectOptions: SelectProps['options']
   ownerSelectOptions: SelectProps['options']
   fieldSelectOptions: SelectProps['options']
@@ -26,6 +29,7 @@ defineProps<{
 const emit = defineEmits<{
   'update:open': [value: boolean]
   ok: []
+  clearFieldError: [key: string]
   ownerChange: [ownerId: string | undefined]
   sourceChange: [sourceTable: string | undefined]
   displayFieldDragStart: [event: DragEvent, field: EditableDisplayField]
@@ -46,6 +50,7 @@ const emit = defineEmits<{
     :title="mode === 'create' ? '新增项目信息' : '编辑项目信息'"
     width="1040px"
     wrap-class-name="project-form-modal-wrap"
+    destroy-on-close
     :footer="null"
     @update:open="emit('update:open', $event)"
   >
@@ -62,7 +67,10 @@ const emit = defineEmits<{
               show-count
               :maxlength="20"
               placeholder="全局唯一，不超过20个字符"
+              :status="fieldErrors.projectName ? 'error' : undefined"
+              @update:value="emit('clearFieldError', 'projectName')"
             />
+            <FieldError :message="fieldErrors.projectName" />
           </label>
           <label class="modal-field required">
             <span>项目负责人</span>
@@ -74,8 +82,10 @@ const emit = defineEmits<{
               option-filter-prop="label"
               placeholder="请选择项目负责人"
               :options="ownerSelectOptions"
+              :status="fieldErrors.ownerId ? 'error' : undefined"
               @change="emit('ownerChange', $event as string | undefined)"
             />
+            <FieldError :message="fieldErrors.ownerId" />
           </label>
         </div>
         <div class="modal-form-row">
@@ -86,7 +96,10 @@ const emit = defineEmits<{
               format="YYYY-MM-DD"
               style="width: 100%"
               :placeholder="['开始日期', '结束日期']"
+              :status="fieldErrors.dateRange ? 'error' : undefined"
+              @change="emit('clearFieldError', 'dateRange')"
             />
+            <FieldError :message="fieldErrors.dateRange" />
           </label>
         </div>
         <div class="modal-form-row">
@@ -115,8 +128,10 @@ const emit = defineEmits<{
               option-filter-prop="label"
               placeholder="请选择依赖数据源"
               :options="dataSourceSelectOptions"
+              :status="fieldErrors.sourceTable ? 'error' : undefined"
               @change="emit('sourceChange', $event as string | undefined)"
             />
+            <FieldError :message="fieldErrors.sourceTable" />
           </label>
           <label class="modal-field">
             <span>数据源描述</span>
@@ -166,7 +181,10 @@ const emit = defineEmits<{
                       >
                         <HolderOutlined />
                       </span>
-                      <a-checkbox v-model:checked="field.checked" />
+                      <a-checkbox
+                        v-model:checked="field.checked"
+                        @update:checked="emit('clearFieldError', 'displayFields')"
+                      />
                       <div
                         class="field-tech-name"
                         :title="fieldInfoText(field.source_field_name, field.field_type, field.default_label)"
@@ -184,6 +202,7 @@ const emit = defineEmits<{
                     </div>
                   </div>
                 </a-spin>
+                <FieldError :message="fieldErrors.displayFields" />
               </div>
             </div>
           </div>
@@ -210,6 +229,8 @@ const emit = defineEmits<{
                       option-filter-prop="label"
                       placeholder="数据源字段"
                       :options="fieldSelectOptions"
+                      :status="fieldErrors.annotationRows ? 'error' : undefined"
+                      @change="emit('clearFieldError', 'annotationRows')"
                     />
                     <a-input
                       v-model:value="row.item_alias"
@@ -232,6 +253,7 @@ const emit = defineEmits<{
                     增加标注项
                   </a-button>
                 </div>
+                <FieldError :message="fieldErrors.annotationRows" />
               </div>
             </div>
           </div>
@@ -247,6 +269,8 @@ const emit = defineEmits<{
                       class="dynamic-input"
                       maxlength="80"
                       placeholder="标注结果"
+                      :status="fieldErrors.resultRows ? 'error' : undefined"
+                      @update:value="emit('clearFieldError', 'resultRows')"
                     />
                     <a-button
                       aria-label="删除标注结果"
@@ -263,6 +287,7 @@ const emit = defineEmits<{
                     增加标注结果项
                   </a-button>
                 </div>
+                <FieldError :message="fieldErrors.resultRows" />
               </div>
             </div>
           </div>

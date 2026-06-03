@@ -70,7 +70,9 @@ class SceneCategoryRepository:
         level_3_name: str | None = None,
         created_by: str | None = None,
         area: str | None = None,
-    ) -> list[SceneCategoryFlatRecord]:
+        offset: int = 0,
+        limit: int = 10,
+    ) -> tuple[list[SceneCategoryFlatRecord], int]:
         stmt: Select[tuple[Project, SceneCategoryPrimary, SceneCategorySecondary, SceneCategoryTertiary]] = (
             select(Project, SceneCategoryPrimary, SceneCategorySecondary, SceneCategoryTertiary)
             .join(SceneCategoryPrimary, SceneCategoryPrimary.project_id == Project.id)
@@ -101,14 +103,12 @@ class SceneCategoryRepository:
             stmt = stmt.where(SceneCategoryTertiary.category_name.like(f"%{level_3_name.strip()}%"))
         if created_by:
             stmt = stmt.where(SceneCategoryTertiary.created_by.like(f"%{created_by.strip()}%"))
+        total = self.db.scalar(select(func.count()).select_from(stmt.order_by(None).subquery())) or 0
         stmt = stmt.order_by(
-            Project.id.desc(),
-            SceneCategoryPrimary.sort_order.asc(),
-            SceneCategorySecondary.sort_order.asc(),
-            SceneCategoryTertiary.sort_order.asc(),
-            SceneCategoryTertiary.id.asc(),
-        )
-        return [SceneCategoryFlatRecord(*row) for row in self.db.execute(stmt).all()]
+            SceneCategoryTertiary.updated_at.desc(),
+            SceneCategoryTertiary.id.desc(),
+        ).offset(offset).limit(limit)
+        return [SceneCategoryFlatRecord(*row) for row in self.db.execute(stmt).all()], total
 
     def list_level_1(self, project_id: int) -> list[SceneCategoryPrimary]:
         return list(

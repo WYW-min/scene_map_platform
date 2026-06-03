@@ -185,19 +185,13 @@ def normalize_import_errors(
     *,
     template_headers: Sequence[str],
 ) -> list[IssueT]:
-    first_error_by_row: dict[int, tuple[int, IssueT]] = {}
     template_errors: list[tuple[int, IssueT]] = []
+    row_errors: list[tuple[int, IssueT]] = []
     for index, item in enumerate(errors):
         if item.field == "模板" or item.row_number <= 0:
             template_errors.append((index, item))
             continue
-        current = first_error_by_row.get(item.row_number)
-        if current is None or _issue_sort_key(item, index, template_headers) < _issue_sort_key(
-            current[1],
-            current[0],
-            template_headers,
-        ):
-            first_error_by_row[item.row_number] = (index, item)
+        row_errors.append((index, item))
     sorted_template_errors = [
         item
         for index, item in sorted(
@@ -208,7 +202,7 @@ def normalize_import_errors(
     sorted_row_errors = [
         item
         for index, item in sorted(
-            first_error_by_row.values(),
+            row_errors,
             key=lambda pair: _issue_sort_key(pair[1], pair[0], template_headers),
         )
     ]

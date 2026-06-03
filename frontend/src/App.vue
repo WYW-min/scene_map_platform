@@ -2,6 +2,7 @@
 import { computed, ref, watch } from 'vue'
 import { RouterView, useRoute, useRouter } from 'vue-router'
 import { Modal } from 'ant-design-vue'
+import zhCN from 'ant-design-vue/es/locale/zh_CN'
 import { BellOutlined, LogoutOutlined, UserOutlined } from '@ant-design/icons-vue'
 import AppTopBrand from './components/AppTopBrand.vue'
 import {
@@ -194,6 +195,7 @@ async function redirectAfterLogout(nextPath: string) {
 </script>
 
 <template>
+  <a-config-provider :locale="zhCN">
   <div class="scene-map-app">
     <header v-if="authenticated" class="topbar">
       <AppTopBrand />
@@ -299,4 +301,5 @@ async function redirectAfterLogout(nextPath: string) {
       <span>正在退出中，请稍候...</span>
     </div>
   </div>
+  </a-config-provider>
 </template>

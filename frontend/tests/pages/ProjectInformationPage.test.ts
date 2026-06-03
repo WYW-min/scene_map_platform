@@ -320,6 +320,25 @@ describe('ProjectInformationPage', () => {
     expect(wrapper.text()).not.toContain('李四')
   })
 
+  it('renders required project form errors next to fields before submit', async () => {
+    const wrapper = mount(ProjectInformationPage, { global: { stubs } })
+    await flushPromises()
+
+    const createButton = wrapper.findAll('button').find((button) => button.text().includes('快速创建'))
+    await createButton?.trigger('click')
+    await flushPromises()
+
+    const saveButton = wrapper.findAll('button').find((button) => button.text().trim() === '保存')
+    await saveButton?.trigger('click')
+    await flushPromises()
+
+    expect(projectApi.createProject).not.toHaveBeenCalled()
+    expect(wrapper.text()).toContain('请输入项目名称')
+    expect(wrapper.text()).toContain('请输入项目负责人')
+    expect(wrapper.text()).toContain('请选择项目时间范围')
+    expect(wrapper.text()).toContain('请选择依赖数据源')
+  })
+
   it('fills source description and field aliases from selected data source metadata', async () => {
     const wrapper = mount(ProjectInformationPage, { global: { stubs } })
     await flushPromises()

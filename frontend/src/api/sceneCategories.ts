@@ -56,6 +56,8 @@ export type SceneCategoryFilters = {
   level3Name?: string
   createdBy?: string
   area?: SceneArea
+  page?: number
+  pageSize?: number
 }
 
 export type ParentCategoryPayload =
@@ -129,6 +131,8 @@ export async function fetchSceneCategories(
   if (filters.level3Name) params.set('level_3_name', filters.level3Name)
   if (filters.createdBy) params.set('created_by', filters.createdBy)
   if (filters.area) params.set('area', filters.area)
+  if (filters.page) params.set('page', String(filters.page))
+  if (filters.pageSize) params.set('page_size', String(filters.pageSize))
   const query = params.toString()
   const resp = await apiGet<SceneCategoryList>(`/api/v1/scene-categories${query ? `?${query}` : ''}`)
   return resp.data

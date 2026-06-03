@@ -2,6 +2,7 @@
 import ModuleEmptyState from '../../components/layout/ModuleEmptyState.vue'
 import type { StandardRuleListItem } from '../../api/standardRules'
 import { shortBusinessCode } from '../../utils/businessCode'
+import { formatBeijingDateTime } from '../../utils/dateTime'
 
 const props = defineProps<{
   rows: StandardRuleListItem[]
@@ -29,13 +30,7 @@ function rowIndex(index: number) {
 }
 
 function formatDateTime(value: string) {
-  if (!value) return '-'
-  const date = new Date(value)
-  if (Number.isNaN(date.getTime())) return value
-  const pad = (part: number) => String(part).padStart(2, '0')
-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(
-    date.getHours(),
-  )}:${pad(date.getMinutes())}`
+  return formatBeijingDateTime(value)
 }
 </script>
 

@@ -652,7 +652,7 @@ def test_rule_import_template_validate_commit_and_anchor_row_semantics() -> None
     assert anchor_list[0]["reference_text"] == "只读取第一条规则项的备注"
 
 
-def test_rule_import_errors_are_sorted_and_limited_to_first_error_per_row() -> None:
+def test_rule_import_errors_are_sorted_and_report_all_errors_per_row() -> None:
     client = logged_in_client()
     project = create_project(client)
     scene = create_scene_category(client, project["id"])
@@ -716,10 +716,81 @@ def test_rule_import_errors_are_sorted_and_limited_to_first_error_per_row() -> N
     errors = resp.json()["data"]["errors"]
     row_numbers = [item["row_number"] for item in errors]
     assert row_numbers == sorted(row_numbers)
-    assert len(row_numbers) == len(set(row_numbers))
-    assert row_numbers == [10, 11, 12]
+    assert row_numbers == [10, 10, 10, 11, 11, 12, 12]
     assert errors[0]["field"] == "规则项序号"
+    row_10_fields = [item["field"] for item in errors if item["row_number"] == 10]
+    assert row_10_fields == ["规则项序号", "规则项字段", "规则项连接关系"]
     assert resp.json()["data"]["summary"] == {"total": 3, "valid": 0}
+
+
+def test_rule_import_excel_reports_multiple_errors_for_same_row() -> None:
+    client = logged_in_client()
+    project = create_project(client)
+
+    workbook_bytes = build_import_workbook(
+        [
+            [
+                "Excel多错规则",
+                "错误类型",
+                "不存在一级",
+                "不存在二级",
+                "不存在三级",
+                1,
+                "print_count",
+                "包含",
+                "物流",
+                "",
+                "并且",
+                "",
+            ],
+            [
+                "Excel多错规则",
+                "",
+                "",
+                "",
+                "",
+                3,
+                "missing_field",
+                "包含",
+                "物流",
+                30,
+                "并且",
+                "",
+            ],
+        ]
+    )
+    resp = client.post(
+        "/api/v1/rules/import/validate",
+        params={"project_id": project["id"]},
+        files={
+            "file": (
+                "standard_rules_multi_errors.xlsx",
+                workbook_bytes,
+                "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            )
+        },
+    )
+
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["code"] == "IMPORT_VALIDATION_ERROR"
+    errors = body["data"]["errors"]
+    row_2_errors = [item for item in errors if item["row_number"] == 2]
+    row_3_errors = [item for item in errors if item["row_number"] == 3]
+    assert [item["field"] for item in row_2_errors] == [
+        "所属规则类型",
+        "所属规则三级分类",
+        "规则项序号",
+        "比较值",
+        "权重",
+        "规则项连接关系",
+    ]
+    assert [item["field"] for item in row_3_errors] == [
+        "规则项序号",
+        "规则项字段",
+        "规则项连接关系",
+    ]
+    assert body["data"]["summary"] == {"total": 2, "valid": 0}
 
 
 def test_rule_permissions_and_scene_reference_guard() -> None:

@@ -63,6 +63,7 @@ const stubs = {
   'a-form-item': { template: '<label><slot /></label>' },
   'a-input': { props: ['value'], template: '<input :value="value" />' },
   'a-modal': { props: ['open'], template: '<section v-if="open"><slot /></section>' },
+  'a-pagination': { template: '<nav />' },
   'a-radio-button': { template: '<button type="button"><slot /></button>' },
   'a-radio-group': { template: '<div><slot /></div>' },
   'a-select': { template: '<select><slot /></select>' },
@@ -77,7 +78,7 @@ const stubs = {
       <table>
         <tbody>
           <tr v-for="(record, index) in dataSource" :key="record.level_3_id">
-            <td v-for="column in columns" :key="column.key">
+            <td v-for="column in columns" :key="column.key" :class="column.className">
               <slot name="bodyCell" :column="column" :record="record" :index="index">
                 {{ column.dataIndex ? record[column.dataIndex] : '' }}
               </slot>
@@ -142,14 +143,23 @@ describe('SceneInformationPage', () => {
     expect(projectApi.fetchProjectOptions).toHaveBeenCalledOnce()
     expect(sceneApi.fetchSceneCategories).toHaveBeenCalledWith({
       projectId: 1,
+      page: 1,
+      pageSize: 200,
+    })
+    expect(sceneApi.fetchSceneCategories).toHaveBeenCalledWith({
+      projectId: 1,
       level1Name: undefined,
       level2Name: undefined,
       level3Name: undefined,
       createdBy: undefined,
       area: undefined,
+      page: 1,
+      pageSize: 10,
     })
     expect(wrapper.text()).toContain('场景分类列表')
     expect(wrapper.text()).toContain('物流进度查询')
+    expect(wrapper.text()).toContain('2026-05-18 18:00')
+    expect(wrapper.find('td.scene-actions-column').exists()).toBe(true)
   })
 
   it('loads level candidates when opening create wizard', async () => {

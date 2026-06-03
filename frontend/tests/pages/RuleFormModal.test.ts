@@ -296,9 +296,10 @@ describe('RuleFormModal rule item validation', () => {
     expect(messageMock.open).toHaveBeenCalledTimes(1)
     expect(messageMock.open).toHaveBeenCalledWith({
       type: 'warning',
-      content: '请选择三级分类',
+      content: '请修正红字提示项',
       key: 'scene-map-feedback-rule-form-submit',
       duration: undefined,
     })
+    expect(wrapper.text()).toContain('请选择一级分类')
   })
 })

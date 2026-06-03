@@ -89,6 +89,7 @@ vi.mock('../../src/session/projectContext', async () => {
 })
 
 const stubs = {
+  'a-config-provider': { template: '<div><slot /></div>' },
   'a-tooltip': { template: '<span><slot /></span>' },
   'a-select': { template: '<select><slot /></select>' },
   'a-select-option': { template: '<option><slot /></option>' },

@@ -117,7 +117,7 @@ describe('AnnotationBatchManagement', () => {
 
     expect(wrapper.text()).toContain('创建信息')
     expect(wrapper.text()).toContain('管理员用户')
-    expect(wrapper.text()).toContain('2026-05-27 10:31')
+    expect(wrapper.text()).toContain('2026-05-27 18:31')
     expect(wrapper.text()).toContain('任务进度')
     expect(wrapper.text()).toContain('总任务进度')
     expect(wrapper.text()).toContain('我的任务进度')

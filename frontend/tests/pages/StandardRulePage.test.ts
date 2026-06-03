@@ -249,7 +249,7 @@ describe('StandardRulePage', () => {
     expect(cardLabels).toContain('三级分类')
     expect(cardLabels).toContain('创建信息')
     expect(cardLabels).toContain('当前状态')
-    expect(cardLabels).toContain('2026-05-19 10:00')
+    expect(cardLabels).toContain('2026-05-19 18:00')
     expect(cardLabels).toContain('最近编辑')
     expect(cardLabels).toContain('规则类型')
     expect(cardLabels).toContain('总权重 100%')

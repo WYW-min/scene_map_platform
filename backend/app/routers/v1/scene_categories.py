@@ -36,6 +36,8 @@ def scene_category_list(
     level_3_name: str | None = None,
     created_by: str | None = None,
     area: str | None = None,
+    page: int = 1,
+    page_size: int = 10,
     db: Session = Depends(get_db),
 ) -> dict:
     data = SceneCategoryService(db).list_scene_categories(
@@ -45,6 +47,8 @@ def scene_category_list(
         level_3_name=level_3_name,
         created_by=created_by,
         area=area,
+        page=page,
+        page_size=page_size,
     )
     return api_response(data.model_dump())
 

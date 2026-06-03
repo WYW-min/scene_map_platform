@@ -35,6 +35,8 @@ describe('scene category api client', () => {
       level3Name: '物流',
       createdBy: '管理员用户',
       area: '中国大陆',
+      page: 2,
+      pageSize: 20,
     })
 
     const [url, options] = fetchMock.mock.calls[0]
@@ -45,6 +47,8 @@ describe('scene category api client', () => {
     expect(decodedUrl).toContain('level_3_name=物流')
     expect(decodedUrl).toContain('created_by=管理员用户')
     expect(decodedUrl).toContain('area=中国大陆')
+    expect(decodedUrl).toContain('page=2')
+    expect(decodedUrl).toContain('page_size=20')
     expect(options).toEqual({ credentials: 'include' })
   })
 

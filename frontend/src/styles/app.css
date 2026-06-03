@@ -13,6 +13,17 @@ button {
   font-family: inherit;
 }
 
+.form-field-error {
+  display: block;
+  min-height: 18px;
+  margin-top: 6px;
+  color: #d92d20;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 18px;
+  overflow-wrap: anywhere;
+}
+
 .scene-map-app {
   min-height: 100vh;
   background: var(--bg);
@@ -672,6 +683,19 @@ button {
 .scene-data-table.ant-table-wrapper .ant-table-tbody > tr > td:first-child,
 .scene-data-table.ant-table-wrapper .ant-table-thead > tr > th:first-child {
   padding-left: 22px;
+}
+
+.scene-data-table.ant-table-wrapper .ant-table-tbody > tr > td.scene-actions-column {
+  vertical-align: top;
+}
+
+.scene-data-table.ant-table-wrapper
+  .ant-table-tbody
+  > tr
+  > td.scene-actions-column
+  .scene-action-buttons {
+  display: inline-flex;
+  align-items: flex-start;
 }
 
 .scene-data-table.ant-table-wrapper .ant-table-tbody > tr:hover > td {

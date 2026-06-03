@@ -8,12 +8,24 @@ import {
   type CategoryCandidate,
   type SceneArea,
 } from '../../api/sceneCategories'
+import ValidatedFormItem from '../../components/form/ValidatedFormItem.vue'
 import { feedback } from '../../utils/feedback'
+import {
+  clearFieldError,
+  clearFieldErrors,
+  createFieldErrors,
+  FORM_ERROR_SUMMARY,
+  hasFieldErrors,
+  replaceFieldErrors,
+  type FieldErrors,
+} from '../../utils/formErrors'
 import { useActionGuard } from '../../utils/useActionGuard'
 
 const props = defineProps<{
   open: boolean
   projectId?: number
+  projectName?: string
+  projectCode?: string
 }>()
 
 const emit = defineEmits<{
@@ -26,6 +38,9 @@ const level1Options = ref<CategoryCandidate[]>([])
 const level2Options = ref<CategoryCandidate[]>([])
 const createSubmitting = ref(false)
 const { runOnce } = useActionGuard()
+const fieldErrors = createFieldErrors()
+const NAME_MAX_LENGTH = 80
+const TEXT_MAX_LENGTH = 500
 const createForm = reactive({
   projectId: undefined as number | undefined,
   level1Mode: 'existing' as 'existing' | 'new',
@@ -70,6 +85,7 @@ watch(
 
 async function resetCreateForm() {
   createStep.value = 0
+  clearFieldErrors(fieldErrors)
   Object.assign(createForm, {
     projectId: props.projectId,
     level1Mode: 'existing',
@@ -118,6 +134,7 @@ async function loadLevel2Options(level1Id: number) {
 }
 
 function setLevel1Mode(mode: 'existing' | 'new') {
+  clearFieldErrors(fieldErrors)
   createForm.level1Mode = mode
   createForm.level2Id = undefined
   level2Options.value = []
@@ -136,6 +153,7 @@ function setLevel1Mode(mode: 'existing' | 'new') {
 }
 
 function setLevel2Mode(mode: 'existing' | 'new') {
+  clearFieldErrors(fieldErrors)
   createForm.level2Mode = mode
   if (mode === 'new') {
     createForm.level2Id = undefined
@@ -149,44 +167,75 @@ function setLevel2Mode(mode: 'existing' | 'new') {
 }
 
 function nextCreateStep() {
+  const errors: FieldErrors = {}
   if (createStep.value === 0) {
-    if (!createForm.projectId) return feedback.warning('请选择所属项目', { scope: 'scene-create-step' })
+    if (!createForm.projectId) errors.projectId = '请选择所属项目'
     if (createForm.level1Mode === 'existing' && !createForm.level1Id) {
-      return feedback.warning('请选择一级分类', { scope: 'scene-create-step' })
+      errors.level1Id = '请选择一级分类'
     }
     if (createForm.level1Mode === 'new' && !createForm.level1Name.trim()) {
-      return feedback.warning('请填写一级分类名称', { scope: 'scene-create-step' })
+      errors.level1Name = '请填写一级分类名称'
+    }
+    if (createForm.level1Mode === 'new' && !createForm.level1Definition.trim()) {
+      errors.level1Definition = '请填写一级分类定义'
+    }
+    if (
+      createForm.level1Mode === 'new' &&
+      level1Options.value.some((item) => sameName(item.name, createForm.level1Name))
+    ) {
+      errors.level1Name = '同一项目下一级分类名称不能重复'
     }
   }
   if (createStep.value === 1) {
     if (createForm.level2Mode === 'existing' && !createForm.level2Id) {
-      return feedback.warning('请选择二级分类', { scope: 'scene-create-step' })
+      errors.level2Id = '请选择二级分类'
     }
     if (createForm.level2Mode === 'new' && !createForm.level2Name.trim()) {
-      return feedback.warning('请填写二级分类名称', { scope: 'scene-create-step' })
+      errors.level2Name = '请填写二级分类名称'
     }
     if (createForm.level2Mode === 'new' && !createForm.level2Definition.trim()) {
-      return feedback.warning('请填写二级分类定义', { scope: 'scene-create-step' })
+      errors.level2Definition = '请填写二级分类定义'
+    }
+    if (
+      createForm.level2Mode === 'new' &&
+      level2Options.value.some((item) => sameName(item.name, createForm.level2Name))
+    ) {
+      errors.level2Name = '同一一级分类下二级分类名称不能重复'
     }
   }
+  if (hasFieldErrors(errors)) {
+    replaceFieldErrors(fieldErrors, errors)
+    feedback.warning(FORM_ERROR_SUMMARY, { scope: 'scene-create-step' })
+    return
+  }
+  clearFieldErrors(fieldErrors)
   createStep.value += 1
 }
 
 async function submitCreate() {
   await runOnce('scene-create-submit', async () => {
     if (createSubmitting.value) return
-    if (!createForm.projectId || !createForm.level3Name.trim()) {
-      feedback.warning('请补全三级分类名称', { scope: 'scene-create-submit' })
-      return
+    const errors: FieldErrors = {}
+    if (!createForm.projectId) errors.projectId = '请选择所属项目'
+    if (!createForm.level3Name.trim()) errors.level3Name = '请填写三级分类名称'
+    if (!createForm.level3Definition.trim()) {
+      errors.level3Definition = '请填写三级分类定义'
     }
     if (splitKeywords(createForm.keywordsText).length === 0) {
-      feedback.warning('请填写场景关键词', { scope: 'scene-create-submit' })
+      errors.keywordsText = '请填写场景关键词'
+    }
+    if (hasFieldErrors(errors)) {
+      replaceFieldErrors(fieldErrors, errors)
+      feedback.warning(FORM_ERROR_SUMMARY, { scope: 'scene-create-submit' })
       return
     }
+    clearFieldErrors(fieldErrors)
+    const projectId = createForm.projectId
+    if (!projectId) return
     createSubmitting.value = true
     try {
       const resp = await createSceneCategory({
-        project_id: createForm.projectId,
+        project_id: projectId,
         level_1:
           createForm.level1Mode === 'existing'
             ? { mode: 'existing', id: createForm.level1Id }
@@ -230,6 +279,10 @@ function splitKeywords(value: string): string[] {
     .map((item) => item.trim())
     .filter(Boolean)
 }
+
+function sameName(left: string, right: string) {
+  return left.trim().toLocaleLowerCase() === right.trim().toLocaleLowerCase()
+}
 </script>
 
 <template>
@@ -238,6 +291,7 @@ function splitKeywords(value: string): string[] {
     width="900px"
     title="新增场景分类"
     wrap-class-name="scene-category-modal-wrap"
+    destroy-on-close
     :closable="!createSubmitting"
     :footer="null"
     :mask-closable="!createSubmitting"
@@ -248,6 +302,12 @@ function splitKeywords(value: string): string[] {
       <a-step title="二级分类" description="在一级下创建二级" />
       <a-step title="三级与补充" description="完成三级及场景信息" />
     </a-steps>
+    <div class="scene-modal-scope compact">
+      <span>
+        所属项目：{{ projectName || '-' }}
+        <em v-if="projectCode">（{{ projectCode }}）</em>
+      </span>
+    </div>
     <div v-if="createStep === 0" class="wizard-panel">
       <a-form layout="vertical">
         <a-form-item class="scene-mode-field" label="一级分类录入方式" required>
@@ -262,13 +322,17 @@ function splitKeywords(value: string): string[] {
           </a-radio-group>
         </a-form-item>
         <div v-if="createForm.level1Mode === 'existing'" class="scene-modal-form-grid">
-          <a-form-item label="一级分类" required>
-            <a-select v-model:value="createForm.level1Id" placeholder="请选择已维护的一级分类">
+          <ValidatedFormItem label="一级分类" required :error="fieldErrors.level1Id">
+            <a-select
+              v-model:value="createForm.level1Id"
+              placeholder="请选择已维护的一级分类"
+              @change="clearFieldError(fieldErrors, 'level1Id')"
+            >
               <a-select-option v-for="item in level1Options" :key="item.id" :value="item.id">
                 {{ item.name }}
               </a-select-option>
             </a-select>
-          </a-form-item>
+          </ValidatedFormItem>
           <a-form-item label="一级分类定义">
             <div class="scene-readonly-control">
               {{ selectedLevel1?.definition || '暂无定义' }}
@@ -276,12 +340,24 @@ function splitKeywords(value: string): string[] {
           </a-form-item>
         </div>
         <div v-else class="scene-modal-form-grid">
-          <a-form-item label="一级分类名称" required>
-            <a-input v-model:value="createForm.level1Name" placeholder="请输入一级分类名称" />
-          </a-form-item>
-          <a-form-item label="一级分类定义">
-            <a-input v-model:value="createForm.level1Definition" placeholder="请输入一级分类定义" />
-          </a-form-item>
+          <ValidatedFormItem label="一级分类名称" required :error="fieldErrors.level1Name">
+            <a-input
+              v-model:value="createForm.level1Name"
+              show-count
+              :maxlength="NAME_MAX_LENGTH"
+              placeholder="请输入一级分类名称"
+              @update:value="clearFieldError(fieldErrors, 'level1Name')"
+            />
+          </ValidatedFormItem>
+          <ValidatedFormItem label="一级分类定义" required :error="fieldErrors.level1Definition">
+            <a-input
+              v-model:value="createForm.level1Definition"
+              show-count
+              :maxlength="TEXT_MAX_LENGTH"
+              placeholder="请输入一级分类定义"
+              @update:value="clearFieldError(fieldErrors, 'level1Definition')"
+            />
+          </ValidatedFormItem>
         </div>
       </a-form>
     </div>
@@ -292,9 +368,13 @@ function splitKeywords(value: string): string[] {
           <div class="scene-confirm-content">
             <div class="scene-confirm-title">级联：已确定一级分类</div>
             <div class="scene-confirm-detail">
-              <strong>{{ selectedLevel1?.name || createForm.level1Name || '-' }}</strong>
+              <strong :title="selectedLevel1?.name || createForm.level1Name || '-'">
+                {{ selectedLevel1?.name || createForm.level1Name || '-' }}
+              </strong>
               <i></i>
-              <em>{{ selectedLevel1?.definition || createForm.level1Definition || '暂无定义' }}</em>
+              <em :title="selectedLevel1?.definition || createForm.level1Definition || '暂无定义'">
+                {{ selectedLevel1?.definition || createForm.level1Definition || '暂无定义' }}
+              </em>
             </div>
           </div>
         </div>
@@ -312,13 +392,17 @@ function splitKeywords(value: string): string[] {
           </a-radio-group>
         </a-form-item>
         <div v-if="createForm.level2Mode === 'existing'" class="scene-modal-form-grid">
-          <a-form-item label="二级分类" required>
-            <a-select v-model:value="createForm.level2Id" placeholder="请选择已维护的二级分类">
+          <ValidatedFormItem label="二级分类" required :error="fieldErrors.level2Id">
+            <a-select
+              v-model:value="createForm.level2Id"
+              placeholder="请选择已维护的二级分类"
+              @change="clearFieldError(fieldErrors, 'level2Id')"
+            >
               <a-select-option v-for="item in level2Options" :key="item.id" :value="item.id">
                 {{ item.name }}
               </a-select-option>
             </a-select>
-          </a-form-item>
+          </ValidatedFormItem>
           <a-form-item label="二级分类定义">
             <div class="scene-readonly-control">
               {{ selectedLevel2?.definition || '暂无定义' }}
@@ -326,12 +410,24 @@ function splitKeywords(value: string): string[] {
           </a-form-item>
         </div>
         <div v-else class="scene-modal-form-grid">
-          <a-form-item label="二级分类名称" required>
-            <a-input v-model:value="createForm.level2Name" placeholder="请输入二级分类名称" />
-          </a-form-item>
-          <a-form-item label="二级分类定义" required>
-            <a-input v-model:value="createForm.level2Definition" placeholder="请输入二级分类定义" />
-          </a-form-item>
+          <ValidatedFormItem label="二级分类名称" required :error="fieldErrors.level2Name">
+            <a-input
+              v-model:value="createForm.level2Name"
+              show-count
+              :maxlength="NAME_MAX_LENGTH"
+              placeholder="请输入二级分类名称"
+              @update:value="clearFieldError(fieldErrors, 'level2Name')"
+            />
+          </ValidatedFormItem>
+          <ValidatedFormItem label="二级分类定义" required :error="fieldErrors.level2Definition">
+            <a-input
+              v-model:value="createForm.level2Definition"
+              show-count
+              :maxlength="TEXT_MAX_LENGTH"
+              placeholder="请输入二级分类定义"
+              @update:value="clearFieldError(fieldErrors, 'level2Definition')"
+            />
+          </ValidatedFormItem>
         </div>
       </a-form>
     </div>
@@ -342,27 +438,53 @@ function splitKeywords(value: string): string[] {
           <div class="scene-confirm-content">
             <div class="scene-confirm-title">级联：已确定一级、二级分类</div>
             <div class="scene-confirm-detail">
-              <strong>{{ selectedLevel1?.name || createForm.level1Name || '-' }}</strong>
+              <strong :title="selectedLevel1?.name || createForm.level1Name || '-'">
+                {{ selectedLevel1?.name || createForm.level1Name || '-' }}
+              </strong>
               <i></i>
-              <em>{{ selectedLevel1?.definition || createForm.level1Definition || '暂无定义' }}</em>
+              <em :title="selectedLevel1?.definition || createForm.level1Definition || '暂无定义'">
+                {{ selectedLevel1?.definition || createForm.level1Definition || '暂无定义' }}
+              </em>
             </div>
             <div class="scene-confirm-detail">
-              <strong>{{ selectedLevel2?.name || createForm.level2Name || '-' }}</strong>
+              <strong :title="selectedLevel2?.name || createForm.level2Name || '-'">
+                {{ selectedLevel2?.name || createForm.level2Name || '-' }}
+              </strong>
               <i></i>
-              <em>{{ selectedLevel2?.definition || createForm.level2Definition || '暂无定义' }}</em>
+              <em :title="selectedLevel2?.definition || createForm.level2Definition || '暂无定义'">
+                {{ selectedLevel2?.definition || createForm.level2Definition || '暂无定义' }}
+              </em>
             </div>
           </div>
         </div>
         <div class="scene-modal-form-grid">
-          <a-form-item label="三级分类名称" required>
-            <a-input v-model:value="createForm.level3Name" placeholder="请输入三级分类名称" />
-          </a-form-item>
-          <a-form-item label="三级分类定义">
-            <a-input v-model:value="createForm.level3Definition" placeholder="请输入三级分类定义" />
-          </a-form-item>
-          <a-form-item label="场景关键词" required>
-            <a-input v-model:value="createForm.keywordsText" placeholder="用分号、逗号分隔" />
-          </a-form-item>
+          <ValidatedFormItem label="三级分类名称" required :error="fieldErrors.level3Name">
+            <a-input
+              v-model:value="createForm.level3Name"
+              show-count
+              :maxlength="NAME_MAX_LENGTH"
+              placeholder="请输入三级分类名称"
+              @update:value="clearFieldError(fieldErrors, 'level3Name')"
+            />
+          </ValidatedFormItem>
+          <ValidatedFormItem label="三级分类定义" required :error="fieldErrors.level3Definition">
+            <a-input
+              v-model:value="createForm.level3Definition"
+              show-count
+              :maxlength="TEXT_MAX_LENGTH"
+              placeholder="请输入三级分类定义"
+              @update:value="clearFieldError(fieldErrors, 'level3Definition')"
+            />
+          </ValidatedFormItem>
+          <ValidatedFormItem label="场景关键词" required :error="fieldErrors.keywordsText">
+            <a-input
+              v-model:value="createForm.keywordsText"
+              show-count
+              :maxlength="TEXT_MAX_LENGTH"
+              placeholder="用分号、逗号分隔"
+              @update:value="clearFieldError(fieldErrors, 'keywordsText')"
+            />
+          </ValidatedFormItem>
           <a-form-item label="作用区域" required>
             <a-select v-model:value="createForm.area">
               <a-select-option v-for="area in sceneAreas" :key="area" :value="area">
@@ -371,14 +493,14 @@ function splitKeywords(value: string): string[] {
             </a-select>
           </a-form-item>
           <a-form-item class="scene-modal-wide-field" label="备注">
-            <a-textarea v-model:value="createForm.remark" :rows="2" />
+            <a-textarea v-model:value="createForm.remark" :rows="2" show-count :maxlength="TEXT_MAX_LENGTH" />
           </a-form-item>
         </div>
       </a-form>
     </div>
     <div class="modal-footer-row">
       <a-button :disabled="createSubmitting" @click="emit('update:open', false)">取消</a-button>
-      <a-button :disabled="createStep === 0 || createSubmitting" @click="createStep -= 1">
+      <a-button v-if="createStep > 0" :disabled="createSubmitting" @click="createStep -= 1">
         上一步
       </a-button>
       <a-button v-if="createStep === 0" type="primary" @click="nextCreateStep">
