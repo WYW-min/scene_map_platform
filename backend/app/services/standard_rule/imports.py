@@ -82,7 +82,7 @@ class StandardRuleImportService:
 
     def validate_import_file(self, *, content: bytes, filename: str, project_id: int) -> dict:
         rows, parse_errors, raw_row_count = self._parse_import_file(content=content, filename=filename)
-        if parse_errors:
+        if parse_errors and not rows:
             return self._import_result(
                 valid=False,
                 rows=rows,
@@ -90,7 +90,27 @@ class StandardRuleImportService:
                 warnings=[],
                 total_rows=raw_row_count,
             )
-        return self.validate_import(rows, project_id=project_id)
+        rows = [row.model_copy(update={"project_id": project_id}) for row in rows]
+        errors, warnings, _resolved = self._validate_import_rows(rows)
+        errors = [*parse_errors, *errors]
+        if errors:
+            return self._import_result(
+                valid=False,
+                rows=rows,
+                errors=errors,
+                warnings=warnings,
+                total_rows=raw_row_count,
+            )
+        import_batch_id = _IMPORT_BATCH_STORE.create(rows)
+        result = self._import_result(
+            valid=True,
+            rows=rows,
+            errors=[],
+            warnings=warnings,
+            total_rows=raw_row_count,
+        )
+        result["import_batch_id"] = import_batch_id
+        return result
 
     def validate_import(self, rows: list[StandardRuleImportRow], *, project_id: int) -> dict:
         rows = [row.model_copy(update={"project_id": project_id}) for row in rows]
@@ -225,7 +245,7 @@ class StandardRuleImportService:
                     "rule_name",
                     "所属标准规则名称不能为空",
                 )
-                continue
+                rule_name = f"__empty_rule_name_row_{row_number}"
             raw_groups.setdefault(rule_name.casefold(), []).append((row_number, row))
 
         for group_id, raw_group_rows in enumerate(raw_groups.values(), start=1):
@@ -244,8 +264,9 @@ class StandardRuleImportService:
                         "item_order",
                         "同一所属标准规则名称分组内规则项序号必须从1开始连续",
                     )
-                continue
-            anchor_row_number, anchor = anchor_candidates[0]
+                anchor_row_number, anchor = raw_group_rows[0]
+            else:
+                anchor_row_number, anchor = anchor_candidates[0]
             project = self._resolve_import_project(anchor)
             if project is None:
                 self._append_import_error(
@@ -256,8 +277,7 @@ class StandardRuleImportService:
                     "project_id",
                     "项目不存在",
                 )
-                continue
-            if project.status != ProjectStatus.ENABLED.value:
+            elif project.status != ProjectStatus.ENABLED.value:
                 self._append_import_error(
                     errors,
                     row_error_numbers,
@@ -266,22 +286,23 @@ class StandardRuleImportService:
                     "project_id",
                     "项目已停用",
                 )
-            category_path = self.repo.find_category_path_by_names(
-                project_id=project.id,
-                level_1_name=anchor.level_1_name,
-                level_2_name=anchor.level_2_name,
-                level_3_name=anchor.level_3_name,
-            )
-            if category_path is None:
-                self._append_import_error(
-                    errors,
-                    row_error_numbers,
-                    anchor_row_number,
-                    anchor,
-                    "level_3_name",
-                    "场景分类路径不存在",
+            category_path: RuleCategoryPathRecord | None = None
+            if project is not None:
+                category_path = self.repo.find_category_path_by_names(
+                    project_id=project.id,
+                    level_1_name=anchor.level_1_name,
+                    level_2_name=anchor.level_2_name,
+                    level_3_name=anchor.level_3_name,
                 )
-                continue
+                if category_path is None:
+                    self._append_import_error(
+                        errors,
+                        row_error_numbers,
+                        anchor_row_number,
+                        anchor,
+                        "level_3_name",
+                        "场景分类路径不存在",
+                    )
             try:
                 rule_type = normalize_rule_type(anchor.rule_type)
             except SceneMapError as exc:
@@ -295,7 +316,11 @@ class StandardRuleImportService:
                 )
                 rule_type = ""
             rule_name = anchor.rule_name.strip()
-            if self.repo.find_rule_by_name(project_id=project.id, rule_name=rule_name):
+            if (
+                project is not None
+                and rule_name
+                and self.repo.find_rule_by_name(project_id=project.id, rule_name=rule_name)
+            ):
                 self._append_import_error(
                     errors,
                     row_error_numbers,
@@ -304,7 +329,7 @@ class StandardRuleImportService:
                     "rule_name",
                     "同一项目下所属标准规则名称已存在",
                 )
-            if project.id not in field_cache:
+            if project is not None and project.id not in field_cache:
                 field_cache[project.id] = {
                     item.source_field_name: item
                     for item in ProjectService(self.db).list_project_source_fields(project.id)
@@ -313,6 +338,20 @@ class StandardRuleImportService:
             for row_number, row in raw_group_rows:
                 item_orders[group_id].append(row.item_order)
                 group_rows[group_id].append(row_number)
+                try:
+                    logic_relation = normalize_logic_relation(row.logic_relation)
+                except SceneMapError as exc:
+                    self._append_import_error(
+                        errors,
+                        row_error_numbers,
+                        row_number,
+                        row,
+                        "logic_relation",
+                        exc.message,
+                    )
+                    logic_relation = ""
+                if project is None:
+                    continue
                 field = field_cache[project.id].get(row.source_field_name.strip())
                 if field is None:
                     self._append_import_error(
@@ -336,19 +375,16 @@ class StandardRuleImportService:
                         compare_value_end=compare_value_end,
                     )
                 except SceneMapError as exc:
-                    self._append_import_error(errors, row_error_numbers, row_number, row, "compare_value", exc.message)
-                try:
-                    logic_relation = normalize_logic_relation(row.logic_relation)
-                except SceneMapError as exc:
                     self._append_import_error(
                         errors,
                         row_error_numbers,
                         row_number,
                         row,
-                        "logic_relation",
+                        "compare_value",
                         exc.message,
                     )
-                    logic_relation = ""
+                if category_path is None:
+                    continue
                 resolved.append(
                     ImportResolvedRow(
                         group_id=group_id,
@@ -372,13 +408,27 @@ class StandardRuleImportService:
             if duplicate_orders:
                 for row_number in group_rows[group_key]:
                     row = row_by_number[row_number]
-                    self._append_import_error(errors, row_error_numbers, row_number, row, "item_order", "同一规则下规则项序号重复")
+                    self._append_import_error(
+                        errors,
+                        row_error_numbers,
+                        row_number,
+                        row,
+                        "item_order",
+                        "同一规则下规则项序号重复",
+                    )
                 continue
             expected = list(range(1, len(orders) + 1))
             if sorted(orders) != expected:
                 for row_number in group_rows[group_key]:
                     row = row_by_number[row_number]
-                    self._append_import_error(errors, row_error_numbers, row_number, row, "item_order", "同一规则下规则项序号必须从1开始连续")
+                    self._append_import_error(
+                        errors,
+                        row_error_numbers,
+                        row_number,
+                        row,
+                        "item_order",
+                        "同一规则下规则项序号必须从1开始连续",
+                    )
 
         for group_rows_resolved in grouped_resolved.values():
             sorted_rows = sorted(group_rows_resolved, key=lambda item: item.row.item_order)
@@ -388,11 +438,25 @@ class StandardRuleImportService:
             except SceneMapError as exc:
                 for item in sorted_rows:
                     row_number = item.row_number
-                    self._append_import_error(errors, row_error_numbers, row_number, item.row, "weight", exc.message)
+                    self._append_import_error(
+                        errors,
+                        row_error_numbers,
+                        row_number,
+                        item.row,
+                        "weight",
+                        exc.message,
+                    )
             for index, item in enumerate(sorted_rows):
                 row_number = item.row_number
                 if index < len(sorted_rows) - 1 and not item.logic_relation:
-                    self._append_import_error(errors, row_error_numbers, row_number, item.row, "logic_relation", "非最后一条规则项必须填写连接关系")
+                    self._append_import_error(
+                        errors,
+                        row_error_numbers,
+                        row_number,
+                        item.row,
+                        "logic_relation",
+                        "非最后一条规则项必须填写连接关系",
+                    )
                 if index == len(sorted_rows) - 1 and item.logic_relation:
                     warnings.append(
                         ImportWarningItem(

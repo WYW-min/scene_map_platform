@@ -7,7 +7,17 @@ import {
   type SceneArea,
   type SceneCategoryItem,
 } from '../../api/sceneCategories'
+import ValidatedFormItem from '../../components/form/ValidatedFormItem.vue'
 import { feedback } from '../../utils/feedback'
+import {
+  clearFieldError,
+  clearFieldErrors,
+  createFieldErrors,
+  FORM_ERROR_SUMMARY,
+  hasFieldErrors,
+  replaceFieldErrors,
+  type FieldErrors,
+} from '../../utils/formErrors'
 import { useActionGuard } from '../../utils/useActionGuard'
 
 const props = defineProps<{
@@ -31,11 +41,15 @@ const editForm = reactive({
 
 const editSubmitting = ref(false)
 const { runOnce } = useActionGuard()
+const fieldErrors = createFieldErrors()
+const NAME_MAX_LENGTH = 80
+const TEXT_MAX_LENGTH = 500
 
 watch(
   () => props.record,
   (record) => {
     if (!record) return
+    clearFieldErrors(fieldErrors)
     Object.assign(editForm, {
       level3Name: record.level_3_name,
       level3Definition: record.level_3_definition,
@@ -50,14 +64,22 @@ watch(
 async function submitEdit() {
   await runOnce('scene-edit-submit', async () => {
     if (!props.record || editSubmitting.value) return
+    const errors: FieldErrors = {}
     if (!editForm.level3Name.trim()) {
-      feedback.warning('请填写三级分类名称', { scope: 'scene-edit-submit' })
-      return
+      errors.level3Name = '请填写三级分类名称'
+    }
+    if (!editForm.level3Definition.trim()) {
+      errors.level3Definition = '请填写三级分类定义'
     }
     if (splitKeywords(editForm.keywordsText).length === 0) {
-      feedback.warning('请填写场景关键词', { scope: 'scene-edit-submit' })
+      errors.keywordsText = '请填写场景关键词'
+    }
+    if (hasFieldErrors(errors)) {
+      replaceFieldErrors(fieldErrors, errors)
+      feedback.warning(FORM_ERROR_SUMMARY, { scope: 'scene-edit-submit' })
       return
     }
+    clearFieldErrors(fieldErrors)
     editSubmitting.value = true
     try {
       const resp = await updateSceneCategory(props.record.level_3_id, {
@@ -96,6 +118,7 @@ function splitKeywords(value: string): string[] {
     width="900px"
     title="编辑场景分类"
     wrap-class-name="scene-edit-modal-wrap"
+    destroy-on-close
     :closable="!editSubmitting"
     :footer="null"
     :mask-closable="!editSubmitting"
@@ -123,15 +146,31 @@ function splitKeywords(value: string): string[] {
           <a-form-item label="二级分类定义" required>
             <div class="scene-readonly-control">{{ record.level_2_definition || '暂无定义' }}</div>
           </a-form-item>
-          <a-form-item label="三级分类名称" required>
-            <a-input v-model:value="editForm.level3Name" />
-          </a-form-item>
-          <a-form-item label="三级分类定义">
-            <a-input v-model:value="editForm.level3Definition" />
-          </a-form-item>
-          <a-form-item label="场景关键词" required>
-            <a-input v-model:value="editForm.keywordsText" placeholder="用分号、逗号分隔" />
-          </a-form-item>
+          <ValidatedFormItem label="三级分类名称" required :error="fieldErrors.level3Name">
+            <a-input
+              v-model:value="editForm.level3Name"
+              show-count
+              :maxlength="NAME_MAX_LENGTH"
+              @update:value="clearFieldError(fieldErrors, 'level3Name')"
+            />
+          </ValidatedFormItem>
+          <ValidatedFormItem label="三级分类定义" required :error="fieldErrors.level3Definition">
+            <a-input
+              v-model:value="editForm.level3Definition"
+              show-count
+              :maxlength="TEXT_MAX_LENGTH"
+              @update:value="clearFieldError(fieldErrors, 'level3Definition')"
+            />
+          </ValidatedFormItem>
+          <ValidatedFormItem label="场景关键词" required :error="fieldErrors.keywordsText">
+            <a-input
+              v-model:value="editForm.keywordsText"
+              show-count
+              :maxlength="TEXT_MAX_LENGTH"
+              placeholder="用分号、逗号分隔"
+              @update:value="clearFieldError(fieldErrors, 'keywordsText')"
+            />
+          </ValidatedFormItem>
           <a-form-item label="作用区域" required>
             <a-select v-model:value="editForm.area">
               <a-select-option v-for="area in sceneAreas" :key="area" :value="area">
@@ -140,7 +179,7 @@ function splitKeywords(value: string): string[] {
             </a-select>
           </a-form-item>
           <a-form-item class="scene-modal-wide-field" label="备注">
-            <a-textarea v-model:value="editForm.remark" :rows="3" />
+            <a-textarea v-model:value="editForm.remark" :rows="3" show-count :maxlength="TEXT_MAX_LENGTH" />
           </a-form-item>
         </div>
       </a-form>

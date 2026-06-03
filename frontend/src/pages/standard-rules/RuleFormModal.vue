@@ -10,6 +10,7 @@ import {
   type StandardRuleDetail,
   type StandardRuleItemPayload,
 } from '../../api/standardRules'
+import ValidatedFormItem from '../../components/form/ValidatedFormItem.vue'
 import {
   isBetweenOperatorValue,
   isUnaryOperatorValue,
@@ -18,6 +19,15 @@ import {
 } from './ruleItemContract'
 import { feedback } from '../../utils/feedback'
 import { showFeatureUnavailable } from '../../utils/featureUnavailable'
+import {
+  clearFieldError,
+  clearFieldErrors,
+  createFieldErrors,
+  FORM_ERROR_SUMMARY,
+  hasFieldErrors,
+  replaceFieldErrors,
+  type FieldErrors,
+} from '../../utils/formErrors'
 import { useActionGuard } from '../../utils/useActionGuard'
 
 const props = defineProps<{
@@ -39,6 +49,7 @@ const { runOnce: runSubmitOnce } = useActionGuard()
 const itemValidationStatus = ref<'pending' | 'valid' | 'invalid'>('pending')
 const itemValidationMessage = ref('规则项待校验')
 const itemValidationErrors = ref<Record<number, string>>({})
+const fieldErrors = createFieldErrors()
 const form = reactive({
   projectId: undefined as number | undefined,
   level1Id: undefined as number | undefined,
@@ -133,6 +144,7 @@ watch(
 )
 
 function resetForm() {
+  clearFieldErrors(fieldErrors)
   if (props.mode === 'edit' && props.detail) {
     const category = categoryByTertiaryId(props.detail.level_3_id)
     Object.assign(form, {
@@ -215,11 +227,13 @@ function makeDefaultItem(sortOrder: number): StandardRuleItemPayload {
 }
 
 function handleLevel1Change() {
+  clearFieldErrors(fieldErrors, ['categoryPath'])
   form.level2Id = undefined
   form.tertiaryCategoryId = undefined
 }
 
 function handleLevel2Change() {
+  clearFieldErrors(fieldErrors, ['categoryPath'])
   form.tertiaryCategoryId = undefined
 }
 
@@ -441,10 +455,18 @@ function validateRuleItems() {
 }
 
 function validateBeforeSubmit() {
-  if (!form.projectId) return '请选择所属项目'
-  if (!form.tertiaryCategoryId) return '请选择三级分类'
-  if (!form.ruleName.trim()) return '请填写规则名称'
-  if (!form.ruleType) return '请选择规则类型'
+  const errors: FieldErrors = {}
+  if (!form.projectId) errors.categoryPath = '请选择所属项目'
+  if (!form.level1Id) errors.categoryPath = '请选择一级分类'
+  else if (!form.level2Id) errors.categoryPath = '请选择二级分类'
+  else if (!form.tertiaryCategoryId) errors.categoryPath = '请选择三级分类'
+  if (!form.ruleName.trim()) errors.ruleName = '请填写规则名称'
+  if (!form.ruleType) errors.ruleType = '请选择规则类型'
+  if (hasFieldErrors(errors)) {
+    replaceFieldErrors(fieldErrors, errors)
+    return FORM_ERROR_SUMMARY
+  }
+  clearFieldErrors(fieldErrors)
   const ruleItemValidation = validateRuleItems()
   if (!ruleItemValidation.valid) return ruleItemValidation.message
   return ''
@@ -503,23 +525,36 @@ async function submit(publish: boolean) {
     <section class="rule-form-section">
       <div class="rule-form-section-title">属性信息</div>
       <a-form layout="vertical" class="rule-form-grid">
-        <a-form-item label="规则名称" required>
-          <a-input v-model:value="form.ruleName" placeholder="请输入规则名称" />
-        </a-form-item>
-        <a-form-item label="规则类型" required>
-          <a-select v-model:value="form.ruleType" placeholder="请选择规则类型">
+        <ValidatedFormItem label="规则名称" required :error="fieldErrors.ruleName">
+          <a-input
+            v-model:value="form.ruleName"
+            placeholder="请输入规则名称"
+            @update:value="clearFieldError(fieldErrors, 'ruleName')"
+          />
+        </ValidatedFormItem>
+        <ValidatedFormItem label="规则类型" required :error="fieldErrors.ruleType">
+          <a-select
+            v-model:value="form.ruleType"
+            placeholder="请选择规则类型"
+            @change="clearFieldError(fieldErrors, 'ruleType')"
+          >
             <a-select-option v-for="item in ruleTypeOptions" :key="item.value" :value="item.value">
               {{ item.label }}
             </a-select-option>
           </a-select>
-        </a-form-item>
+        </ValidatedFormItem>
         <a-form-item label="参考数据（非必填）">
           <a-button class="rule-reference-button" @click="handleReferenceDataClick">
             <template #icon><PlusOutlined /></template>
             参考数据
           </a-button>
         </a-form-item>
-        <a-form-item class="rule-category-flow-field" label="场景分类" required>
+        <ValidatedFormItem
+          class="rule-category-flow-field"
+          label="场景分类"
+          required
+          :error="fieldErrors.categoryPath"
+        >
           <div class="rule-category-flow">
             <div class="rule-category-step" :class="{ 'rule-category-step-done': form.level1Id }">
               <div class="rule-category-step-label">
@@ -600,6 +635,7 @@ async function submit(publish: boolean) {
                 option-filter-prop="children"
                 :disabled="!form.level2Id"
                 :placeholder="form.level2Id ? '请选择三级分类' : '请先选择二级分类'"
+                @change="clearFieldError(fieldErrors, 'categoryPath')"
               >
                 <a-select-option v-for="item in level3Options" :key="item.value" :value="item.value">
                   {{ item.label }}
@@ -607,7 +643,7 @@ async function submit(publish: boolean) {
               </a-select>
             </div>
           </div>
-        </a-form-item>
+        </ValidatedFormItem>
       </a-form>
     </section>
 

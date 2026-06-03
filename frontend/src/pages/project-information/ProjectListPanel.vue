@@ -1,9 +1,10 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import dayjs from 'dayjs'
 import { DeleteOutlined } from '@ant-design/icons-vue'
 import type { ProjectListItem } from '../../api/projects'
 import ModuleEmptyState from '../../components/layout/ModuleEmptyState.vue'
+import OverflowTooltip from '../../components/OverflowTooltip.vue'
+import { formatBeijingDateTime } from '../../utils/dateTime'
 
 const props = defineProps<{
   rows: ProjectListItem[]
@@ -31,8 +32,7 @@ function getStatusColor(status: string) {
 }
 
 function formatCreateTime(value: string) {
-  const parsed = dayjs(value)
-  return parsed.isValid() ? parsed.format('YYYY-MM-DD HH:mm') : value
+  return formatBeijingDateTime(value)
 }
 
 function handlePageChange(page: number, pageSize: number) {
@@ -74,7 +74,11 @@ function handlePageChange(page: number, pageSize: number) {
               </div>
               <div class="project-meta-line project-meta-desc">
                 <span>项目描述</span>
-                <strong>{{ project.description || '暂无描述' }}</strong>
+                <OverflowTooltip
+                  :content="project.description || ''"
+                  as="strong"
+                  text-class="project-description-text"
+                />
               </div>
             </div>
             <div class="project-card-actions">

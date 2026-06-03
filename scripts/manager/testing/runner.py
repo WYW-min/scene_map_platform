@@ -11,6 +11,8 @@ from time import monotonic
 from typing import TextIO
 from urllib.parse import urlparse
 
+import yaml
+
 from .. import config
 from ..command import info
 from ..http_utils import check_url
@@ -143,6 +145,30 @@ class CommandProgressState:
     pytest_seen: int = 0
     vitest_seen: int = 0
     external_seen: int = 0
+
+
+@dataclass(frozen=True)
+class RegressionCommand:
+    target: str
+    suite: str = ""
+    selector: str = ""
+    args: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
+class RegressionCase:
+    case_id: str
+    title: str
+    row: int | None
+    commands: tuple[RegressionCommand, ...]
+
+
+@dataclass(frozen=True)
+class RegressionPlan:
+    name: str
+    mode: str
+    source: str
+    cases: tuple[RegressionCase, ...]
 
 
 def _new_run_id() -> str:
@@ -823,6 +849,136 @@ def _run_single_test_category(
     print_test_summary([result])
 
 
+def _resolve_regression_path(path_text: str) -> Path:
+    path = Path(path_text)
+    if not path.is_absolute():
+        path = ROOT / path
+    return path.resolve()
+
+
+def _load_regression_plan(path_text: str) -> RegressionPlan:
+    path = _resolve_regression_path(path_text)
+    if not path.exists():
+        raise SystemExit(f"Regression file not found: {_display_path(path)}")
+    with path.open("r", encoding="utf-8") as file:
+        raw = yaml.safe_load(file) or {}
+    if not isinstance(raw, dict):
+        raise SystemExit("Regression file must be a YAML mapping.")
+
+    mode = str(raw.get("mode") or os.environ.get("SCENE_MAP_TEST_MODE") or "dev").strip()
+    if not _config_mode_exists(mode):
+        raise SystemExit(f"Unknown regression mode: {mode}. Available modes: {_available_config_modes()}")
+
+    raw_cases = raw.get("cases")
+    if not isinstance(raw_cases, list) or not raw_cases:
+        raise SystemExit("Regression file must contain non-empty `cases` list.")
+
+    cases: list[RegressionCase] = []
+    for index, raw_case in enumerate(raw_cases, start=1):
+        if not isinstance(raw_case, dict):
+            raise SystemExit(f"Regression case #{index} must be a mapping.")
+        raw_commands = raw_case.get("commands")
+        if not isinstance(raw_commands, list) or not raw_commands:
+            raise SystemExit(f"Regression case #{index} must contain non-empty `commands` list.")
+        commands = tuple(_parse_regression_command(item, case_index=index) for item in raw_commands)
+        case_id = str(raw_case.get("id") or f"CASE-{index:03d}").strip()
+        title = str(raw_case.get("title") or "").strip()
+        row = raw_case.get("row")
+        cases.append(
+            RegressionCase(
+                case_id=case_id,
+                title=title,
+                row=int(row) if isinstance(row, int) or (isinstance(row, str) and row.isdigit()) else None,
+                commands=commands,
+            )
+        )
+    return RegressionPlan(
+        name=str(raw.get("name") or path.stem).strip(),
+        mode=mode,
+        source=str(raw.get("source") or "").strip(),
+        cases=tuple(cases),
+    )
+
+
+def _parse_regression_command(raw: object, *, case_index: int) -> RegressionCommand:
+    if not isinstance(raw, dict):
+        raise SystemExit(f"Regression case #{case_index} command must be a mapping.")
+    target = str(raw.get("target") or "").strip()
+    if target not in {"backend", "frontend", "smoke", "e2e", "connectivity"}:
+        raise SystemExit(
+            f"Regression case #{case_index} command target must be one of "
+            "backend/frontend/smoke/e2e/connectivity."
+        )
+    args_raw = raw.get("args") or []
+    if not isinstance(args_raw, list) or not all(isinstance(item, str) for item in args_raw):
+        raise SystemExit(f"Regression case #{case_index} command `args` must be a string list.")
+    return RegressionCommand(
+        target=target,
+        suite=str(raw.get("suite") or "").strip(),
+        selector=str(raw.get("selector") or "").strip(),
+        args=tuple(args_raw),
+    )
+
+
+def _regression_case_name(case: RegressionCase) -> str:
+    row_text = f" row={case.row}" if case.row is not None else ""
+    title_text = f" {case.title}" if case.title else ""
+    return f"{case.case_id}{row_text}{title_text}".strip()
+
+
+def _regression_command_steps(
+    command: RegressionCommand,
+    mode: str,
+) -> list[tuple[list[str], Path, dict[str, str] | None]]:
+    if command.target == "backend":
+        args = _backend_test_args(command.suite, command.selector, "backend", list(command.args))
+        env = config.merged_env(mode)
+        if command.suite == "external":
+            env["SCENE_MAP_RUN_EXTERNAL_TESTS"] = "1"
+        return [(args, ROOT / "backend", env)]
+    if command.target == "frontend":
+        args = ["npm", "run", "test"]
+        filters = [item for item in (command.suite, command.selector) if item]
+        if filters or command.args:
+            args.append("--")
+            args.extend(filters)
+            args.extend(command.args)
+        return [(args, ROOT / "frontend", None)]
+    if command.target in {"smoke", "e2e"}:
+        filters = [item for item in (command.suite, command.selector) if item]
+        return [
+            (
+                _playwright_test_args(command.target, filters, list(command.args)),
+                ROOT / "frontend",
+                _playwright_env(mode),
+            )
+        ]
+    if command.target == "connectivity":
+        return _external_connectivity_steps(mode, _external_base_url(mode))
+    raise AssertionError(f"Unhandled regression target: {command.target}")
+
+
+def _run_regression_tests(path_text: str, run_log: TestRunLog) -> None:
+    plan = _load_regression_plan(path_text)
+    _append_log(
+        run_log,
+        f"[scene-map] running regression plan: name={plan.name}, mode={plan.mode}, "
+        f"source={plan.source or '-'}\n",
+    )
+    results: list[TestCategoryResult] = []
+    progress = TestProgress(total=len(plan.cases), desc="回测进度")
+    try:
+        for case in plan.cases:
+            steps: list[tuple[list[str], Path, dict[str, str] | None]] = []
+            for command in case.commands:
+                steps.extend(_regression_command_steps(command, plan.mode))
+            results.append(_run_test_steps(_regression_case_name(case), steps, run_log, progress))
+    finally:
+        progress.close()
+    _write_test_summary(run_log, results)
+    print_test_summary(results)
+
+
 def _normalize_test_passthrough(selector: str, extra_args: list[str] | None) -> tuple[str, list[str]]:
     passthrough_args = _clean_passthrough_args(extra_args)
     if selector == "--":
@@ -835,6 +991,12 @@ def _normalize_test_passthrough(selector: str, extra_args: list[str] | None) -> 
 def test(target: str, suite: str, selector: str, extra_args: list[str] | None = None) -> None:
     selector, passthrough_args = _normalize_test_passthrough(selector, extra_args)
     run_log = _start_test_run_log()
+    if target == "regression":
+        regression_path = suite or selector
+        if not regression_path:
+            raise SystemExit("Usage: just test regression config/test-regression/<file>.yml")
+        _run_regression_tests(regression_path, run_log)
+        return
     if target == "all":
         _run_all_tests(_test_all_mode(suite, selector), run_log)
         return

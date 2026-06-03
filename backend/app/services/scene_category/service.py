@@ -5,7 +5,16 @@ from sqlalchemy.orm import Session
 
 from app.core.exceptions import SceneMapError
 from app.domains.enums import ProjectStatus
-from app.domains.scene_categories import AREA_VALUES, join_keywords, split_keywords
+from app.domains.scene_categories import (
+    AREA_VALUES,
+    CATEGORY_DEFINITION_MAX_LENGTH,
+    CATEGORY_KEYWORDS_MAX_LENGTH,
+    CATEGORY_NAME_MAX_LENGTH,
+    CATEGORY_REMARK_MAX_LENGTH,
+    SCENE_CATEGORY_IMPORT_MAX_ROWS,
+    join_keywords,
+    split_keywords,
+)
 from app.models.projects import Project, SceneCategoryPrimary, SceneCategorySecondary, SceneCategoryTertiary
 from app.repositories.scene_categories import SceneCategoryRepository
 from app.repositories.standard_rules import StandardRuleRepository
@@ -34,7 +43,6 @@ from app.services.scene_category.import_columns import (
     IMPORT_ADDITIONAL_NOTES,
     IMPORT_COLUMNS,
     IMPORT_HEADER_BY_FIELD,
-    IMPORT_REQUIRED_HEADERS,
     IMPORT_TEMPLATE_HEADERS,
 )
 
@@ -73,19 +81,25 @@ class SceneCategoryService:
         level_3_name: str | None,
         created_by: str | None,
         area: str | None,
+        page: int,
+        page_size: int,
     ) -> SceneCategoryList:
         if area is not None and area not in AREA_VALUES:
             raise SceneMapError("INVALID_PARAM", "作用区域不在可选范围内")
-        rows = self.repo.list_flat(
+        clean_page = max(page, 1)
+        clean_page_size = min(max(page_size, 1), 200)
+        rows, total = self.repo.list_flat(
             project_id=project_id,
             level_1_name=level_1_name,
             level_2_name=level_2_name,
             level_3_name=level_3_name,
             created_by=created_by,
             area=area,
+            offset=(clean_page - 1) * clean_page_size,
+            limit=clean_page_size,
         )
         items = [self._to_item(row.project, row.primary, row.secondary, row.tertiary) for row in rows]
-        return SceneCategoryList(items=items, total=len(items))
+        return SceneCategoryList(items=items, total=total)
 
     def list_level_1(self, project_id: int) -> list[CategoryCandidate]:
         self._require_project(project_id)
@@ -110,6 +124,7 @@ class SceneCategoryService:
     ) -> SceneCategoryItem:
         project = self._require_enabled_project(payload.project_id)
         self._require_area(payload.area)
+        self._validate_create_payload(payload)
         try:
             level_1 = self._resolve_level_1(project, payload.level_1, reuse=False, actor=actor)
             level_2 = self._resolve_level_2(project, level_1.id, payload.level_2, reuse=False, actor=actor)
@@ -149,6 +164,7 @@ class SceneCategoryService:
         request_context: AuditRequestContext | None = None,
     ) -> SceneCategoryItem:
         self._require_area(payload.area)
+        self._validate_update_payload(payload)
         level_3 = self.repo.get_level_3(level_3_id)
         if level_3 is None:
             raise SceneMapError("NOT_FOUND", "三级分类不存在", status_code=404)
@@ -207,6 +223,11 @@ class SceneCategoryService:
         return {"deleted": True}
 
     def validate_import(self, rows: list[SceneCategoryImportRow], *, project_id: int) -> dict:
+        if len(rows) > SCENE_CATEGORY_IMPORT_MAX_ROWS:
+            raise SceneMapError(
+                "INVALID_PARAM",
+                f"单次导入最多支持 {SCENE_CATEGORY_IMPORT_MAX_ROWS} 行",
+            )
         rows = [row.model_copy(update={"project_id": project_id}) for row in rows]
         errors, warnings = self._validate_import_rows(rows)
         if errors:
@@ -304,7 +325,12 @@ class SceneCategoryService:
     ) -> tuple[list[ImportErrorItem], list[ImportWarningItem]]:
         errors: list[ImportErrorItem] = []
         warnings: list[ImportWarningItem] = []
-        seen_paths: set[tuple[int, str, str, str]] = set()
+        path_rows: dict[tuple[int, str, str, str], list[int]] = {}
+        for index, row in enumerate(rows, start=1):
+            if not self._has_complete_import_path(row):
+                continue
+            path = self._import_path(row)
+            path_rows.setdefault(path, []).append(row.source_row_number or index)
         for index, row in enumerate(rows, start=1):
             row_number = row.source_row_number or index
             project = self.repo.get_project(row.project_id)
@@ -324,7 +350,14 @@ class SceneCategoryService:
                         message="项目已停用",
                     )
                 )
-            for field in ("level_1_name", "level_2_name", "level_3_name"):
+            for field in (
+                "level_1_name",
+                "level_1_definition",
+                "level_2_name",
+                "level_2_definition",
+                "level_3_name",
+                "level_3_definition",
+            ):
                 value = getattr(row, field)
                 if not value.strip():
                     errors.append(
@@ -332,6 +365,25 @@ class SceneCategoryService:
                             row_number=row_number,
                             field=self._import_field_label(row, field),
                             message="字段不能为空",
+                        )
+                    )
+            if not split_keywords(row.keywords):
+                errors.append(
+                    ImportErrorItem(
+                        row_number=row_number,
+                        field=self._import_field_label(row, "keywords"),
+                        message="字段不能为空",
+                    )
+                )
+            for field, max_length in self._import_field_limits().items():
+                value = getattr(row, field)
+                text = join_keywords(value) if field == "keywords" else str(value or "")
+                if len(text.strip()) > max_length:
+                    errors.append(
+                        ImportErrorItem(
+                            row_number=row_number,
+                            field=self._import_field_label(row, field),
+                            message=f"字段不能超过 {max_length} 字",
                         )
                     )
             if row.area not in AREA_VALUES:
@@ -342,13 +394,8 @@ class SceneCategoryService:
                         message="作用区域非法",
                     )
                 )
-            path = (
-                row.project_id,
-                row.level_1_name.strip().casefold(),
-                row.level_2_name.strip().casefold(),
-                row.level_3_name.strip().casefold(),
-            )
-            if path in seen_paths:
+            path = self._import_path(row)
+            if self._has_complete_import_path(row) and len(path_rows.get(path, [])) > 1:
                 errors.append(
                     ImportErrorItem(
                         row_number=row_number,
@@ -356,7 +403,6 @@ class SceneCategoryService:
                         message="导入文件内路径重复",
                     )
                 )
-            seen_paths.add(path)
             level_1 = self.repo.find_level_1(row.project_id, row.level_1_name) if project else None
             if level_1 and row.level_1_definition.strip() and row.level_1_definition.strip() != level_1.category_definition:
                 warnings.append(
@@ -384,6 +430,36 @@ class SceneCategoryService:
                     )
                 )
         return errors, warnings
+
+    @staticmethod
+    def _import_path(row: SceneCategoryImportRow) -> tuple[int, str, str, str]:
+        return (
+            row.project_id,
+            row.level_1_name.strip().casefold(),
+            row.level_2_name.strip().casefold(),
+            row.level_3_name.strip().casefold(),
+        )
+
+    @staticmethod
+    def _has_complete_import_path(row: SceneCategoryImportRow) -> bool:
+        return bool(
+            row.level_1_name.strip()
+            and row.level_2_name.strip()
+            and row.level_3_name.strip()
+        )
+
+    @staticmethod
+    def _import_field_limits() -> dict[str, int]:
+        return {
+            "level_1_name": CATEGORY_NAME_MAX_LENGTH,
+            "level_1_definition": CATEGORY_DEFINITION_MAX_LENGTH,
+            "level_2_name": CATEGORY_NAME_MAX_LENGTH,
+            "level_2_definition": CATEGORY_DEFINITION_MAX_LENGTH,
+            "level_3_name": CATEGORY_NAME_MAX_LENGTH,
+            "level_3_definition": CATEGORY_DEFINITION_MAX_LENGTH,
+            "keywords": CATEGORY_KEYWORDS_MAX_LENGTH,
+            "remark": CATEGORY_REMARK_MAX_LENGTH,
+        }
 
     def _import_result(
         self,
@@ -419,6 +495,18 @@ class SceneCategoryService:
         )
         if parsed.errors or parsed.frame is None:
             return [], parsed.errors, parsed.raw_row_count
+        if parsed.raw_row_count > SCENE_CATEGORY_IMPORT_MAX_ROWS:
+            return (
+                [],
+                [
+                    ImportErrorItem(
+                        row_number=0,
+                        field="模板",
+                        message=f"单次导入最多支持 {SCENE_CATEGORY_IMPORT_MAX_ROWS} 行",
+                    )
+                ],
+                parsed.raw_row_count,
+            )
         frame = parsed.frame
         rows: list[SceneCategoryImportRow] = []
         errors: list[ImportErrorItem] = []
@@ -428,11 +516,6 @@ class SceneCategoryService:
             values = {header: str(record.get(header, "")).strip() for header in IMPORT_TEMPLATE_HEADERS}
             if not any(values.values()):
                 continue
-            for header in IMPORT_REQUIRED_HEADERS:
-                if not values[header]:
-                    errors.append(
-                        ImportErrorItem(row_number=excel_row_number, field=header, message="字段不能为空")
-                    )
             rows.append(
                 SceneCategoryImportRow(
                     project_id=project_id,
@@ -471,6 +554,65 @@ class SceneCategoryService:
     def _require_area(self, area: str) -> None:
         if area not in AREA_VALUES:
             raise SceneMapError("INVALID_PARAM", "作用区域不在可选范围内")
+
+    def _validate_create_payload(self, payload: SceneCategoryCreate) -> None:
+        if payload.level_1.mode == "new":
+            self._require_text(payload.level_1.definition, "一级分类定义")
+            self._validate_text_length(payload.level_1.name or "", "一级分类名称", CATEGORY_NAME_MAX_LENGTH)
+            self._validate_text_length(
+                payload.level_1.definition,
+                "一级分类定义",
+                CATEGORY_DEFINITION_MAX_LENGTH,
+            )
+        if payload.level_2.mode == "new":
+            self._require_text(payload.level_2.definition, "二级分类定义")
+            self._validate_text_length(payload.level_2.name or "", "二级分类名称", CATEGORY_NAME_MAX_LENGTH)
+            self._validate_text_length(
+                payload.level_2.definition,
+                "二级分类定义",
+                CATEGORY_DEFINITION_MAX_LENGTH,
+            )
+        self._validate_common_level_3_fields(
+            name=payload.level_3_name,
+            definition=payload.level_3_definition,
+            keywords=payload.keywords,
+            remark=payload.remark,
+        )
+
+    def _validate_update_payload(self, payload: SceneCategoryUpdate) -> None:
+        self._validate_common_level_3_fields(
+            name=payload.level_3_name,
+            definition=payload.level_3_definition,
+            keywords=payload.keywords,
+            remark=payload.remark,
+        )
+
+    def _validate_common_level_3_fields(
+        self,
+        *,
+        name: str,
+        definition: str,
+        keywords: str | list[str],
+        remark: str,
+    ) -> None:
+        self._require_text(name, "三级分类名称")
+        self._require_text(definition, "三级分类定义")
+        if not split_keywords(keywords):
+            raise SceneMapError("INVALID_PARAM", "场景关键词不能为空")
+        self._validate_text_length(name, "三级分类名称", CATEGORY_NAME_MAX_LENGTH)
+        self._validate_text_length(definition, "三级分类定义", CATEGORY_DEFINITION_MAX_LENGTH)
+        self._validate_text_length(join_keywords(keywords), "场景关键词", CATEGORY_KEYWORDS_MAX_LENGTH)
+        self._validate_text_length(remark, "备注", CATEGORY_REMARK_MAX_LENGTH)
+
+    @staticmethod
+    def _require_text(value: str | None, label: str) -> None:
+        if not (value or "").strip():
+            raise SceneMapError("INVALID_PARAM", f"{label}不能为空")
+
+    @staticmethod
+    def _validate_text_length(value: str, label: str, max_length: int) -> None:
+        if len((value or "").strip()) > max_length:
+            raise SceneMapError("INVALID_PARAM", f"{label}不能超过 {max_length} 字")
 
     def _require_level_1(self, level_1_id: int) -> SceneCategoryPrimary:
         level_1 = self.repo.get_level_1(level_1_id)

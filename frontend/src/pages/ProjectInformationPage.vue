@@ -41,6 +41,14 @@ import type {
 } from './project-information/types'
 import { feedback } from '../utils/feedback'
 import { cleanFieldDisplayName, fieldInfoText } from '../utils/fieldLabels'
+import {
+  clearFieldErrors,
+  createFieldErrors,
+  FORM_ERROR_SUMMARY,
+  hasFieldErrors,
+  replaceFieldErrors,
+  type FieldErrors,
+} from '../utils/formErrors'
 import { useActionGuard } from '../utils/useActionGuard'
 
 const rows = ref<ProjectListItem[]>([])
@@ -78,6 +86,7 @@ const editingProjectId = ref<number | null>(null)
 const rowSeed = ref(20)
 const draggedDisplayFieldName = ref<string | null>(null)
 const displayFieldDropTargetName = ref<string | null>(null)
+const projectFormErrors = createFieldErrors()
 
 const projectForm = reactive<ProjectFormState>({
   projectName: '',
@@ -233,6 +242,7 @@ function handlePageChange(page: number, pageSize: number) {
 function resetProjectForm() {
   editingProjectId.value = null
   sourceFields.value = []
+  clearFieldErrors(projectFormErrors)
   Object.assign(projectForm, {
     projectName: '',
     ownerId: '',
@@ -324,6 +334,7 @@ async function viewProject(record: ProjectListItem) {
 }
 
 async function handleSourceChange(sourceTable: string | undefined) {
+  clearFieldErrors(projectFormErrors, ['sourceTable', 'displayFields', 'annotationRows', 'resultRows'])
   const source = dataSources.value.find((item) => item.source_table === sourceTable)
   projectForm.sourceType = source?.source_type ?? 'clickhouse'
   projectForm.sourceName = source?.source_name ?? ''
@@ -335,6 +346,7 @@ async function handleSourceChange(sourceTable: string | undefined) {
 }
 
 function handleOwnerChange(ownerId: string | undefined) {
+  clearFieldErrors(projectFormErrors, ['ownerId'])
   projectForm.ownerId = ownerId ?? ''
   if (!ownerId) {
     projectForm.ownerName = ''
@@ -448,6 +460,7 @@ function syncOverviewGroupFieldSelection() {
 }
 
 function addAnnotationRow() {
+  clearFieldErrors(projectFormErrors, ['annotationRows'])
   projectForm.annotationRows.push({
     row_id: nextRowId(),
     source_field_name: undefined,
@@ -457,10 +470,12 @@ function addAnnotationRow() {
 
 function removeAnnotationRow(rowId: number) {
   if (projectForm.annotationRows.length <= 1) return
+  clearFieldErrors(projectFormErrors, ['annotationRows'])
   projectForm.annotationRows = projectForm.annotationRows.filter((item) => item.row_id !== rowId)
 }
 
 function addResultRow() {
+  clearFieldErrors(projectFormErrors, ['resultRows'])
   projectForm.resultRows.push({
     row_id: nextRowId(),
     result_name: '',
@@ -470,6 +485,7 @@ function addResultRow() {
 
 function removeResultRow(rowId: number) {
   if (projectForm.resultRows.length <= 1) return
+  clearFieldErrors(projectFormErrors, ['resultRows'])
   projectForm.resultRows = projectForm.resultRows.filter((item) => item.row_id !== rowId)
 }
 
@@ -504,26 +520,22 @@ function buildSavePayload(): ProjectSavePayload | null {
   const selectedOwner = projectOwners.value.find((item) => item.external_uid === projectForm.ownerId)
   const ownerId = (selectedOwner?.external_uid ?? projectForm.ownerId).trim()
   const ownerName = (selectedOwner?.display_name ?? projectForm.ownerName).trim()
+  const errors: FieldErrors = {}
   if (!projectName) {
-    feedback.warning('请输入项目名称', { scope: 'project-submit' })
-    return null
+    errors.projectName = '请输入项目名称'
   }
   if (!ownerName) {
-    feedback.warning('请输入项目负责人', { scope: 'project-submit' })
-    return null
+    errors.ownerId = '请输入项目负责人'
   }
   if (!projectForm.dateRange?.[0] || !projectForm.dateRange?.[1]) {
-    feedback.warning('请选择项目时间范围', { scope: 'project-submit' })
-    return null
+    errors.dateRange = '请选择项目时间范围'
   }
   if (!projectForm.sourceTable) {
-    feedback.warning('请选择依赖数据源', { scope: 'project-submit' })
-    return null
+    errors.sourceTable = '请选择依赖数据源'
   }
   const displayFields = projectForm.displayFieldRows.filter((item) => item.checked)
-  if (displayFields.length === 0) {
-    feedback.warning('请至少勾选一个任务列表展示字段', { scope: 'project-submit' })
-    return null
+  if (projectForm.sourceTable && displayFields.length === 0) {
+    errors.displayFields = '请至少勾选一个任务列表展示字段'
   }
   const overviewGroupFieldName = projectForm.overviewGroupFieldName.trim()
   if (overviewGroupFieldName && !displayFields.some((item) => item.source_field_name === overviewGroupFieldName)) {
@@ -531,13 +543,10 @@ function buildSavePayload(): ProjectSavePayload | null {
     return null
   }
   const annotationRows = projectForm.annotationRows.filter((item) => item.source_field_name)
-  if (annotationRows.length === 0) {
-    feedback.warning('请至少配置一个标注项', { scope: 'project-submit' })
-    return null
-  }
-  if (hasDuplicates(annotationRows.map((item) => item.source_field_name as string))) {
-    feedback.warning('标注项不能选择重复字段', { scope: 'project-submit' })
-    return null
+  if (projectForm.sourceTable && annotationRows.length === 0) {
+    errors.annotationRows = '请至少配置一个标注项'
+  } else if (hasDuplicates(annotationRows.map((item) => item.source_field_name as string))) {
+    errors.annotationRows = '标注项不能选择重复字段'
   }
   const resultRows = projectForm.resultRows
     .map((item) => ({
@@ -545,14 +554,20 @@ function buildSavePayload(): ProjectSavePayload | null {
       result_name: item.result_name.trim(),
     }))
     .filter((item) => item.result_name)
-  if (resultRows.length === 0) {
-    feedback.warning('请至少配置一个标注结果', { scope: 'project-submit' })
+  if (projectForm.sourceTable && resultRows.length === 0) {
+    errors.resultRows = '请至少配置一个标注结果'
+  } else if (hasDuplicates(resultRows.map((item) => item.result_name))) {
+    errors.resultRows = '标注结果不能重复'
+  }
+  if (hasFieldErrors(errors)) {
+    replaceFieldErrors(projectFormErrors, errors)
+    feedback.warning(FORM_ERROR_SUMMARY, { scope: 'project-submit' })
     return null
   }
-  if (hasDuplicates(resultRows.map((item) => item.result_name))) {
-    feedback.warning('标注结果不能重复', { scope: 'project-submit' })
-    return null
-  }
+  clearFieldErrors(projectFormErrors)
+  const dateRange = projectForm.dateRange
+  const sourceTable = projectForm.sourceTable
+  if (!dateRange || !sourceTable) return null
 
   const fieldMap = new Map(sourceFields.value.map((item) => [item.source_field_name, item]))
   const resultOptions: AnnotationResultOptionPayload[] = resultRows.map((item, index) => ({
@@ -565,14 +580,14 @@ function buildSavePayload(): ProjectSavePayload | null {
     project_name: projectName,
     owner_id: ownerId,
     owner_name: ownerName,
-    start_date: projectForm.dateRange[0].format('YYYY-MM-DD'),
-    end_date: projectForm.dateRange[1].format('YYYY-MM-DD'),
+    start_date: dateRange[0].format('YYYY-MM-DD'),
+    end_date: dateRange[1].format('YYYY-MM-DD'),
     description: projectForm.description.trim(),
     overview_group_field_name: overviewGroupFieldName,
     data_source: {
       source_type: projectForm.sourceType,
-      source_name: projectForm.sourceName || projectForm.sourceTable,
-      source_table: projectForm.sourceTable,
+      source_name: projectForm.sourceName || sourceTable,
+      source_table: sourceTable,
       description: projectForm.sourceDescription.trim(),
     },
     display_fields: displayFields.map((item, index) => ({
@@ -807,6 +822,7 @@ function ownerOptionLabel(item: ApplicationUserOption) {
       :owners-loading="ownersLoading"
       :fields-loading="fieldsLoading"
       :project-form="projectForm"
+      :field-errors="projectFormErrors"
       :data-source-select-options="dataSourceSelectOptions"
       :owner-select-options="ownerSelectOptions"
       :field-select-options="fieldSelectOptions"
@@ -816,6 +832,7 @@ function ownerOptionLabel(item: ApplicationUserOption) {
       @ok="submitProject"
       @owner-change="handleOwnerChange"
       @source-change="handleSourceChange"
+      @clear-field-error="(key) => clearFieldErrors(projectFormErrors, [key])"
       @display-field-drag-start="handleDisplayFieldDragStart"
       @display-field-drag-over="handleDisplayFieldDragOver"
       @display-field-drag-leave="handleDisplayFieldDragLeave"

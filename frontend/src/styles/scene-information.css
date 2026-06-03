@@ -129,6 +129,10 @@
   font-size: 13px;
 }
 
+.scene-modal-scope.compact {
+  margin-top: -4px;
+}
+
 .scene-modal-scope em {
   color: #8fa0b7;
   font-style: normal;
@@ -216,7 +220,7 @@
 
 .scene-confirm-detail {
   display: grid;
-  grid-template-columns: 72px 1px minmax(0, 1fr);
+  grid-template-columns: minmax(110px, 0.36fr) 1px minmax(0, 1fr);
   gap: 12px;
   align-items: center;
   min-width: 0;

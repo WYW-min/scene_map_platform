@@ -28,11 +28,11 @@ class SceneCategoryCreate(BaseModel):
     project_id: int
     level_1: ParentCategoryInput
     level_2: ParentCategoryInput
-    level_3_name: str = Field(min_length=1, max_length=80)
-    level_3_definition: str = Field(default="", max_length=500)
+    level_3_name: str
+    level_3_definition: str = ""
     keywords: list[str] | str = Field(default_factory=list)
     area: str
-    remark: str = Field(default="", max_length=500)
+    remark: str = ""
 
     @field_validator("keywords")
     @classmethod
@@ -50,11 +50,11 @@ class SceneCategoryCreate(BaseModel):
 
 
 class SceneCategoryUpdate(BaseModel):
-    level_3_name: str = Field(min_length=1, max_length=80)
-    level_3_definition: str = Field(default="", max_length=500)
+    level_3_name: str
+    level_3_definition: str = ""
     keywords: list[str] | str = Field(default_factory=list)
     area: str
-    remark: str = Field(default="", max_length=500)
+    remark: str = ""
 
     @field_validator("keywords")
     @classmethod
