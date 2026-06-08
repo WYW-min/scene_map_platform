@@ -1,9 +1,11 @@
 from __future__ import annotations
 
 from collections import Counter, defaultdict
+from collections.abc import Callable
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
+from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 
 from app.core.exceptions import SceneMapError
@@ -21,7 +23,6 @@ from app.schemas.projects import DataSourceField
 from app.schemas.standard_rules import ImportErrorItem, ImportWarningItem, StandardRuleImportRow, StandardRuleItemPayload
 from app.services.platform.audit_logs import AuditLogService, AuditRequestContext
 from app.services.imports import (
-    ImportBatchStore,
     build_excel_import_template,
     build_import_result,
     read_excel_import_frame,
@@ -39,13 +40,6 @@ from app.services.standard_rule.import_columns import (
 
 if TYPE_CHECKING:
     from app.services.standard_rule.service import StandardRuleService
-
-
-_IMPORT_BATCH_STORE = ImportBatchStore[StandardRuleImportRow]()
-
-
-def clear_standard_rule_import_batches() -> None:
-    _IMPORT_BATCH_STORE.clear()
 
 
 @dataclass(frozen=True)
@@ -80,58 +74,48 @@ class StandardRuleImportService:
             note_second_col_width=92,
         )
 
-    def validate_import_file(self, *, content: bytes, filename: str, project_id: int) -> dict:
-        rows, parse_errors, raw_row_count = self._parse_import_file(content=content, filename=filename)
-        if parse_errors and not rows:
-            return self._import_result(
-                valid=False,
-                rows=rows,
-                errors=parse_errors,
-                warnings=[],
-                total_rows=raw_row_count,
-            )
-        rows = [row.model_copy(update={"project_id": project_id}) for row in rows]
-        errors, warnings, _resolved = self._validate_import_rows(rows)
-        errors = [*parse_errors, *errors]
-        if errors:
-            return self._import_result(
-                valid=False,
-                rows=rows,
-                errors=errors,
-                warnings=warnings,
-                total_rows=raw_row_count,
-            )
-        import_batch_id = _IMPORT_BATCH_STORE.create(rows)
-        result = self._import_result(
-            valid=True,
-            rows=rows,
-            errors=[],
-            warnings=warnings,
-            total_rows=raw_row_count,
-        )
-        result["import_batch_id"] = import_batch_id
-        return result
-
-    def validate_import(self, rows: list[StandardRuleImportRow], *, project_id: int) -> dict:
-        rows = [row.model_copy(update={"project_id": project_id}) for row in rows]
-        errors, warnings, _resolved = self._validate_import_rows(rows)
-        if errors:
-            return self._import_result(valid=False, rows=rows, errors=errors, warnings=warnings)
-        import_batch_id = _IMPORT_BATCH_STORE.create(rows)
-        result = self._import_result(valid=True, rows=rows, errors=[], warnings=warnings)
-        result["import_batch_id"] = import_batch_id
-        return result
-
-    def commit_import(
+    def parse_import_file(
         self,
-        import_batch_id: str,
+        *,
+        content: bytes,
+        filename: str,
+    ) -> tuple[list[StandardRuleImportRow], list[ImportErrorItem], int]:
+        return self._parse_import_file(content=content, filename=filename)
+
+    def prepare_import_rows(
+        self,
+        rows: list[StandardRuleImportRow],
+        *,
+        project_id: int,
+        total_rows: int | None = None,
+        parse_errors: list[ImportErrorItem] | None = None,
+        progress_callback: Callable[[int], None] | None = None,
+    ) -> tuple[dict, list[StandardRuleImportRow]]:
+        prepared_rows = [row.model_copy(update={"project_id": project_id}) for row in rows]
+        errors, warnings, _resolved = self._validate_import_rows(
+            prepared_rows,
+            progress_callback=progress_callback,
+        )
+        all_errors = [*(parse_errors or []), *errors]
+        result = self._import_result(
+            valid=not all_errors,
+            rows=prepared_rows,
+            errors=all_errors,
+            warnings=warnings,
+            total_rows=total_rows,
+        )
+        return result, prepared_rows
+
+    def commit_import_rows(
+        self,
+        rows: list[StandardRuleImportRow],
         *,
         actor: ProjectActor,
+        import_job_code: str,
         request_context: AuditRequestContext | None = None,
+        progress_callback: Callable[[int], None] | None = None,
+        cancel_checker: Callable[[], None] | None = None,
     ) -> dict:
-        rows = _IMPORT_BATCH_STORE.get(import_batch_id)
-        if rows is None:
-            raise SceneMapError("NOT_FOUND", "导入批次不存在或已过期", status_code=404)
         errors, _warnings, resolved_rows = self._validate_import_rows(rows)
         if errors:
             raise SceneMapError(
@@ -140,10 +124,16 @@ class StandardRuleImportService:
                 data={"errors": [item.model_dump() for item in errors]},
             )
         grouped = self._group_resolved_import_rows(resolved_rows)
+        source_fields_by_project: dict[int, dict[str, DataSourceField]] = defaultdict(dict)
+        for row in resolved_rows:
+            source_fields_by_project[row.project.id][row.field.source_field_name] = row.field
         created_rules = 0
         created_items = 0
+        processed_rows = 0
         try:
             for group_rows in grouped.values():
+                if cancel_checker is not None:
+                    cancel_checker()
                 first = group_rows[0]
                 payload_items = [
                     StandardRuleItemPayload(
@@ -175,7 +165,11 @@ class StandardRuleImportService:
                     updated_by=actor.display_name,
                 )
                 self.repo.add_rule(rule)
-                normalized_items = self.owner._normalize_rule_items(first.project.id, payload_items)
+                normalized_items = self.owner._normalize_rule_items(
+                    first.project.id,
+                    payload_items,
+                    source_fields_by_name=source_fields_by_project[first.project.id],
+                )
                 version = self.owner._create_version(rule, version_no=1, items=normalized_items, actor=actor)
                 rule.current_version_id = version.id
                 record_rule_audit(
@@ -192,45 +186,62 @@ class StandardRuleImportService:
                 )
                 created_rules += 1
                 created_items += len(normalized_items)
+                processed_rows += len(group_rows)
+                if progress_callback is not None:
+                    progress_callback(processed_rows)
+            if cancel_checker is not None:
+                cancel_checker()
             AuditLogService(self.db).record_operation(
                 module_code="standard.rule",
                 module_name="标准规则库",
                 operation_code="rule.import",
                 operation_name="批量导入标准规则",
                 operation_type="import",
-                target_type="standard_rule_import",
-                target_id=import_batch_id,
-                target_code=import_batch_id,
+                target_type="import_job",
+                target_id=import_job_code,
+                target_code=import_job_code,
                 target_name=f"标准规则导入 {created_rules} 条规则/{created_items} 条规则项",
                 actor_id=actor.user_id,
                 actor_name=actor.display_name,
                 actor_role_codes=actor.role_codes,
                 request_context=request_context,
             )
+            if cancel_checker is not None:
+                cancel_checker()
             self.db.commit()
         except IntegrityError as exc:
             self.db.rollback()
             raise SceneMapError("DUPLICATE", "导入数据包含重复标准规则") from exc
-        _IMPORT_BATCH_STORE.discard(import_batch_id)
         return {
             "created_rules": created_rules,
             "created_items": created_items,
-            "import_batch_id": import_batch_id,
+            "import_batch_id": import_job_code,
         }
 
     def _validate_import_rows(
         self,
         rows: list[StandardRuleImportRow],
+        *,
+        progress_callback: Callable[[int], None] | None = None,
     ) -> tuple[list[ImportErrorItem], list[ImportWarningItem], list[ImportResolvedRow]]:
         errors: list[ImportErrorItem] = []
         warnings: list[ImportWarningItem] = []
         resolved: list[ImportResolvedRow] = []
         field_cache: dict[int, dict[str, DataSourceField]] = {}
+        category_path_cache: dict[int, dict[tuple[str, str, str], RuleCategoryPathRecord]] = {}
+        existing_rule_name_cache: dict[int, set[str]] = {}
         item_orders: dict[int, list[int]] = defaultdict(list)
         group_rows: dict[int, list[int]] = defaultdict(list)
         row_error_numbers: set[int] = set()
         row_by_number: dict[int, StandardRuleImportRow] = {}
         raw_groups: dict[str, list[tuple[int, StandardRuleImportRow]]] = {}
+        processed_rows = 0
+
+        def report_progress() -> None:
+            nonlocal processed_rows
+            processed_rows += 1
+            if progress_callback is not None:
+                progress_callback(processed_rows)
 
         for index, row in enumerate(rows, start=1):
             row_number = row.source_row_number or index
@@ -288,11 +299,21 @@ class StandardRuleImportService:
                 )
             category_path: RuleCategoryPathRecord | None = None
             if project is not None:
-                category_path = self.repo.find_category_path_by_names(
-                    project_id=project.id,
-                    level_1_name=anchor.level_1_name,
-                    level_2_name=anchor.level_2_name,
-                    level_3_name=anchor.level_3_name,
+                if project.id not in category_path_cache:
+                    category_path_cache[project.id] = {
+                        self._category_path_key(
+                            item.primary.category_name,
+                            item.secondary.category_name,
+                            item.tertiary.category_name,
+                        ): item
+                        for item in self.repo.list_category_paths(project.id)
+                    }
+                category_path = category_path_cache[project.id].get(
+                    self._category_path_key(
+                        anchor.level_1_name,
+                        anchor.level_2_name,
+                        anchor.level_3_name,
+                    )
                 )
                 if category_path is None:
                     self._append_import_error(
@@ -319,7 +340,7 @@ class StandardRuleImportService:
             if (
                 project is not None
                 and rule_name
-                and self.repo.find_rule_by_name(project_id=project.id, rule_name=rule_name)
+                and rule_name.casefold() in self._existing_rule_names(project.id, existing_rule_name_cache)
             ):
                 self._append_import_error(
                     errors,
@@ -351,6 +372,7 @@ class StandardRuleImportService:
                     )
                     logic_relation = ""
                 if project is None:
+                    report_progress()
                     continue
                 field = field_cache[project.id].get(row.source_field_name.strip())
                 if field is None:
@@ -362,6 +384,7 @@ class StandardRuleImportService:
                         "source_field_name",
                         "规则项字段不存在",
                     )
+                    report_progress()
                     continue
                 compare_value = row.compare_value.strip()
                 compare_value_end = ""
@@ -384,6 +407,7 @@ class StandardRuleImportService:
                         exc.message,
                     )
                 if category_path is None:
+                    report_progress()
                     continue
                 resolved.append(
                     ImportResolvedRow(
@@ -401,6 +425,7 @@ class StandardRuleImportService:
                         compare_value_end=compare_value_end,
                     )
                 )
+                report_progress()
 
         grouped_resolved = self._group_resolved_import_rows(resolved)
         for group_key, orders in item_orders.items():
@@ -468,6 +493,27 @@ class StandardRuleImportService:
                     item.row.logic_relation = ""
 
         return errors, warnings, resolved
+
+    @staticmethod
+    def _category_path_key(level_1_name: str, level_2_name: str, level_3_name: str) -> tuple[str, str, str]:
+        return (
+            level_1_name.strip().casefold(),
+            level_2_name.strip().casefold(),
+            level_3_name.strip().casefold(),
+        )
+
+    def _existing_rule_names(self, project_id: int, cache: dict[int, set[str]]) -> set[str]:
+        if project_id not in cache:
+            cache[project_id] = {
+                str(name).strip().casefold()
+                for name in self.db.scalars(
+                    select(StandardRule.rule_name).where(
+                        StandardRule.project_id == project_id,
+                        StandardRule.is_deleted.is_(False),
+                    )
+                ).all()
+            }
+        return cache[project_id]
 
     def _group_resolved_import_rows(self, rows: list[ImportResolvedRow]) -> dict[int, list[ImportResolvedRow]]:
         grouped: dict[int, list[ImportResolvedRow]] = defaultdict(list)

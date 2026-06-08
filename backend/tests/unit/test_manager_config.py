@@ -109,3 +109,54 @@ def test_nacos_bootstrap_uses_configured_source_without_target_fallback(
     assert "NACOS_PASSWORD=configured-nacos-password" in lines
     assert all(not line.startswith("NACOS_ACCESS_KEY=") for line in lines)
     assert all(not line.startswith("NACOS_SECRET_KEY=") for line in lines)
+
+
+def test_backend_config_payload_renders_import_job_item_cleanup() -> None:
+    cfg = {
+        "runtime": {
+            "app": {"public_base_url": "http://127.0.0.1:8080", "log_level": "INFO"},
+            "mysql": {
+                "host": "127.0.0.1",
+                "port": 3306,
+                "database": "scene_map_dev",
+            },
+            "datasource": {"provider": "static"},
+            "dependency_health": {},
+            "runtime_instance": {},
+            "import_job_item_cleanup": {
+                "enabled": False,
+                "interval_seconds": 12,
+                "retain_days": 3,
+                "batch_job_limit": 4,
+                "item_count_threshold": 500,
+            },
+            "clickhouse": {
+                "host": "127.0.0.1",
+                "port": 8123,
+                "database": "default",
+            },
+            "annotation_sampling": {},
+            "auth": {
+                "provider": "mock",
+                "base_url": "https://passport.example.com",
+            },
+            "session": {},
+        }
+    }
+
+    payload = manager_config._backend_config_payload(
+        cfg,
+        cfg["runtime"]["dependency_health"],
+        cfg["runtime"]["runtime_instance"],
+    )
+    rendered = manager_config._render_backend_toml(payload)
+
+    assert payload["import_job_item_cleanup"] == {
+        "enabled": False,
+        "interval_seconds": 12,
+        "retain_days": 3,
+        "batch_job_limit": 4,
+        "item_count_threshold": 500,
+    }
+    assert "[import_job_item_cleanup]" in rendered
+    assert "item_count_threshold = 500" in rendered

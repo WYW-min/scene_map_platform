@@ -1,8 +1,7 @@
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, Request, Response
+from fastapi import APIRouter, Depends, Request
 from sqlalchemy.orm import Session
-from starlette.datastructures import UploadFile
 
 from app.core.exceptions import SceneMapError
 from app.core.permission_guard import require_api_permission
@@ -12,8 +11,6 @@ from app.db import get_db
 from app.routers.v1.request_helpers import actor_from_session, audit_context_from_request
 from app.schemas.standard_rules import (
     StandardRuleCreate,
-    StandardRuleImportCommitRequest,
-    StandardRuleImportValidateRequest,
     StandardRuleUpdate,
 )
 from app.services.platform.audit_failures import AuditOperation, AuditTarget, run_with_failure_audit
@@ -69,75 +66,6 @@ def rule_list(
         page_size=page_size,
     )
     return api_response(data.model_dump())
-
-
-@router.get("/import-template", dependencies=[Depends(require_api_permission("api.rule.import_template"))])
-def import_template() -> Response:
-    return Response(
-        content=StandardRuleService.build_import_template(),
-        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-        headers={"Content-Disposition": 'attachment; filename="standard_rules_template.xlsx"'},
-    )
-
-
-@router.post("/import/validate", dependencies=[Depends(require_api_permission("api.rule.import_validate"))])
-async def validate_import(request: Request, db: Session = Depends(get_db)) -> dict:
-    service = StandardRuleService(db)
-    content_type = request.headers.get("content-type", "")
-    project_id_text = request.query_params.get("project_id", "").strip()
-    if not project_id_text:
-        raise SceneMapError("INVALID_PARAM", "请选择当前项目后再导入标准规则")
-    try:
-        project_id = int(project_id_text)
-    except ValueError as exc:
-        raise SceneMapError("INVALID_PARAM", "当前项目参数非法") from exc
-    if content_type.startswith("multipart/form-data"):
-        form = await request.form()
-        file = form.get("file")
-        if not isinstance(file, UploadFile):
-            raise SceneMapError("INVALID_PARAM", "请上传标准规则导入文件")
-        result = service.validate_import_file(
-            content=await file.read(),
-            filename=file.filename or "",
-            project_id=project_id,
-        )
-    else:
-        payload = StandardRuleImportValidateRequest.model_validate(await request.json())
-        result = service.validate_import(payload.rows, project_id=project_id)
-    if not result["valid"]:
-        return api_response(result, code="IMPORT_VALIDATION_ERROR", message="导入校验失败")
-    return api_response(result)
-
-
-@router.post("/import/commit")
-def commit_import(
-    payload: StandardRuleImportCommitRequest,
-    request: Request,
-    snapshot: SessionSnapshot = Depends(require_api_permission("api.rule.import_commit")),
-    db: Session = Depends(get_db),
-) -> dict:
-    actor = actor_from_session(snapshot)
-    request_context = audit_context_from_request(request)
-    result = run_with_failure_audit(
-        lambda: StandardRuleService(db).commit_import(
-            payload.import_batch_id,
-            actor=actor,
-            request_context=request_context,
-        ),
-        db=db,
-        operation=AuditOperation(
-            module_code="standard.rule",
-            module_name="标准规则库",
-            operation_code="rule.import",
-            operation_name="批量导入标准规则",
-            operation_type="import",
-            target_type="standard_rule_import",
-        ),
-        target=AuditTarget(target_id=payload.import_batch_id, target_code=payload.import_batch_id),
-        actor=actor,
-        request_context=request_context,
-    )
-    return api_response(result)
 
 
 @router.get("/{rule_id}", dependencies=[Depends(require_api_permission("api.rule.detail"))])

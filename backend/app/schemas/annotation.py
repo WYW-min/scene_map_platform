@@ -227,9 +227,6 @@ class AnnotationOverviewMetric(BaseModel):
     annotated_tasks: int
     annotation_completion_rate: float
     recognition_accuracy: float
-    prediction_effective_rate: float
-    model_accuracy: float
-    rule_accuracy: float
 
 
 class AnnotationOverviewMyMetric(BaseModel):
@@ -240,15 +237,77 @@ class AnnotationOverviewMyMetric(BaseModel):
     quality_pass_rate: float | None = None
 
 
+class AnnotationOverviewDisplayConfig(BaseModel):
+    display_modules: list[str] = Field(default_factory=list)
+    positive_result_codes: list[str] = Field(default_factory=list)
+    coverage_condition_count: int = 0
+
+
+class AnnotationOverviewAnnotatedDistribution(BaseModel):
+    annotated: int
+    unannotated: int
+
+
+class AnnotationOverviewBatchCompletionRanking(BaseModel):
+    batch_id: int
+    batch_code: str
+    batch_name: str
+    task_total: int
+    annotated_count: int
+    completion_rate: float
+    progress: int
+    coverage: float | None = None
+    coverage_count: int | None = None
+
+
+class AnnotationOverviewBatchRecognitionAccuracy(BaseModel):
+    batch_id: int
+    batch_code: str
+    batch_name: str
+    task_total: int
+    annotated_count: int
+    pass_count: int
+    accuracy: float
+    completion_rate: float
+
+
+class AnnotationOverviewAnnotationItemAccuracyMetric(BaseModel):
+    item_id: int
+    source_field_name: str
+    item_label: str
+    total: int
+    passed: int
+    accuracy: float
+
+
+class AnnotationOverviewAnnotationItemAccuracyByBatch(BaseModel):
+    batch_id: int
+    batch_code: str
+    batch_name: str
+    items: list[AnnotationOverviewAnnotationItemAccuracyMetric]
+
+
+class AnnotationOverviewMyTaskBatch(BaseModel):
+    index: int
+    batch_id: int
+    batch_code: str
+    batch_name: str
+    created_by: str
+    created_at: datetime
+    assigned_count: int
+    annotated_count: int
+    status: str
+    status_label: str
+    completion_rate: float
+    quality_pass_rate: float | None = None
+
+
 class AnnotationOverview(BaseModel):
     metrics: AnnotationOverviewMetric
     my_metrics: AnnotationOverviewMyMetric
-    annotated_distribution: dict[str, int]
-    batch_rankings: list[dict[str, Any]]
-    group_field_name: str = ""
-    group_field_label: str = ""
-    group_accuracy: list[dict[str, Any]] = Field(default_factory=list)
-    annotation_item_accuracy_by_batch: list[dict[str, Any]] = Field(default_factory=list)
-    category_accuracy: list[dict[str, Any]]
-    my_task_batches: list[dict[str, Any]] = Field(default_factory=list)
-    my_tasks: list[AnnotationBatchListItem]
+    display_config: AnnotationOverviewDisplayConfig
+    annotated_distribution: AnnotationOverviewAnnotatedDistribution
+    batch_completion_rankings: list[AnnotationOverviewBatchCompletionRanking] = Field(default_factory=list)
+    batch_recognition_accuracy: list[AnnotationOverviewBatchRecognitionAccuracy] = Field(default_factory=list)
+    annotation_item_accuracy_by_batch: list[AnnotationOverviewAnnotationItemAccuracyByBatch] = Field(default_factory=list)
+    my_task_batches: list[AnnotationOverviewMyTaskBatch] = Field(default_factory=list)

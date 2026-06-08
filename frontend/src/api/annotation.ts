@@ -276,9 +276,6 @@ export type AnnotationOverview = {
     annotated_tasks: number
     annotation_completion_rate: number
     recognition_accuracy: number
-    prediction_effective_rate: number
-    model_accuracy: number
-    rule_accuracy: number
   }
   my_metrics: {
     assigned_tasks: number
@@ -287,31 +284,35 @@ export type AnnotationOverview = {
     completion_rate: number
     quality_pass_rate?: number | null
   }
-  annotated_distribution: Record<string, number>
-  batch_rankings: Array<{
+  display_config: {
+    display_modules: string[]
+    positive_result_codes: string[]
+    coverage_condition_count: number
+  }
+  annotated_distribution: {
+    annotated: number
+    unannotated: number
+  }
+  batch_completion_rankings: Array<{
     batch_id: number
     batch_code: string
     batch_name: string
-    accuracy: number
-    coverage: number
+    coverage: number | null
+    completion_rate: number
     progress: number
     task_total: number
     annotated_count: number
-    pass_count: number
-    group_accuracy?: Array<{
-      group_value: string
-      total: number
-      passed: number
-      accuracy: number
-    }>
+    coverage_count?: number | null
   }>
-  group_field_name: string
-  group_field_label: string
-  group_accuracy: Array<{
-    group_value: string
-    total: number
-    passed: number
+  batch_recognition_accuracy: Array<{
+    batch_id: number
+    batch_code: string
+    batch_name: string
+    task_total: number
+    annotated_count: number
+    pass_count: number
     accuracy: number
+    completion_rate: number
   }>
   annotation_item_accuracy_by_batch: Array<{
     batch_id: number
@@ -325,13 +326,6 @@ export type AnnotationOverview = {
       passed: number
       accuracy: number
     }>
-  }>
-  category_accuracy: Array<{
-    level_2_name: string
-    level_3_name: string
-    total: number
-    passed: number
-    accuracy: number
   }>
   my_task_batches: Array<{
     index: number
@@ -347,7 +341,6 @@ export type AnnotationOverview = {
     completion_rate: number
     quality_pass_rate?: number | null
   }>
-  my_tasks: AnnotationBatchListItem[]
 }
 
 export type AnnotationBatchFilters = {

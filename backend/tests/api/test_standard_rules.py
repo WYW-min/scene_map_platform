@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from io import BytesIO
 import re
+from time import sleep
 from uuid import uuid4
 
 from fastapi.testclient import TestClient
@@ -25,7 +26,8 @@ from app.models.projects import (
     SceneCategoryTertiary,
 )
 from app.models.rules import StandardRule, StandardRuleItem, StandardRuleVersion
-from app.services.standard_rule import clear_standard_rule_import_batches
+from app.services.import_job import clear_import_jobs
+from app.services.project import ProjectService
 
 PROJECT_PREFIX = "规则自测项目-"
 IMPORT_TEMPLATE_HEADERS = [
@@ -112,13 +114,13 @@ def cleanup_rule_projects() -> None:
 
 def setup_function() -> None:
     session_store.clear()
-    clear_standard_rule_import_batches()
+    clear_import_jobs()
     cleanup_rule_projects()
 
 
 def teardown_function() -> None:
     session_store.clear()
-    clear_standard_rule_import_batches()
+    clear_import_jobs()
     cleanup_rule_projects()
 
 
@@ -246,6 +248,19 @@ def build_import_workbook(rows: list[list[object]], headers: list[str] | None = 
     buffer = BytesIO()
     workbook.save(buffer)
     return buffer.getvalue()
+
+
+def wait_import_job(client: TestClient, import_batch_id: str) -> dict:
+    start_resp = client.post(f"/api/v1/import-jobs/{import_batch_id}/start")
+    assert start_resp.status_code == 200
+    for _ in range(60):
+        detail_resp = client.get(f"/api/v1/import-jobs/{import_batch_id}")
+        assert detail_resp.status_code == 200
+        detail = detail_resp.json()["data"]
+        if detail["status"] not in {"running", "cancelling"}:
+            return detail
+        sleep(0.1)
+    raise AssertionError("导入任务未在预期时间内完成")
 
 
 def test_rule_create_detail_edit_publish_offline_republish_and_delete() -> None:
@@ -480,7 +495,7 @@ def test_rule_import_template_validate_commit_and_anchor_row_semantics() -> None
     project = create_project(client)
     scene = create_scene_category(client, project["id"])
 
-    template_resp = client.get("/api/v1/rules/import-template")
+    template_resp = client.get("/api/v1/import-jobs/standard_rule/template")
     assert template_resp.status_code == 200
     workbook = load_workbook(BytesIO(template_resp.content), read_only=True)
     sheet = workbook["标准规则导入"]
@@ -506,7 +521,7 @@ def test_rule_import_template_validate_commit_and_anchor_row_semantics() -> None
         ]
     )
     blank_weight_resp = client.post(
-        "/api/v1/rules/import/validate",
+        "/api/v1/import-jobs/standard_rule/validate",
         params={"project_id": project["id"]},
         files={
             "file": (
@@ -555,7 +570,7 @@ def test_rule_import_template_validate_commit_and_anchor_row_semantics() -> None
         ]
     )
     validate_resp = client.post(
-        "/api/v1/rules/import/validate",
+        "/api/v1/import-jobs/standard_rule/validate",
         params={"project_id": project["id"]},
         files={
             "file": (
@@ -570,13 +585,10 @@ def test_rule_import_template_validate_commit_and_anchor_row_semantics() -> None
     assert validate_body["code"] == "OK"
     assert validate_body["data"]["summary"] == {"total": 2, "valid": 2}
 
-    commit_resp = client.post(
-        "/api/v1/rules/import/commit",
-        json={"import_batch_id": validate_body["data"]["import_batch_id"]},
-    )
-    assert commit_resp.status_code == 200
-    assert commit_resp.json()["data"]["created_rules"] == 1
-    assert commit_resp.json()["data"]["created_items"] == 2
+    commit_detail = wait_import_job(client, validate_body["data"]["import_batch_id"])
+    assert commit_detail["status"] == "succeeded"
+    assert commit_detail["result_summary"]["created_rules"] == 1
+    assert commit_detail["result_summary"]["created_items"] == 2
 
     list_resp = client.get(
         "/api/v1/rules",
@@ -594,7 +606,7 @@ def test_rule_import_template_validate_commit_and_anchor_row_semantics() -> None
     other_scene = create_scene_category(client, project["id"], level_3_name=f"发票开具-{uuid4().hex[:4]}")
     anchor_rule_name = f"按名称分组规则-{uuid4().hex[:6]}"
     anchor_resp = client.post(
-        "/api/v1/rules/import/validate",
+        "/api/v1/import-jobs/standard_rule/validate",
         params={"project_id": project["id"]},
         json={
             "rows": [
@@ -636,11 +648,8 @@ def test_rule_import_template_validate_commit_and_anchor_row_semantics() -> None
     assert anchor_body["code"] == "OK"
     assert anchor_body["data"]["summary"] == {"total": 2, "valid": 2}
 
-    anchor_commit = client.post(
-        "/api/v1/rules/import/commit",
-        json={"import_batch_id": anchor_body["data"]["import_batch_id"]},
-    )
-    assert anchor_commit.status_code == 200
+    anchor_commit = wait_import_job(client, anchor_body["data"]["import_batch_id"])
+    assert anchor_commit["status"] == "succeeded"
 
     anchor_list = client.get(
         "/api/v1/rules",
@@ -652,12 +661,62 @@ def test_rule_import_template_validate_commit_and_anchor_row_semantics() -> None
     assert anchor_list[0]["reference_text"] == "只读取第一条规则项的备注"
 
 
+def test_rule_import_reuses_project_field_metadata_during_commit(monkeypatch) -> None:
+    client = logged_in_client()
+    project = create_project(client)
+    scene = create_scene_category(client, project["id"])
+    original_list_fields = ProjectService.list_project_source_fields
+    field_lookup_project_ids: list[int] = []
+
+    def counted_list_fields(self: ProjectService, project_id: int):
+        field_lookup_project_ids.append(project_id)
+        return original_list_fields(self, project_id)
+
+    monkeypatch.setattr(ProjectService, "list_project_source_fields", counted_list_fields)
+    rule_prefix = f"字段缓存导入规则-{uuid4().hex[:6]}"
+    rows = [
+        {
+            "project_id": project["id"],
+            "level_1_name": scene["level_1_name"],
+            "level_2_name": scene["level_2_name"],
+            "level_3_name": scene["level_3_name"],
+            "rule_name": f"{rule_prefix}-{index}",
+            "rule_type": "确定性",
+            "item_order": 1,
+            "source_field_name": "print_content",
+            "operator": "包含",
+            "compare_value": f"物流-{index}",
+            "weight": 100,
+            "logic_relation": "",
+            "reference_text": "字段缓存自测",
+        }
+        for index in range(1, 5)
+    ]
+
+    validate_resp = client.post(
+        "/api/v1/import-jobs/standard_rule/validate",
+        params={"project_id": project["id"]},
+        json={"rows": rows},
+    )
+    assert validate_resp.status_code == 200
+    validate_body = validate_resp.json()
+    assert validate_body["code"] == "OK"
+    assert validate_body["data"]["summary"] == {"total": 4, "valid": 4}
+
+    commit_detail = wait_import_job(client, validate_body["data"]["import_batch_id"])
+    assert commit_detail["status"] == "succeeded"
+    assert commit_detail["result_summary"]["created_rules"] == 4
+    assert commit_detail["result_summary"]["created_items"] == 4
+    assert set(field_lookup_project_ids) == {project["id"]}
+    assert len(field_lookup_project_ids) <= 2
+
+
 def test_rule_import_errors_are_sorted_and_report_all_errors_per_row() -> None:
     client = logged_in_client()
     project = create_project(client)
     scene = create_scene_category(client, project["id"])
     resp = client.post(
-        "/api/v1/rules/import/validate",
+        "/api/v1/import-jobs/standard_rule/validate",
         params={"project_id": project["id"]},
         json={
             "rows": [
@@ -760,7 +819,7 @@ def test_rule_import_excel_reports_multiple_errors_for_same_row() -> None:
         ]
     )
     resp = client.post(
-        "/api/v1/rules/import/validate",
+        "/api/v1/import-jobs/standard_rule/validate",
         params={"project_id": project["id"]},
         files={
             "file": (

@@ -4,7 +4,6 @@ from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass
 from io import BytesIO
 from typing import Any, Generic, Protocol, TypeVar
-from uuid import uuid4
 
 import pandas as pd
 from openpyxl import Workbook
@@ -41,25 +40,6 @@ class ParsedImportFrame(Generic[IssueT]):
     frame: pd.DataFrame | None
     errors: list[IssueT]
     raw_row_count: int
-
-
-class ImportBatchStore(Generic[RowT]):
-    def __init__(self) -> None:
-        self._batches: dict[str, list[RowT]] = {}
-
-    def clear(self) -> None:
-        self._batches.clear()
-
-    def create(self, rows: list[RowT]) -> str:
-        batch_id = str(uuid4())
-        self._batches[batch_id] = rows
-        return batch_id
-
-    def get(self, batch_id: str) -> list[RowT] | None:
-        return self._batches.get(batch_id)
-
-    def discard(self, batch_id: str) -> None:
-        self._batches.pop(batch_id, None)
 
 
 def build_excel_import_template(

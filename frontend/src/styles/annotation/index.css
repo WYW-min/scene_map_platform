@@ -2,6 +2,8 @@
 
 @import "./base.css";
 @import "./overview.css";
+@import "./overview-detail.css";
+@import "./overview-my.css";
 @import "./create-modal.css";
 @import "./publish-modal.css";
 @import "./condition-expression.css";

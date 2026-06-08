@@ -138,6 +138,19 @@ async function postJson<T>(request: APIRequestContext, path: string, data?: unkn
   return unwrapOk<T>(await request.post(path, { data }))
 }
 
+async function waitImportJob(request: APIRequestContext, importBatchId: string) {
+  await postJson(request, `/api/v1/import-jobs/${importBatchId}/start`)
+  for (let index = 0; index < 60; index += 1) {
+    const detail = await getJson<{
+      status: string
+      result_summary: Record<string, unknown>
+    }>(request, `/api/v1/import-jobs/${importBatchId}`)
+    if (!['running', 'cancelling'].includes(detail.status)) return detail
+    await new Promise((resolve) => setTimeout(resolve, 100))
+  }
+  throw new Error('导入任务未在预期时间内完成')
+}
+
 async function patchJson<T>(request: APIRequestContext, path: string, data: unknown): Promise<T> {
   return unwrapOk<T>(await request.patch(path, { data }))
 }
@@ -419,7 +432,7 @@ test('信息配置-场景信息真实链路覆盖通用角色、运营人员和�
         summary: { total: number; valid: number }
       }>(
         operatorRole.page.request,
-        `/api/v1/scene-categories/import/validate?project_id=${project.id}`,
+        `/api/v1/import-jobs/scene_category/validate?project_id=${project.id}`,
         {
           rows: [
             {
@@ -440,12 +453,9 @@ test('信息配置-场景信息真实链路覆盖通用角色、运营人员和�
       expect(validate.valid).toBe(true)
       expect(validate.summary.valid).toBe(1)
 
-      const committed = await postJson<{ created: number }>(
-        operatorRole.page.request,
-        '/api/v1/scene-categories/import/commit',
-        { import_batch_id: validate.import_batch_id },
-      )
-      expect(committed.created).toBe(1)
+      const committed = await waitImportJob(operatorRole.page.request, validate.import_batch_id)
+      expect(committed.status).toBe('succeeded')
+      expect(committed.result_summary.created).toBe(1)
 
       const imported = await getJson<SceneCategoryList>(
         operatorRole.page.request,

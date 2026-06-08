@@ -29,7 +29,9 @@ from app.repositories.standard_rules import (
     StandardRuleFlatRecord,
     StandardRuleRepository,
 )
+from app.schemas.projects import DataSourceField
 from app.schemas.standard_rules import (
+    ImportErrorItem,
     RuleCategoryPath,
     RuleFieldCandidate,
     StandardRuleCreate,
@@ -395,38 +397,58 @@ class StandardRuleService:
     def _import_service(self) -> StandardRuleImportService:
         return StandardRuleImportService(self)
 
-    def validate_import_file(self, *, content: bytes, filename: str, project_id: int) -> dict:
-        return self._import_service().validate_import_file(
-            content=content,
-            filename=filename,
+    def parse_import_file(self, *, content: bytes, filename: str):
+        return self._import_service().parse_import_file(content=content, filename=filename)
+
+    def prepare_import_rows(
+        self,
+        rows: list[StandardRuleImportRow],
+        *,
+        project_id: int,
+        total_rows: int | None = None,
+        parse_errors: list[ImportErrorItem] | None = None,
+        progress_callback=None,
+    ):
+        return self._import_service().prepare_import_rows(
+            rows,
             project_id=project_id,
+            total_rows=total_rows,
+            parse_errors=parse_errors,
+            progress_callback=progress_callback,
         )
 
-    def validate_import(self, rows: list[StandardRuleImportRow], *, project_id: int) -> dict:
-        return self._import_service().validate_import(rows, project_id=project_id)
-
-    def commit_import(
+    def commit_import_rows(
         self,
-        import_batch_id: str,
+        rows: list[StandardRuleImportRow],
         *,
         actor: ProjectActor,
+        import_job_code: str,
         request_context: AuditRequestContext | None = None,
+        progress_callback=None,
+        cancel_checker=None,
     ) -> dict:
-        return self._import_service().commit_import(
-            import_batch_id,
+        return self._import_service().commit_import_rows(
+            rows,
             actor=actor,
+            import_job_code=import_job_code,
             request_context=request_context,
+            progress_callback=progress_callback,
+            cancel_checker=cancel_checker,
         )
 
     def _normalize_rule_items(
         self,
         project_id: int,
         payload_items: list[StandardRuleItemPayload],
+        *,
+        source_fields_by_name: dict[str, DataSourceField] | None = None,
     ) -> list[NormalizedRuleItem]:
-        source_fields = {
-            item.source_field_name: item
-            for item in ProjectService(self.db).list_project_source_fields(project_id)
-        }
+        source_fields = source_fields_by_name
+        if source_fields is None:
+            source_fields = {
+                item.source_field_name: item
+                for item in ProjectService(self.db).list_project_source_fields(project_id)
+            }
         normalized: list[NormalizedRuleItem] = []
         orders = [item.sort_order for item in payload_items]
         if sorted(orders) != list(range(1, len(orders) + 1)):

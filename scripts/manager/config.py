@@ -280,6 +280,7 @@ def _backend_config_payload(
     datasource = runtime["datasource"]
     clickhouse = runtime["clickhouse"]
     annotation_sampling = runtime.get("annotation_sampling", {})
+    import_job_item_cleanup = runtime.get("import_job_item_cleanup", {})
     auth = runtime["auth"]
     session = runtime.get("session", {})
     secrets = _secret_map(cfg)
@@ -315,6 +316,15 @@ def _backend_config_payload(
                 runtime_instance.get("heartbeat_interval_seconds", 30)
             ),
             "stale_after_seconds": int(runtime_instance.get("stale_after_seconds", 90)),
+        },
+        "import_job_item_cleanup": {
+            "enabled": import_job_item_cleanup.get("enabled", True),
+            "interval_seconds": int(import_job_item_cleanup.get("interval_seconds", 3600)),
+            "retain_days": int(import_job_item_cleanup.get("retain_days", 7)),
+            "batch_job_limit": int(import_job_item_cleanup.get("batch_job_limit", 50)),
+            "item_count_threshold": int(
+                import_job_item_cleanup.get("item_count_threshold", 1_000_000)
+            ),
         },
         "clickhouse": {
             "host": clickhouse["host"],
@@ -386,6 +396,16 @@ def _render_backend_toml(payload: dict) -> str:
             payload["runtime_instance"]["heartbeat_interval_seconds"],
         ),
         _toml_line("stale_after_seconds", payload["runtime_instance"]["stale_after_seconds"]),
+        "",
+        "[import_job_item_cleanup]",
+        _toml_line("enabled", payload["import_job_item_cleanup"]["enabled"]),
+        _toml_line("interval_seconds", payload["import_job_item_cleanup"]["interval_seconds"]),
+        _toml_line("retain_days", payload["import_job_item_cleanup"]["retain_days"]),
+        _toml_line("batch_job_limit", payload["import_job_item_cleanup"]["batch_job_limit"]),
+        _toml_line(
+            "item_count_threshold",
+            payload["import_job_item_cleanup"]["item_count_threshold"],
+        ),
         "",
         "[clickhouse]",
         _toml_line("host", payload["clickhouse"]["host"]),

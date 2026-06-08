@@ -28,9 +28,6 @@ const overview: AnnotationOverview = {
     annotated_tasks: 8,
     annotation_completion_rate: 80,
     recognition_accuracy: 70,
-    prediction_effective_rate: 90,
-    model_accuracy: 60,
-    rule_accuracy: 80,
   },
   my_metrics: {
     assigned_tasks: 4,
@@ -39,24 +36,42 @@ const overview: AnnotationOverview = {
     completion_rate: 75,
     quality_pass_rate: null,
   },
+  display_config: {
+    display_modules: [
+      'overview_pie',
+      'batch_completion',
+      'batch_recognition_accuracy',
+      'batch_annotation_item_accuracy',
+    ],
+    positive_result_codes: ['pass'],
+    coverage_condition_count: 1,
+  },
   annotated_distribution: { annotated: 8, unannotated: 2 },
-  batch_rankings: [
+  batch_completion_rankings: [
     {
       batch_id: 8,
       batch_code: 'PRJ-20260602-0001.BATCH-20260602-0001',
       batch_name: '概览批次A',
-      accuracy: 90,
       coverage: 80,
+      completion_rate: 80,
       progress: 80,
       task_total: 10,
       annotated_count: 8,
-      pass_count: 9,
-      group_accuracy: [{ group_value: '合同', total: 5, passed: 4, accuracy: 80 }],
+      coverage_count: 8,
     },
   ],
-  group_field_name: 'pred_usage',
-  group_field_label: '用途预测结果',
-  group_accuracy: [{ group_value: '售后', total: 10, passed: 7, accuracy: 70 }],
+  batch_recognition_accuracy: [
+    {
+      batch_id: 8,
+      batch_code: 'PRJ-20260602-0001.BATCH-20260602-0001',
+      batch_name: '概览批次A',
+      task_total: 10,
+      annotated_count: 8,
+      pass_count: 9,
+      accuracy: 90,
+      completion_rate: 80,
+    },
+  ],
   annotation_item_accuracy_by_batch: [
     {
       batch_id: 8,
@@ -74,7 +89,6 @@ const overview: AnnotationOverview = {
       ],
     },
   ],
-  category_accuracy: [],
   my_task_batches: [
     {
       index: 1,
@@ -91,28 +105,30 @@ const overview: AnnotationOverview = {
       quality_pass_rate: null,
     },
   ],
-  my_tasks: [],
 }
 
 const expandedOverview: AnnotationOverview = {
   ...overview,
-  batch_rankings: Array.from({ length: 6 }, (_, index) => ({
+  batch_completion_rankings: Array.from({ length: 6 }, (_, index) => ({
     batch_id: index + 1,
     batch_code: `PRJ-20260602-0001.BATCH-20260602-${String(index + 1).padStart(4, '0')}`,
     batch_name: `概览批次${index + 1}`,
-    accuracy: 90 - index,
     coverage: 80,
+    completion_rate: 80,
     progress: 80,
     task_total: 10,
     annotated_count: 8,
-    pass_count: 9,
-    group_accuracy: [{ group_value: `分组${index + 1}`, total: 10, passed: 8, accuracy: 80 }],
+    coverage_count: 8,
   })),
-  group_accuracy: Array.from({ length: 6 }, (_, index) => ({
-    group_value: `分组${index + 1}`,
-    total: 20 - index,
-    passed: 10,
+  batch_recognition_accuracy: Array.from({ length: 6 }, (_, index) => ({
+    batch_id: index + 1,
+    batch_code: `PRJ-20260602-0001.BATCH-20260602-${String(index + 1).padStart(4, '0')}`,
+    batch_name: `概览批次${index + 1}`,
+    task_total: 20 - index,
+    annotated_count: 10,
+    pass_count: 10,
     accuracy: 50 + index,
+    completion_rate: 80,
   })),
   annotation_item_accuracy_by_batch: Array.from({ length: 6 }, (_, batchIndex) => ({
     batch_id: batchIndex + 1,
@@ -159,9 +175,9 @@ const ATableColumnStub = defineComponent({
 })
 
 describe('AnnotationOverviewPanel', () => {
-  function mountPanel(data: AnnotationOverview = overview) {
+  function mountPanel(data: AnnotationOverview | null = overview, loading = false, emptyText = '暂无数据概览') {
     return mount(AnnotationOverviewPanel, {
-      props: { overview: data, loading: false },
+      props: { overview: data, loading, emptyText },
       global: {
         stubs: {
           'a-table': ATableStub,
@@ -178,12 +194,12 @@ describe('AnnotationOverviewPanel', () => {
 
     expect(wrapper.text()).toContain('大盘数据')
     expect(wrapper.text()).toContain('我的标注')
-    expect(wrapper.text()).toContain('整体准确率排行榜')
+    expect(wrapper.text()).toContain('各批次标注完成度')
+    expect(wrapper.text()).toContain('最高批次')
+    expect(wrapper.text()).not.toContain('预测有效率')
+    expect(wrapper.text()).not.toContain('当前范围')
     expect(wrapper.find('.table-stub').attributes('data-row-count')).toBe('6')
     expect(wrapper.find('.table-stub').attributes('data-scroll-y')).toBe('252')
-
-    await wrapper.find('.annotation-ranking-row').trigger('click')
-    expect(wrapper.text()).toContain('当前批次：概览批次A')
 
     await wrapper.find('.annotation-overview-batch-link').trigger('click')
     expect(wrapper.emitted('open-batch')).toEqual([[8, 'mine']])
@@ -203,6 +219,13 @@ describe('AnnotationOverviewPanel', () => {
     await flushPromises()
 
     expect(wrapper.findAll('.annotation-ranking-row')).toHaveLength(11)
-    expect(wrapper.text()).toContain('PRJ-20260602-0001.BATCH-20260602-0006')
+    expect(wrapper.text()).toContain('20260602-0006')
+  })
+
+  it('renders placeholder while overview data is unavailable', () => {
+    const wrapper = mountPanel(null, true)
+
+    expect(wrapper.text()).toContain('数据概览加载中...')
+    expect(wrapper.text()).not.toContain('总标注任务统计')
   })
 })

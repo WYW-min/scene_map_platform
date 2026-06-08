@@ -3,6 +3,7 @@ import { EditOutlined } from '@ant-design/icons-vue'
 import type { ProjectDetail } from '../../api/projects'
 import { formatBeijingDateTime } from '../../utils/dateTime'
 import { cleanFieldDisplayName, fieldDisplayKind, fieldInfoText } from '../../utils/fieldLabels'
+import { DATA_DISPLAY_MODULE_OPTIONS } from './dataDisplayConfig'
 
 defineProps<{
   open: boolean
@@ -37,12 +38,23 @@ function detailFieldTooltip(item: {
   return fieldInfoText(item.source_field_name, item.field_type, item.display_alias || item.item_alias)
 }
 
-function overviewGroupFieldTitle(detail: ProjectDetail) {
-  const field = detail.display_fields.find(
-    (item) => item.source_field_name === detail.overview_group_field_name,
-  )
-  if (!field) return detail.overview_group_field_name || '-'
-  return displayFieldTitle(field)
+function enabledDisplayModules(detail: ProjectDetail) {
+  const labels = new Map(DATA_DISPLAY_MODULE_OPTIONS.map((item) => [item.value, item.label]))
+  return (detail.data_display_config?.display_modules ?? [])
+    .map((item) => labels.get(item) ?? item)
+    .join('、') || '-'
+}
+
+function positiveResultNames(detail: ProjectDetail) {
+  const positiveCodes = new Set(detail.data_display_config?.positive_result_codes ?? [])
+  return detail.result_options
+    .filter((item) => positiveCodes.has(item.result_code))
+    .map((item) => item.result_name)
+    .join('、') || '-'
+}
+
+function coverageConditionCount(detail: ProjectDetail) {
+  return detail.data_display_config?.coverage_conditions?.length ?? 0
 }
 </script>
 
@@ -82,8 +94,12 @@ function overviewGroupFieldTitle(detail: ProjectDetail) {
               <strong>{{ detail.data_source.source_table }}</strong>
             </div>
             <div class="project-detail-summary-item">
-              <span>概览分组字段</span>
-              <strong>{{ overviewGroupFieldTitle(detail) }}</strong>
+              <span>准确结果定义</span>
+              <strong>{{ positiveResultNames(detail) }}</strong>
+            </div>
+            <div class="project-detail-summary-item">
+              <span>覆盖样本条件</span>
+              <strong>{{ coverageConditionCount(detail) }} 条</strong>
             </div>
             <div class="project-detail-summary-item">
               <span>创建人</span>
@@ -108,6 +124,10 @@ function overviewGroupFieldTitle(detail: ProjectDetail) {
             <div class="project-detail-section">
               <div class="project-detail-section-title">数据源描述</div>
               <p class="project-detail-text">{{ detail.data_source.description || '-' }}</p>
+            </div>
+            <div class="project-detail-section">
+              <div class="project-detail-section-title">数据展示模块</div>
+              <p class="project-detail-text">{{ enabledDisplayModules(detail) }}</p>
             </div>
           </div>
 

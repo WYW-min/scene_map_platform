@@ -1,0 +1,143 @@
+.annotation-my-metrics {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(172px, 1fr));
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+.annotation-my-metric-card {
+  display: flex;
+  min-width: 0;
+  min-height: 62px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 14px;
+  border: 1px solid #eef1f5;
+  border-radius: 8px;
+  background: #fbfcfd;
+  box-shadow: 0 2px 7px rgb(15 23 42 / 4%);
+}
+
+.annotation-my-metric-label {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 9px;
+  color: var(--ink-2);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.annotation-my-metric-label > span:last-child {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.annotation-my-metric-icon {
+  display: inline-flex;
+  width: 34px;
+  height: 34px;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  background: #fff0e8;
+  color: var(--brand-hover);
+  font-size: 16px;
+}
+
+.annotation-my-metric-card strong {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: baseline;
+  gap: 3px;
+  color: var(--ink-1);
+  font-size: 23px;
+  font-weight: 850;
+  line-height: 1;
+  text-align: right;
+}
+
+.annotation-my-metric-card small {
+  color: var(--ink-2);
+  font-size: 12px;
+  font-weight: 750;
+}
+
+.annotation-my-task-panel {
+  min-width: 0;
+}
+
+.annotation-my-task-table {
+  overflow-x: auto;
+}
+
+.annotation-my-task-table .ant-table-tbody > tr > td {
+  height: 42px;
+  padding-top: 8px;
+  padding-bottom: 8px;
+}
+
+.annotation-my-task-table .ant-table-body {
+  scrollbar-gutter: stable;
+}
+
+.annotation-row-index {
+  display: inline-flex;
+  width: 34px;
+  height: 24px;
+  align-items: center;
+  justify-content: center;
+  border-radius: 999px;
+  background: #f4f6f8;
+  color: var(--ink-2);
+  font-size: 12px;
+  font-weight: 800;
+}
+
+.annotation-overview-batch-link,
+.annotation-overview-detail-link {
+  max-width: 100%;
+  border: 0;
+  cursor: pointer;
+  font: inherit;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.annotation-overview-batch-link {
+  padding: 0;
+  background: transparent;
+  color: var(--ink-2);
+  font-weight: 650;
+  text-align: left;
+}
+
+.annotation-overview-detail-link {
+  display: inline-flex;
+  height: 26px;
+  align-items: center;
+  justify-content: center;
+  padding: 0 10px;
+  border: 1px solid #ffd1b8;
+  border-radius: 6px;
+  background: #fff8f3;
+  color: var(--brand-hover);
+  font-size: 12px;
+  font-weight: 750;
+  text-align: center;
+}
+
+.annotation-overview-batch-link:hover {
+  color: var(--ink-1);
+}
+
+.annotation-overview-detail-link:hover {
+  border-color: var(--brand-hover);
+  background: #fff1e8;
+  color: var(--brand-hover);
+}

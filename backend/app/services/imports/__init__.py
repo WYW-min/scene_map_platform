@@ -1,5 +1,4 @@
 from app.services.imports.excel import (
-    ImportBatchStore,
     ImportColumn,
     ParsedImportFrame,
     build_excel_import_template,
@@ -8,7 +7,6 @@ from app.services.imports.excel import (
 )
 
 __all__ = [
-    "ImportBatchStore",
     "ImportColumn",
     "ParsedImportFrame",
     "build_excel_import_template",

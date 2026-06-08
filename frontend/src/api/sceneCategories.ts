@@ -1,4 +1,9 @@
-import { apiDownloadBlob, apiGet, apiPatch, apiPost, apiPostForm } from './client'
+import { apiGet, apiPatch, apiPost } from './client'
+import {
+  downloadImportTemplate,
+  runImportValidationJob,
+  runImportJob,
+} from './importJobs'
 import {
   fetchProjectOptions as fetchSharedProjectOptions,
   type ProjectOption,
@@ -165,21 +170,30 @@ export async function deleteSceneCategory(level3Id: number) {
 }
 
 export async function downloadSceneCategoryImportTemplate(): Promise<Blob> {
-  return apiDownloadBlob('/api/v1/scene-categories/import-template')
+  return downloadImportTemplate('scene_category')
 }
 
 export async function validateSceneCategoryImport(projectId: number, rows: ImportRow[]) {
-  return apiPost<ImportValidateResult>(`/api/v1/scene-categories/import/validate?project_id=${projectId}`, { rows })
+  return apiPost<ImportValidateResult>(`/api/v1/import-jobs/scene_category/validate?project_id=${projectId}`, { rows })
 }
 
-export async function validateSceneCategoryImportFile(projectId: number, file: File) {
-  const body = new FormData()
-  body.append('file', file)
-  return apiPostForm<ImportValidateResult>(`/api/v1/scene-categories/import/validate?project_id=${projectId}`, body)
+export async function validateSceneCategoryImportFile(
+  projectId: number,
+  file: File,
+  onProgress?: Parameters<typeof runImportValidationJob>[3],
+) {
+  return runImportValidationJob('scene_category', projectId, file, onProgress)
 }
 
 export async function commitSceneCategoryImport(importBatchId: string) {
-  return apiPost<ImportCommitResult>('/api/v1/scene-categories/import/commit', {
-    import_batch_id: importBatchId,
-  })
+  const outcome = await runImportJob(importBatchId)
+  return {
+    code: outcome.ok ? 'OK' : 'IMPORT_JOB_FAILED',
+    message: outcome.message || '',
+    data: {
+      created: Number(outcome.job?.result_summary.created || outcome.job?.succeeded_rows || 0),
+      import_batch_id: importBatchId,
+    },
+    request_id: '',
+  }
 }

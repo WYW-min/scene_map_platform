@@ -10,6 +10,7 @@ from sqlalchemy import (
     ForeignKey,
     Index,
     Integer,
+    JSON,
     String,
     Text,
     UniqueConstraint,
@@ -59,12 +60,6 @@ class Project(Base):
     end_date: Mapped[date] = mapped_column(Date, nullable=False, comment="项目结束日期")
     description: Mapped[str] = mapped_column(
         Text, default="", nullable=False, comment="项目描述"
-    )
-    overview_group_field_name: Mapped[str] = mapped_column(
-        String(120),
-        default="",
-        nullable=False,
-        comment="数据概览分组字段名",
     )
     status: Mapped[str] = mapped_column(
         String(32),
@@ -137,6 +132,76 @@ class DataSource(Base):
     )
     updated_at: Mapped[datetime] = mapped_column(
         DateTime, default=utc_now, onupdate=utc_now, nullable=False, comment="更新时间"
+    )
+
+
+class ProjectDataDisplayConfig(Base):
+    __tablename__ = "scm_project_data_display_config"
+    __table_args__ = (
+        UniqueConstraint("project_id", name="uq_scm_project_data_display_config_project"),
+        {"comment": "项目数据概览展示配置表"},
+    )
+
+    id: Mapped[int] = mapped_column(
+        Integer, primary_key=True, autoincrement=True, comment="主键ID"
+    )
+    project_id: Mapped[int] = mapped_column(
+        ForeignKey("scm_project.id", ondelete="CASCADE"),
+        nullable=False,
+        comment="关联项目ID",
+    )
+    display_modules: Mapped[list[str]] = mapped_column(
+        JSON, nullable=False, comment="启用的数据概览展示模块"
+    )
+    positive_result_codes: Mapped[list[str]] = mapped_column(
+        JSON, nullable=False, comment="用于识别准确率统计的准确标注结果编码"
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime, default=utc_now, nullable=False, comment="创建时间"
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime, default=utc_now, onupdate=utc_now, nullable=False, comment="更新时间"
+    )
+
+
+class ProjectCoverageCondition(Base):
+    __tablename__ = "scm_project_coverage_condition"
+    __table_args__ = (
+        Index(
+            "ix_scm_project_coverage_condition_project_sort",
+            "project_id",
+            "sort_order",
+        ),
+        {"comment": "项目数据概览覆盖样本条件表"},
+    )
+
+    id: Mapped[int] = mapped_column(
+        Integer, primary_key=True, autoincrement=True, comment="主键ID"
+    )
+    project_id: Mapped[int] = mapped_column(
+        ForeignKey("scm_project.id", ondelete="CASCADE"),
+        nullable=False,
+        comment="关联项目ID",
+    )
+    source_field_name: Mapped[str] = mapped_column(
+        String(120), nullable=False, comment="数据源字段名"
+    )
+    field_type: Mapped[str] = mapped_column(
+        String(64), nullable=False, comment="字段类型"
+    )
+    operator: Mapped[str] = mapped_column(String(32), nullable=False, comment="操作符")
+    filter_value: Mapped[str] = mapped_column(
+        Text, default="", nullable=False, comment="筛选值"
+    )
+    filter_value_end: Mapped[str] = mapped_column(
+        Text, default="", nullable=False, comment="筛选结束值"
+    )
+    logic_relation: Mapped[str] = mapped_column(
+        String(16), default="and", nullable=False, comment="连接关系"
+    )
+    sort_order: Mapped[int] = mapped_column(Integer, nullable=False, comment="排序号")
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime, default=utc_now, nullable=False, comment="创建时间"
     )
 
 

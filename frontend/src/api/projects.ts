@@ -1,4 +1,5 @@
 import { apiGet, apiPatch, apiPost, type ApiResponse } from './client'
+import type { AnnotationConditionPayload } from './annotation'
 import type { ProjectStatus } from '../constants/enums'
 
 export type { ProjectStatus }
@@ -58,6 +59,12 @@ export type AnnotationResultOptionPayload = {
   sort_order: number
 }
 
+export type ProjectDataDisplayConfigPayload = {
+  display_modules: string[]
+  positive_result_codes: string[]
+  coverage_conditions: AnnotationConditionPayload[]
+}
+
 export type ProjectSavePayload = {
   project_name: string
   owner_id: string
@@ -65,7 +72,7 @@ export type ProjectSavePayload = {
   start_date: string
   end_date: string
   description: string
-  overview_group_field_name: string
+  data_display_config: ProjectDataDisplayConfigPayload
   data_source: ProjectDataSourcePayload
   display_fields: ProjectDisplayFieldPayload[]
   annotation_items: AnnotationItemPayload[]
@@ -81,7 +88,7 @@ export type ProjectListItem = {
   start_date: string
   end_date: string
   description: string
-  overview_group_field_name: string
+  data_display_config: ProjectDataDisplayConfig
   status: ProjectStatus
   status_label: string
   data_source_name: string | null
@@ -126,6 +133,17 @@ export type AnnotationResultOption = {
   result_name: string
   result_code: string
   sort_order: number
+}
+
+export type ProjectCoverageCondition = AnnotationConditionPayload & {
+  id?: number | null
+  field_label?: string
+}
+
+export type ProjectDataDisplayConfig = {
+  display_modules: string[]
+  positive_result_codes: string[]
+  coverage_conditions: ProjectCoverageCondition[]
 }
 
 export type ProjectDetail = ProjectListItem & {

@@ -444,6 +444,7 @@ function isBatchOwnerOrAdmin(batch: AnnotationBatchListItem) {
       v-if="mode === 'overview'"
       :overview="overview"
       :loading="overviewLoading"
+      :empty-text="hasSelectedProject ? '暂无数据概览' : '请先创建或选择项目'"
       @open-batch="openOverviewBatch"
     />
 

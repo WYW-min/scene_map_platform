@@ -110,6 +110,19 @@ async function postJson<T>(request: APIRequestContext, path: string, data?: unkn
   return unwrapOk<T>(await request.post(path, { data }))
 }
 
+async function waitImportJob(request: APIRequestContext, importBatchId: string) {
+  await postJson(request, `/api/v1/import-jobs/${importBatchId}/start`)
+  for (let index = 0; index < 60; index += 1) {
+    const detail = await getJson<{
+      status: string
+      result_summary: Record<string, unknown>
+    }>(request, `/api/v1/import-jobs/${importBatchId}`)
+    if (!['running', 'cancelling'].includes(detail.status)) return detail
+    await new Promise((resolve) => setTimeout(resolve, 100))
+  }
+  throw new Error('导入任务未在预期时间内完成')
+}
+
 async function patchJson<T>(request: APIRequestContext, path: string, data: unknown): Promise<T> {
   return unwrapOk<T>(await request.patch(path, { data }))
 }
@@ -438,7 +451,7 @@ test('标准规则库完整链路和角色权限', async ({ browser }) => {
       summary: { total: number; valid: number }
     }>(
       operatorRole.page.request,
-      `/api/v1/rules/import/validate?project_id=${project.id}`,
+      `/api/v1/import-jobs/standard_rule/validate?project_id=${project.id}`,
       {
         rows: [
           {
@@ -460,11 +473,9 @@ test('标准规则库完整链路和角色权限', async ({ browser }) => {
       },
     )
     expect(validateImport.summary.valid).toBe(1)
-    await postJson<{ created_rules: number }>(
-      operatorRole.page.request,
-      '/api/v1/rules/import/commit',
-      { import_batch_id: validateImport.import_batch_id },
-    )
+    const importJob = await waitImportJob(operatorRole.page.request, validateImport.import_batch_id)
+    expect(importJob.status).toBe('succeeded')
+    expect(importJob.result_summary.created_rules).toBe(1)
     const importedList = await getJson<{ items: RuleDetail[]; total: number }>(
       adminRole.page.request,
       `/api/v1/rules?project_id=${project.id}&keyword=${encodeURIComponent(

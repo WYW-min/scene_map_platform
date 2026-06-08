@@ -5,7 +5,9 @@ from datetime import date, datetime
 from pydantic import BaseModel, Field, field_validator, model_validator
 
 from app.domains.enums import PROJECT_STATUS_LABELS
+from app.domains.project_display import default_display_modules
 from app.domains.projects import DataSourceType
+from app.schemas.annotation import AnnotationConditionPayload
 
 
 class DataSourceOption(BaseModel):
@@ -54,6 +56,12 @@ class AnnotationResultOptionPayload(BaseModel):
         return normalized or None
 
 
+class ProjectDataDisplayConfigPayload(BaseModel):
+    display_modules: list[str] = Field(default_factory=default_display_modules)
+    positive_result_codes: list[str] = Field(default_factory=list)
+    coverage_conditions: list[AnnotationConditionPayload] = Field(default_factory=list)
+
+
 class ProjectBasePayload(BaseModel):
     project_name: str = Field(min_length=1, max_length=80)
     owner_id: str = Field(default="", max_length=128)
@@ -61,11 +69,13 @@ class ProjectBasePayload(BaseModel):
     start_date: date
     end_date: date
     description: str = Field(default="", max_length=1000)
-    overview_group_field_name: str = Field(default="", max_length=120)
     data_source: ProjectDataSourcePayload
     display_fields: list[ProjectDisplayFieldPayload] = Field(min_length=1)
     annotation_items: list[AnnotationItemPayload] = Field(min_length=1)
     result_options: list[AnnotationResultOptionPayload] = Field(min_length=1)
+    data_display_config: ProjectDataDisplayConfigPayload = Field(
+        default_factory=ProjectDataDisplayConfigPayload
+    )
 
     @model_validator(mode="after")
     def validate_dates(self):
@@ -113,6 +123,24 @@ class AnnotationResultOption(BaseModel):
     sort_order: int
 
 
+class ProjectCoverageCondition(BaseModel):
+    id: int | None = None
+    source_field_name: str
+    field_label: str = ""
+    field_type: str
+    operator: str
+    filter_value: str
+    filter_value_end: str
+    logic_relation: str
+    sort_order: int
+
+
+class ProjectDataDisplayConfig(BaseModel):
+    display_modules: list[str] = Field(default_factory=default_display_modules)
+    positive_result_codes: list[str] = Field(default_factory=list)
+    coverage_conditions: list[ProjectCoverageCondition] = Field(default_factory=list)
+
+
 class ProjectListItem(BaseModel):
     id: int
     project_code: str
@@ -122,7 +150,7 @@ class ProjectListItem(BaseModel):
     start_date: date
     end_date: date
     description: str
-    overview_group_field_name: str
+    data_display_config: ProjectDataDisplayConfig = Field(default_factory=ProjectDataDisplayConfig)
     status: str
     status_label: str
     data_source_name: str | None

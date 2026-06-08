@@ -1,5 +1,6 @@
 import type { Dayjs } from 'dayjs'
 import type { DataSourceField } from '../../api/projects'
+import type { AnnotationConditionPayload } from '../../api/annotation'
 
 export type EditableDisplayField = DataSourceField & {
   checked: boolean
@@ -28,7 +29,9 @@ export type ProjectFormState = {
   sourceName: string
   sourceTable?: string
   sourceDescription: string
-  overviewGroupFieldName: string
+  dataDisplayModules: string[]
+  positiveResultCodes: string[]
+  coverageConditions: AnnotationConditionPayload[]
   displayFieldRows: EditableDisplayField[]
   annotationRows: EditableAnnotationRow[]
   resultRows: EditableResultRow[]

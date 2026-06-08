@@ -9,6 +9,8 @@ from app.models.projects import (
     DataSource,
     DataSourceFieldSnapshot,
     Project,
+    ProjectCoverageCondition,
+    ProjectDataDisplayConfig,
     ProjectDisplayField,
 )
 
@@ -137,6 +139,54 @@ class ProjectRepository:
                 .order_by(AnnotationResultOption.sort_order.asc(), AnnotationResultOption.id.asc())
             ).all()
         )
+
+    def get_data_display_config(self, project_id: int) -> ProjectDataDisplayConfig | None:
+        return self.db.scalar(
+            select(ProjectDataDisplayConfig).where(
+                ProjectDataDisplayConfig.project_id == project_id
+            )
+        )
+
+    def list_coverage_conditions(self, project_id: int) -> list[ProjectCoverageCondition]:
+        return list(
+            self.db.scalars(
+                select(ProjectCoverageCondition)
+                .where(ProjectCoverageCondition.project_id == project_id)
+                .order_by(
+                    ProjectCoverageCondition.sort_order.asc(),
+                    ProjectCoverageCondition.id.asc(),
+                )
+            ).all()
+        )
+
+    def replace_data_display_config(
+        self,
+        *,
+        project_id: int,
+        config: ProjectDataDisplayConfig,
+        coverage_conditions: list[ProjectCoverageCondition],
+    ) -> None:
+        existing = self.get_data_display_config(project_id)
+        if existing:
+            existing.display_modules = config.display_modules
+            existing.positive_result_codes = config.positive_result_codes
+        else:
+            config.project_id = project_id
+            self.db.add(config)
+
+        self.db.flush()
+        existing_conditions = self.db.scalars(
+            select(ProjectCoverageCondition).where(
+                ProjectCoverageCondition.project_id == project_id
+            )
+        ).all()
+        for item in existing_conditions:
+            self.db.delete(item)
+        self.db.flush()
+        for item in coverage_conditions:
+            item.project_id = project_id
+            self.db.add(item)
+        self.db.flush()
 
     def list_field_snapshots(self, data_source_id: int) -> list[DataSourceFieldSnapshot]:
         return list(

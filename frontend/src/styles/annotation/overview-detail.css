@@ -1,0 +1,111 @@
+.annotation-overview-detail-modal-wrap .ant-modal-content {
+  border-radius: 8px;
+}
+
+.annotation-overview-detail-modal-wrap .ant-modal-body {
+  padding-top: 10px;
+}
+
+.annotation-overview-modal-board {
+  max-height: 62vh;
+  min-width: 0;
+  overflow: auto;
+}
+
+.annotation-ranking-modal-header,
+.annotation-ranking-modal-row {
+  grid-template-columns: minmax(120px, 0.9fr) minmax(180px, 1.15fr) minmax(140px, 0.95fr) 100px 110px 110px;
+}
+
+.annotation-ranking-modal-header {
+  border-radius: 10px;
+  background: #f5f8fc;
+}
+
+.annotation-ranking-modal-row {
+  min-height: 42px;
+}
+
+.annotation-ranking-modal-row em i {
+  flex: 1 1 auto;
+  min-width: 104px;
+}
+
+.annotation-group-modal-header,
+.annotation-group-modal-row {
+  display: grid;
+  grid-template-columns: minmax(180px, 1.4fr) 100px 100px minmax(150px, 1fr);
+  gap: 12px;
+  align-items: center;
+}
+
+.annotation-group-modal-board {
+  display: flex;
+  min-width: 720px;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.annotation-group-modal-header {
+  min-height: 34px;
+  padding: 0 10px;
+  border-radius: 10px;
+  background: #f5f8fc;
+  color: var(--ink-3);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.annotation-group-modal-row {
+  min-height: 42px;
+  padding: 0 10px;
+  border-radius: 10px;
+  background: #f8fafd;
+  box-shadow: 0 2px 8px rgb(15 56 115 / 4%);
+  color: var(--ink-2);
+  font-size: 13px;
+}
+
+.annotation-group-modal-row strong {
+  min-width: 0;
+  color: var(--ink-1);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.annotation-group-modal-row em {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 10px;
+  color: var(--brand-hover);
+  font-style: normal;
+  font-weight: 800;
+}
+
+.annotation-group-modal-row em i {
+  flex: 1 1 auto;
+  display: block;
+  min-width: 70px;
+  height: 6px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: #edf1f6;
+}
+
+.annotation-group-modal-row em b {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--brand);
+}
+
+.annotation-item-accuracy-modal-board {
+  padding-bottom: 4px;
+}
+
+.annotation-item-accuracy-modal-board .annotation-item-accuracy-header,
+.annotation-item-accuracy-modal-board .annotation-item-accuracy-row {
+  min-width: max-content;
+}

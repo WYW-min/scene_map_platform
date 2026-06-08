@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from app.models.auth import AuthUserSnapshot
+from app.models.imports import ImportJob, ImportJobItem
 from app.models.annotation import (
     AnnotationBatch,
     AnnotationBatchCondition,
@@ -16,6 +17,8 @@ from app.models.projects import (
     DataSource,
     DataSourceFieldSnapshot,
     Project,
+    ProjectCoverageCondition,
+    ProjectDataDisplayConfig,
     ProjectDisplayField,
     SceneCategoryPrimary,
     SceneCategorySecondary,
@@ -38,7 +41,11 @@ __all__ = [
     "BusinessCodeSequence",
     "DataSource",
     "DataSourceFieldSnapshot",
+    "ImportJob",
+    "ImportJobItem",
     "Project",
+    "ProjectCoverageCondition",
+    "ProjectDataDisplayConfig",
     "ProjectDisplayField",
     "SceneCategoryPrimary",
     "SceneCategorySecondary",

@@ -102,6 +102,27 @@ class RuntimeHealthStatus(StrEnum):
     STOPPED = "stopped"
 
 
+class ImportJobType(StrEnum):
+    SCENE_CATEGORY = "scene_category"
+    STANDARD_RULE = "standard_rule"
+
+
+class ImportJobStatus(StrEnum):
+    VALIDATING = "validating"
+    VALIDATION_REJECTED = "validation_rejected"
+    VALIDATION_ERROR = "validation_error"
+    VALIDATED = "validated"
+    RUNNING = "running"
+    PAUSED = "paused"
+    RESETTING = "resetting"
+    SUCCEEDED = "succeeded"
+    FAILED_RETRYABLE = "failed_retryable"
+    FAILED = "failed"
+    CANCELLING = "cancelling"
+    CANCELLED = "cancelled"
+    EXPIRED = "expired"
+
+
 class AuditOperationResult(StrEnum):
     SUCCESS = "success"
     FAILURE = "failure"
@@ -127,9 +148,8 @@ class AuditOperationType(StrEnum):
 class AuditTargetType(StrEnum):
     PROJECT = "project"
     SCENE_CATEGORY_PURPOSE = "scene_category_purpose"
-    SCENE_CATEGORY_IMPORT = "scene_category_import"
     STANDARD_RULE = "standard_rule"
-    STANDARD_RULE_IMPORT = "standard_rule_import"
+    IMPORT_JOB = "import_job"
     ANNOTATION_BATCH = "annotation_batch"
     ANNOTATION_TASK = "annotation_task"
     ANNOTATION_QUALITY = "annotation_quality"
@@ -277,6 +297,35 @@ RUNTIME_HEALTH_STATUS_OPTIONS = (
     EnumOption(RuntimeHealthStatus.STOPPED.value, "已停止"),
 )
 
+IMPORT_JOB_TYPE_OPTIONS = (
+    EnumOption(ImportJobType.SCENE_CATEGORY.value, "场景分类导入"),
+    EnumOption(ImportJobType.STANDARD_RULE.value, "标准规则导入"),
+)
+
+IMPORT_JOB_TYPE_LABELS = {
+    item.value: item.label for item in IMPORT_JOB_TYPE_OPTIONS
+}
+
+IMPORT_JOB_STATUS_OPTIONS = (
+    EnumOption(ImportJobStatus.VALIDATING.value, "校验中"),
+    EnumOption(ImportJobStatus.VALIDATED.value, "校验通过"),
+    EnumOption(ImportJobStatus.VALIDATION_REJECTED.value, "校验未通过"),
+    EnumOption(ImportJobStatus.VALIDATION_ERROR.value, "校验异常"),
+    EnumOption(ImportJobStatus.RUNNING.value, "写入中"),
+    EnumOption(ImportJobStatus.PAUSED.value, "已中断"),
+    EnumOption(ImportJobStatus.RESETTING.value, "取消写入中"),
+    EnumOption(ImportJobStatus.SUCCEEDED.value, "写入成功"),
+    EnumOption(ImportJobStatus.FAILED_RETRYABLE.value, "可重试失败"),
+    EnumOption(ImportJobStatus.FAILED.value, "失败"),
+    EnumOption(ImportJobStatus.CANCELLING.value, "取消中"),
+    EnumOption(ImportJobStatus.CANCELLED.value, "已取消"),
+    EnumOption(ImportJobStatus.EXPIRED.value, "已过期"),
+)
+
+IMPORT_JOB_STATUS_LABELS = {
+    item.value: item.label for item in IMPORT_JOB_STATUS_OPTIONS
+}
+
 AUDIT_OPERATION_RESULT_OPTIONS = (
     EnumOption(AuditOperationResult.SUCCESS.value, "成功"),
     EnumOption(AuditOperationResult.FAILURE.value, "失败"),
@@ -310,9 +359,8 @@ AUDIT_OPERATION_TYPE_LABELS = {
 AUDIT_TARGET_TYPE_OPTIONS = (
     EnumOption(AuditTargetType.PROJECT.value, "项目"),
     EnumOption(AuditTargetType.SCENE_CATEGORY_PURPOSE.value, "场景分类"),
-    EnumOption(AuditTargetType.SCENE_CATEGORY_IMPORT.value, "场景分类导入"),
     EnumOption(AuditTargetType.STANDARD_RULE.value, "标准规则"),
-    EnumOption(AuditTargetType.STANDARD_RULE_IMPORT.value, "标准规则导入"),
+    EnumOption(AuditTargetType.IMPORT_JOB.value, "导入任务"),
     EnumOption(AuditTargetType.ANNOTATION_BATCH.value, "标注批次"),
     EnumOption(AuditTargetType.ANNOTATION_TASK.value, "标注任务"),
     EnumOption(AuditTargetType.ANNOTATION_QUALITY.value, "标注质检"),

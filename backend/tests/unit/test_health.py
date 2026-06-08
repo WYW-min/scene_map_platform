@@ -73,6 +73,13 @@ def test_settings_reads_dependency_health_section() -> None:
                 "success_log_interval_seconds": 22,
                 "failure_log_interval_seconds": 33,
             },
+            "import_job_item_cleanup": {
+                "enabled": False,
+                "interval_seconds": 12,
+                "retain_days": 3,
+                "batch_job_limit": 4,
+                "item_count_threshold": 500,
+            },
         }
     )
 
@@ -83,6 +90,11 @@ def test_settings_reads_dependency_health_section() -> None:
     assert settings.dependency_health_check_initial_delay_seconds == 2
     assert settings.dependency_health_success_log_interval_seconds == 22
     assert settings.dependency_health_failure_log_interval_seconds == 33
+    assert settings.import_job_item_cleanup_enabled is False
+    assert settings.import_job_item_cleanup_interval_seconds == 12
+    assert settings.import_job_item_cleanup_retain_days == 3
+    assert settings.import_job_item_cleanup_batch_job_limit == 4
+    assert settings.import_job_item_cleanup_item_count_threshold == 500
 
 
 def test_periodic_dependency_health_uses_dependency_registry(monkeypatch) -> None:

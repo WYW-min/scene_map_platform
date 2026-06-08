@@ -1,11 +1,15 @@
 <script setup lang="ts">
 import ImportWorkflowModal from '../../components/import-workflow/ImportWorkflowModal.vue'
 import {
-  commitSceneCategoryImport,
   downloadSceneCategoryImportTemplate,
   validateSceneCategoryImportFile,
 } from '../../api/sceneCategories'
-import type { ImportCommitOutcome, ImportValidateResult } from '../../components/import-workflow/types'
+import { cancelImportJob, fetchImportJob, pauseImportJob, resetImportJobWrite, runImportJob } from '../../api/importJobs'
+import type {
+  ImportCommitOutcome,
+  ImportJobDetail,
+  ImportValidateResult,
+} from '../../components/import-workflow/types'
 
 defineProps<{
   open: boolean
@@ -17,20 +21,52 @@ const emit = defineEmits<{
   imported: []
 }>()
 
-async function validateFile(projectId: number, file: File): Promise<ImportValidateResult> {
-  const resp = await validateSceneCategoryImportFile(projectId, file)
+async function validateFile(
+  projectId: number,
+  file: File,
+  onProgress: (detail: ImportJobDetail) => void,
+): Promise<ImportValidateResult> {
+  return validateSceneCategoryImportFile(projectId, file, onProgress)
+}
+
+async function commitImport(
+  batchId: string,
+  _totalRows: number,
+  onProgress: (detail: ImportJobDetail) => void,
+): Promise<ImportCommitOutcome> {
+  const outcome = await runImportJob(batchId, onProgress)
+  return {
+    ...outcome,
+    summary: outcome.job ? formatCompletedCommitSummary(outcome.job) : outcome.summary,
+  }
+}
+
+async function cancelImport(batchId: string) {
+  await cancelImportJob(batchId)
+}
+
+async function pauseImport(batchId: string) {
+  const resp = await pauseImportJob(batchId)
   return resp.data
 }
 
-async function commitImport(batchId: string, totalRows: number): Promise<ImportCommitOutcome> {
-  const resp = await commitSceneCategoryImport(batchId)
-  if (resp.code !== 'OK') {
-    return { ok: false, message: resp.message }
-  }
-  return {
-    ok: true,
-    summary: `共 ${totalRows} 行，已写入 ${resp.data.created} 行`,
-  }
+async function resetImport(batchId: string, onProgress: (detail: ImportJobDetail) => void) {
+  const resp = await resetImportJobWrite(batchId, onProgress)
+  return resp.data
+}
+
+async function refreshImportStatus(batchId: string) {
+  const resp = await fetchImportJob(batchId)
+  return resp.data
+}
+
+function formatCommitProgressSummary(detail: ImportJobDetail) {
+  return `共 ${detail.total_rows} 行，已处理 ${detail.processed_rows} 行`
+}
+
+function formatCompletedCommitSummary(detail: ImportJobDetail) {
+  const created = Number(detail.result_summary.created || detail.succeeded_rows || 0)
+  return `共 ${detail.total_rows} 行，已写入 ${created} 行`
 }
 </script>
 
@@ -47,6 +83,12 @@ async function commitImport(batchId: string, totalRows: number): Promise<ImportC
     :download-template="downloadSceneCategoryImportTemplate"
     :validate-file="validateFile"
     :commit-import="commitImport"
+    :pause-import="pauseImport"
+    :reset-import="resetImport"
+    :refresh-import-status="refreshImportStatus"
+    :cancel-import="cancelImport"
+    :format-commit-progress-summary="formatCommitProgressSummary"
+    :format-completed-commit-summary="formatCompletedCommitSummary"
     @update:open="emit('update:open', $event)"
     @imported="emit('imported')"
   />

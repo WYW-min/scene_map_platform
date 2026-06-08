@@ -25,6 +25,8 @@ from app.models.projects import (
     DataSource,
     DataSourceFieldSnapshot,
     Project,
+    ProjectCoverageCondition,
+    ProjectDataDisplayConfig,
     ProjectDisplayField,
 )
 
@@ -54,6 +56,8 @@ def cleanup_annotation_projects() -> None:
             db.execute(delete(AuditOperationLog).where(AuditOperationLog.project_id.in_(project_ids)))
             db.execute(delete(DataSourceFieldSnapshot).where(DataSourceFieldSnapshot.project_id.in_(project_ids)))
             db.execute(delete(ProjectDisplayField).where(ProjectDisplayField.project_id.in_(project_ids)))
+            db.execute(delete(ProjectCoverageCondition).where(ProjectCoverageCondition.project_id.in_(project_ids)))
+            db.execute(delete(ProjectDataDisplayConfig).where(ProjectDataDisplayConfig.project_id.in_(project_ids)))
             db.execute(delete(AnnotationItem).where(AnnotationItem.project_id.in_(project_ids)))
             db.execute(delete(AnnotationResultOption).where(AnnotationResultOption.project_id.in_(project_ids)))
             db.execute(delete(DataSource).where(DataSource.project_id.in_(project_ids)))
@@ -90,7 +94,26 @@ def make_project_payload(name: str) -> dict:
         "start_date": "2026-05-01",
         "end_date": "2026-12-31",
         "description": "数据标注 API 自测项目",
-        "overview_group_field_name": "pred_usage",
+        "data_display_config": {
+            "display_modules": [
+                "overview_pie",
+                "batch_completion",
+                "batch_recognition_accuracy",
+                "batch_annotation_item_accuracy",
+            ],
+            "positive_result_codes": ["pass"],
+            "coverage_conditions": [
+                {
+                    "source_field_name": "print_count",
+                    "field_type": "int",
+                    "operator": "大于",
+                    "filter_value": "0",
+                    "filter_value_end": "",
+                    "logic_relation": "and",
+                    "sort_order": 1,
+                }
+            ],
+        },
         "data_source": {
             "source_type": "clickhouse",
             "source_name": "ODS_print_records",

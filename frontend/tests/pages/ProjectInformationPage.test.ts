@@ -44,6 +44,26 @@ const sampleProject: ProjectListItem = {
   start_date: '2026-05-01',
   end_date: '2026-12-31',
   description: '项目描述',
+  data_display_config: {
+    display_modules: [
+      'overview_pie',
+      'batch_completion',
+      'batch_recognition_accuracy',
+      'batch_annotation_item_accuracy',
+    ],
+    positive_result_codes: ['pass'],
+    coverage_conditions: [
+      {
+        source_field_name: 'device_id',
+        field_type: 'string',
+        operator: '不为空',
+        filter_value: '',
+        filter_value_end: '',
+        logic_relation: 'and',
+        sort_order: 1,
+      },
+    ],
+  },
   status: 'enabled',
   status_label: '启用',
   data_source_name: 'ODS_print_records',
@@ -101,11 +121,17 @@ const stubs = {
     emits: ['update:checked'],
     template: '<input type="checkbox" :checked="checked" @change="$emit(\'update:checked\', $event.target.checked)" />',
   },
+  'a-checkbox-group': {
+    props: ['value', 'options'],
+    emits: ['update:value', 'change'],
+    template: '<div><button v-for="option in options || []" :key="option.value" type="button" @click="$emit(\'update:value\', [option.value]); $emit(\'change\', [option.value])">{{ option.label }}</button></div>',
+  },
   'a-drawer': { props: ['open'], template: '<section v-if="open"><slot /></section>' },
   'a-empty': { props: ['description'], template: '<div>{{ description }}</div>' },
   'a-form': { template: '<form><slot /></form>' },
   'a-form-item': { template: '<label><slot /></label>' },
   'a-input': { props: ['value'], template: '<input :value="value" />' },
+  'a-input-number': { props: ['value'], template: '<input :value="value" />' },
   'a-modal': { props: ['open'], template: '<section v-if="open"><slot /></section>' },
   'a-pagination': { template: '<nav />' },
   'a-range-picker': { template: '<input />' },
@@ -127,6 +153,7 @@ const stubs = {
       </div>
     `,
   },
+  'a-select-option': { props: ['value'], template: '<option><slot /></option>' },
   'a-space': { template: '<div><slot /></div>' },
   'a-spin': { template: '<div><slot /></div>' },
   'a-table': {

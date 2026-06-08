@@ -1,4 +1,9 @@
-import { apiDownloadBlob, apiGet, apiPatch, apiPost, apiPostForm } from './client'
+import { apiGet, apiPatch, apiPost } from './client'
+import {
+  downloadImportTemplate,
+  runImportValidationJob,
+  runImportJob,
+} from './importJobs'
 import {
   ruleStatusOptions,
   ruleTypeOptions,
@@ -238,21 +243,31 @@ export async function deleteStandardRule(ruleId: number) {
 }
 
 export async function downloadStandardRuleImportTemplate(): Promise<Blob> {
-  return apiDownloadBlob('/api/v1/rules/import-template')
+  return downloadImportTemplate('standard_rule')
 }
 
 export async function validateStandardRuleImportRows(projectId: number, rows: StandardRuleImportRow[]) {
-  return apiPost<StandardRuleImportValidateResult>(`/api/v1/rules/import/validate?project_id=${projectId}`, { rows })
+  return apiPost<StandardRuleImportValidateResult>(`/api/v1/import-jobs/standard_rule/validate?project_id=${projectId}`, { rows })
 }
 
-export async function validateStandardRuleImportFile(projectId: number, file: File) {
-  const body = new FormData()
-  body.append('file', file)
-  return apiPostForm<StandardRuleImportValidateResult>(`/api/v1/rules/import/validate?project_id=${projectId}`, body)
+export async function validateStandardRuleImportFile(
+  projectId: number,
+  file: File,
+  onProgress?: Parameters<typeof runImportValidationJob>[3],
+) {
+  return runImportValidationJob('standard_rule', projectId, file, onProgress)
 }
 
 export async function commitStandardRuleImport(importBatchId: string) {
-  return apiPost<StandardRuleImportCommitResult>('/api/v1/rules/import/commit', {
-    import_batch_id: importBatchId,
-  })
+  const outcome = await runImportJob(importBatchId)
+  return {
+    code: outcome.ok ? 'OK' : 'IMPORT_JOB_FAILED',
+    message: outcome.message || '',
+    data: {
+      created_rules: Number(outcome.job?.result_summary.created_rules || 0),
+      created_items: Number(outcome.job?.result_summary.created_items || 0),
+      import_batch_id: importBatchId,
+    },
+    request_id: '',
+  }
 }

@@ -86,7 +86,7 @@ describe('standard rules api client', () => {
     ])
 
     const [url, options] = fetchMock.mock.calls[0]
-    expect(url).toBe('/api/v1/rules/import/validate?project_id=1')
+    expect(url).toBe('/api/v1/import-jobs/standard_rule/validate?project_id=1')
     expect(options.method).toBe('POST')
     expect(JSON.parse(String(options.body))).toMatchObject({
       rows: [{ rule_name: '物流规则', source_field_name: 'print_content' }],
@@ -94,13 +94,37 @@ describe('standard rules api client', () => {
   })
 
   it('uploads excel import file as multipart form data', async () => {
-    const fetchMock = mockFetch<StandardRuleImportValidateResult>({
-      valid: false,
+    const job = {
+      import_batch_id: 'batch-1',
+      job_code: 'batch-1',
+      import_type: 'standard_rule',
+      import_type_label: '标准规则导入',
+      project_id: 1,
+      source_filename: 'standard_rules.xlsx',
+      status: 'validated',
+      status_label: '校验通过',
+      total_rows: 1,
+      valid_rows: 1,
+      processed_rows: 0,
+      succeeded_rows: 0,
+      error_count: 0,
+      warning_count: 0,
+      progress_percent: 0,
+      message: '导入校验通过，等待写入',
       errors: [],
       warnings: [],
-      rows: [],
-      summary: { total: 0, valid: 0 },
+      summary: { total: 1, valid: 1, processed: 0, succeeded: 0 },
+      result_summary: {},
+    }
+    const fetchMock = vi.fn().mockResolvedValue({
+      json: vi.fn().mockResolvedValue({
+        code: 'OK',
+        message: 'success',
+        data: job,
+        request_id: 'test-request',
+      }),
     })
+    vi.stubGlobal('fetch', fetchMock)
     const file = new File(['xlsx'], 'standard_rules.xlsx', {
       type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
     })
@@ -108,7 +132,7 @@ describe('standard rules api client', () => {
     await validateStandardRuleImportFile(1, file)
 
     const [url, options] = fetchMock.mock.calls[0]
-    expect(url).toBe('/api/v1/rules/import/validate?project_id=1')
+    expect(url).toBe('/api/v1/import-jobs/standard_rule/validate-job?project_id=1')
     expect(options.method).toBe('POST')
     expect(options.credentials).toBe('include')
     expect(options.headers).toBeUndefined()
@@ -124,7 +148,7 @@ describe('standard rules api client', () => {
 
     await downloadStandardRuleImportTemplate()
 
-    expect(fetchMock).toHaveBeenCalledWith('/api/v1/rules/import-template', {
+    expect(fetchMock).toHaveBeenCalledWith('/api/v1/import-jobs/standard_rule/template', {
       credentials: 'include',
     })
   })

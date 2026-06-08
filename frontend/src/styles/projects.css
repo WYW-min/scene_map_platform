@@ -360,6 +360,69 @@
   margin-top: 10px;
 }
 
+.project-data-display-section .annotation-condition-editor {
+  max-width: 100%;
+}
+
+.project-data-display-section .annotation-condition-list {
+  background: #fbfcfd;
+}
+
+.project-data-display-section .annotation-condition-row {
+  grid-template-columns: 28px minmax(150px, 1fr) minmax(96px, 0.72fr) minmax(180px, 1.25fr) 74px;
+}
+
+.project-data-display-section .annotation-condition-field,
+.project-data-display-section .annotation-condition-value,
+.project-data-display-section .annotation-date-range-picker {
+  width: 100%;
+}
+
+.project-display-config-groups {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.project-display-config-group {
+  min-width: 0;
+}
+
+.project-display-config-group + .project-display-config-group {
+  padding-top: 18px;
+  border-top: 1px solid #eef2f6;
+}
+
+.project-display-config-group-title {
+  display: flex;
+  gap: 10px;
+  align-items: baseline;
+  margin-bottom: 12px;
+}
+
+.project-display-config-group-title strong {
+  color: var(--ink-1);
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.project-display-config-group-title span {
+  color: #8a96a8;
+  font-size: 13px;
+}
+
+.project-display-module-checks {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px 12px;
+}
+
+.project-display-module-checks .ant-checkbox-wrapper {
+  margin-inline-start: 0;
+  color: var(--ink-2);
+  font-size: 13px;
+}
+
 .config-control {
   min-width: 0;
 }
@@ -368,6 +431,11 @@
   margin-bottom: 8px;
   color: #7e8ea8;
   font-size: 13px;
+}
+
+.config-help.compact-help {
+  margin: 6px 0 0;
+  line-height: 18px;
 }
 
 .config-help.inline-help {

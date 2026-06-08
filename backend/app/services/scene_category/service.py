@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from collections.abc import Callable
+
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -33,7 +35,6 @@ from app.schemas.scene_categories import (
 from app.services.platform.audit_logs import AuditLogService, AuditRequestContext
 from app.services.business_codes import BusinessCodeService
 from app.services.imports import (
-    ImportBatchStore,
     build_excel_import_template,
     build_import_result,
     read_excel_import_frame,
@@ -45,13 +46,6 @@ from app.services.scene_category.import_columns import (
     IMPORT_HEADER_BY_FIELD,
     IMPORT_TEMPLATE_HEADERS,
 )
-
-
-_IMPORT_BATCH_STORE = ImportBatchStore[SceneCategoryImportRow]()
-
-
-def clear_scene_category_import_batches() -> None:
-    _IMPORT_BATCH_STORE.clear()
 
 
 class SceneCategoryService:
@@ -222,21 +216,6 @@ class SceneCategoryService:
         self.db.commit()
         return {"deleted": True}
 
-    def validate_import(self, rows: list[SceneCategoryImportRow], *, project_id: int) -> dict:
-        if len(rows) > SCENE_CATEGORY_IMPORT_MAX_ROWS:
-            raise SceneMapError(
-                "INVALID_PARAM",
-                f"单次导入最多支持 {SCENE_CATEGORY_IMPORT_MAX_ROWS} 行",
-            )
-        rows = [row.model_copy(update={"project_id": project_id}) for row in rows]
-        errors, warnings = self._validate_import_rows(rows)
-        if errors:
-            return self._import_result(valid=False, rows=rows, errors=errors, warnings=warnings)
-        import_batch_id = _IMPORT_BATCH_STORE.create(rows)
-        result = self._import_result(valid=True, rows=rows, errors=[], warnings=warnings)
-        result["import_batch_id"] = import_batch_id
-        return result
-
     @staticmethod
     def build_import_template() -> bytes:
         return build_excel_import_template(
@@ -247,32 +226,53 @@ class SceneCategoryService:
             note_second_col_width=72,
         )
 
-    def validate_import_file(self, *, content: bytes, filename: str, project_id: int) -> dict:
-        rows, parse_errors, raw_row_count = self._parse_import_file(
+    def prepare_import_rows(
+        self,
+        rows: list[SceneCategoryImportRow],
+        *,
+        project_id: int,
+        total_rows: int | None = None,
+        progress_callback: Callable[[int], None] | None = None,
+    ) -> tuple[dict, list[SceneCategoryImportRow]]:
+        if len(rows) > SCENE_CATEGORY_IMPORT_MAX_ROWS:
+            raise SceneMapError(
+                "INVALID_PARAM",
+                f"单次导入最多支持 {SCENE_CATEGORY_IMPORT_MAX_ROWS} 行",
+            )
+        prepared_rows = [row.model_copy(update={"project_id": project_id}) for row in rows]
+        errors, warnings = self._validate_import_rows(prepared_rows, progress_callback=progress_callback)
+        result = self._import_result(
+            valid=not errors,
+            rows=prepared_rows,
+            errors=errors,
+            warnings=warnings,
+            total_rows=total_rows,
+        )
+        return result, prepared_rows
+
+    def parse_import_file(
+        self,
+        *,
+        content: bytes,
+        filename: str,
+        project_id: int,
+    ) -> tuple[list[SceneCategoryImportRow], list[ImportErrorItem], int]:
+        return self._parse_import_file(
             content=content,
             filename=filename,
             project_id=project_id,
         )
-        if parse_errors:
-            return self._import_result(
-                valid=False,
-                rows=rows,
-                errors=parse_errors,
-                warnings=[],
-                total_rows=raw_row_count,
-            )
-        return self.validate_import(rows, project_id=project_id)
 
-    def commit_import(
+    def commit_import_rows(
         self,
-        import_batch_id: str,
+        rows: list[SceneCategoryImportRow],
         *,
         actor: ProjectActor,
+        import_job_code: str,
         request_context: AuditRequestContext | None = None,
+        progress_callback: Callable[[int], None] | None = None,
+        cancel_checker: Callable[[], None] | None = None,
     ) -> dict:
-        rows = _IMPORT_BATCH_STORE.get(import_batch_id)
-        if rows is None:
-            raise SceneMapError("NOT_FOUND", "导入批次不存在或已过期", status_code=404)
         errors, _warnings = self._validate_import_rows(rows)
         if errors:
             raise SceneMapError(
@@ -283,6 +283,8 @@ class SceneCategoryService:
         try:
             created = 0
             for row in rows:
+                if cancel_checker is not None:
+                    cancel_checker()
                 project = self._require_project(row.project_id)
                 level_1 = self._get_or_create_level_1(project, row, actor=actor)
                 level_2 = self._get_or_create_level_2(project, level_1.id, row, actor=actor)
@@ -298,30 +300,38 @@ class SceneCategoryService:
                     actor_name=actor.display_name,
                 )
                 created += 1
+                if progress_callback is not None:
+                    progress_callback(created)
+            if cancel_checker is not None:
+                cancel_checker()
             AuditLogService(self.db).record_operation(
                 module_code="information.scene",
                 module_name="信息配置-场景信息",
                 operation_code="scene.import",
                 operation_name="批量导入场景分类",
                 operation_type="import",
-                target_type="scene_category_import",
-                target_id=import_batch_id,
-                target_code=import_batch_id,
+                target_type="import_job",
+                target_id=import_job_code,
+                target_code=import_job_code,
                 target_name=f"场景分类导入 {created} 条",
                 actor_id=actor.user_id,
                 actor_name=actor.display_name,
                 actor_role_codes=actor.role_codes,
                 request_context=request_context,
             )
+            if cancel_checker is not None:
+                cancel_checker()
             self.db.commit()
         except IntegrityError as exc:
             self.db.rollback()
             raise SceneMapError("DUPLICATE", "导入数据包含重复场景分类") from exc
-        _IMPORT_BATCH_STORE.discard(import_batch_id)
-        return {"created": created, "import_batch_id": import_batch_id}
+        return {"created": created, "import_batch_id": import_job_code}
 
     def _validate_import_rows(
-        self, rows: list[SceneCategoryImportRow]
+        self,
+        rows: list[SceneCategoryImportRow],
+        *,
+        progress_callback: Callable[[int], None] | None = None,
     ) -> tuple[list[ImportErrorItem], list[ImportWarningItem]]:
         errors: list[ImportErrorItem] = []
         warnings: list[ImportWarningItem] = []
@@ -429,6 +439,8 @@ class SceneCategoryService:
                         message="同一二级分类下三级分类已存在",
                     )
                 )
+            if progress_callback is not None:
+                progress_callback(index)
         return errors, warnings
 
     @staticmethod

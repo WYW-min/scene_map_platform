@@ -2,6 +2,19 @@
   min-width: 0;
 }
 
+.annotation-page .module-welcome-header {
+  min-height: 92px;
+  padding: 16px 4px 10px;
+}
+
+.annotation-page .module-welcome-header h1 {
+  font-size: 26px;
+}
+
+.annotation-page .module-welcome-header p {
+  margin-top: 6px;
+}
+
 .annotation-tabs > .ant-tabs-nav {
   margin: 0;
   padding: 0 4px;

@@ -172,8 +172,16 @@ def test_mock_auth_api_permissions_match_final_iam_api_list() -> None:
 
     assert "button.information.project.status" in button_codes(snapshot)
     assert {"api.project.enable", "api.project.disable"}.issubset(api_codes(snapshot))
-    assert {"api.scene.import_validate", "api.scene.import_commit"}.issubset(api_codes(snapshot))
-    assert {"api.rule.import_validate", "api.rule.import_commit"}.issubset(api_codes(snapshot))
+    assert {
+        "api.import_job.template",
+        "api.import_job.validate",
+        "api.import_job.start",
+        "api.import_job.resume",
+        "api.import_job.pause",
+        "api.import_job.reset",
+        "api.import_job.cancel",
+        "api.import_job.detail",
+    }.issubset(api_codes(snapshot))
 
 
 def test_mock_auth_buttons_keep_application_menu_id() -> None:

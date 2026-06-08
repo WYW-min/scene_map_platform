@@ -24,6 +24,7 @@ import {
   type ProjectListItem,
   type ProjectSavePayload,
 } from '../api/projects'
+import type { AnnotationConditionPayload } from '../api/annotation'
 import { projectStatusOptions } from '../constants/enums'
 import {
   currentProject,
@@ -50,6 +51,16 @@ import {
   type FieldErrors,
 } from '../utils/formErrors'
 import { useActionGuard } from '../utils/useActionGuard'
+import { validateAnnotationCondition } from './annotation/conditionContract'
+import {
+  defaultDataDisplayModules,
+  ensureResultCode,
+  inferPositiveResultCodes,
+  makeEditableResultCode,
+  normalizeCoverageConditions,
+  toCoverageFieldOptions,
+  toPositiveResultOptions,
+} from './project-information/dataDisplayConfig'
 
 const rows = ref<ProjectListItem[]>([])
 const filterOptionRows = ref<ProjectListItem[]>([])
@@ -98,7 +109,9 @@ const projectForm = reactive<ProjectFormState>({
   sourceName: '',
   sourceTable: undefined,
   sourceDescription: '',
-  overviewGroupFieldName: '',
+  dataDisplayModules: defaultDataDisplayModules(),
+  positiveResultCodes: [],
+  coverageConditions: [],
   displayFieldRows: [],
   annotationRows: [],
   resultRows: [],
@@ -155,18 +168,8 @@ const fieldSelectOptions = computed(() =>
     }
   }),
 )
-const overviewGroupFieldOptions = computed(() =>
-  projectForm.displayFieldRows
-    .filter((item) => item.checked)
-    .map((item) => {
-      const label = cleanFieldDisplayName(item.display_alias, item.source_field_name)
-      return {
-        label,
-        title: fieldInfoText(item.source_field_name, item.field_type, item.default_label),
-        value: item.source_field_name,
-      }
-    }),
-)
+const coverageFieldOptions = computed(() => toCoverageFieldOptions(projectForm.displayFieldRows))
+const positiveResultOptions = computed(() => toPositiveResultOptions(projectForm.resultRows))
 const canCreateProject = computed(() => hasButton('button.information.project.create'))
 const canEditProject = computed(() => hasButton('button.information.project.edit'))
 const canChangeProjectStatus = computed(() => hasButton('button.information.project.status'))
@@ -253,10 +256,12 @@ function resetProjectForm() {
     sourceName: '',
     sourceTable: undefined,
     sourceDescription: '',
-    overviewGroupFieldName: '',
+    dataDisplayModules: defaultDataDisplayModules(),
+    positiveResultCodes: [],
+    coverageConditions: [],
     displayFieldRows: [],
     annotationRows: [{ row_id: nextRowId(), source_field_name: undefined, item_alias: '' }],
-    resultRows: [{ row_id: nextRowId(), result_name: '', result_code: undefined }],
+    resultRows: [{ row_id: nextRowId(), result_name: '', result_code: makeEditableResultCode() }],
   })
 }
 
@@ -300,7 +305,19 @@ async function openEditProject(record: ProjectListItem) {
       sourceName: item.data_source.source_name,
       sourceTable: item.data_source.source_table,
       sourceDescription: item.data_source.description,
-      overviewGroupFieldName: item.overview_group_field_name || '',
+      dataDisplayModules: item.data_display_config?.display_modules?.length
+        ? item.data_display_config.display_modules
+        : defaultDataDisplayModules(),
+      positiveResultCodes: item.data_display_config?.positive_result_codes ?? [],
+      coverageConditions: (item.data_display_config?.coverage_conditions ?? []).map((condition) => ({
+        source_field_name: condition.source_field_name,
+        field_type: condition.field_type,
+        operator: condition.operator,
+        filter_value: condition.filter_value,
+        filter_value_end: condition.filter_value_end,
+        logic_relation: condition.logic_relation,
+        sort_order: condition.sort_order,
+      })),
       annotationRows: item.annotation_items.map((row) => ({
         row_id: nextRowId(),
         source_field_name: row.source_field_name,
@@ -334,13 +351,13 @@ async function viewProject(record: ProjectListItem) {
 }
 
 async function handleSourceChange(sourceTable: string | undefined) {
-  clearFieldErrors(projectFormErrors, ['sourceTable', 'displayFields', 'annotationRows', 'resultRows'])
+  clearFieldErrors(projectFormErrors, ['sourceTable', 'displayFields', 'annotationRows', 'resultRows', 'dataDisplayConfig'])
   const source = dataSources.value.find((item) => item.source_table === sourceTable)
   projectForm.sourceType = source?.source_type ?? 'clickhouse'
   projectForm.sourceName = source?.source_name ?? ''
   projectForm.sourceTable = sourceTable
   projectForm.sourceDescription = source?.description ?? ''
-  projectForm.overviewGroupFieldName = ''
+  projectForm.coverageConditions = []
   projectForm.annotationRows = [{ row_id: nextRowId(), source_field_name: undefined, item_alias: '' }]
   await loadFieldsForSource(sourceTable)
 }
@@ -389,7 +406,7 @@ async function loadFieldsForSource(
     const selectedNames = new Set(selectedOrderedRows.map((item) => item.source_field_name))
     const unselectedRows = nextRows.filter((item) => !selectedNames.has(item.source_field_name))
     projectForm.displayFieldRows = [...selectedOrderedRows, ...unselectedRows]
-    syncOverviewGroupFieldSelection()
+    syncCoverageConditions()
   } finally {
     fieldsLoading.value = false
   }
@@ -449,14 +466,16 @@ function moveDisplayField(sourceName: string | null | undefined, targetName: str
   rows.splice(targetIndex, 0, moved)
 }
 
-function syncOverviewGroupFieldSelection() {
-  if (!projectForm.overviewGroupFieldName) return
-  const selected = projectForm.displayFieldRows.some(
-    (item) => item.checked && item.source_field_name === projectForm.overviewGroupFieldName,
+function syncCoverageConditions() {
+  const fieldNames = new Set(coverageFieldOptions.value.map((item) => item.source_field_name))
+  projectForm.coverageConditions = projectForm.coverageConditions.filter((item) =>
+    fieldNames.has(item.source_field_name),
   )
-  if (!selected) {
-    projectForm.overviewGroupFieldName = ''
-  }
+}
+
+function handleCoverageConditionsChange(conditions: AnnotationConditionPayload[]) {
+  clearFieldErrors(projectFormErrors, ['dataDisplayConfig'])
+  projectForm.coverageConditions = conditions
 }
 
 function addAnnotationRow() {
@@ -479,7 +498,7 @@ function addResultRow() {
   projectForm.resultRows.push({
     row_id: nextRowId(),
     result_name: '',
-    result_code: undefined,
+    result_code: makeEditableResultCode(),
   })
 }
 
@@ -487,6 +506,8 @@ function removeResultRow(rowId: number) {
   if (projectForm.resultRows.length <= 1) return
   clearFieldErrors(projectFormErrors, ['resultRows'])
   projectForm.resultRows = projectForm.resultRows.filter((item) => item.row_id !== rowId)
+  const validCodes = new Set(projectForm.resultRows.map((item) => item.result_code).filter(Boolean))
+  projectForm.positiveResultCodes = projectForm.positiveResultCodes.filter((item) => validCodes.has(item))
 }
 
 async function submitProject() {
@@ -537,11 +558,6 @@ function buildSavePayload(): ProjectSavePayload | null {
   if (projectForm.sourceTable && displayFields.length === 0) {
     errors.displayFields = '请至少勾选一个任务列表展示字段'
   }
-  const overviewGroupFieldName = projectForm.overviewGroupFieldName.trim()
-  if (overviewGroupFieldName && !displayFields.some((item) => item.source_field_name === overviewGroupFieldName)) {
-    feedback.warning('概览分组字段必须来自已勾选的任务列表展示字段', { scope: 'project-submit' })
-    return null
-  }
   const annotationRows = projectForm.annotationRows.filter((item) => item.source_field_name)
   if (projectForm.sourceTable && annotationRows.length === 0) {
     errors.annotationRows = '请至少配置一个标注项'
@@ -552,12 +568,32 @@ function buildSavePayload(): ProjectSavePayload | null {
     .map((item) => ({
       ...item,
       result_name: item.result_name.trim(),
+      result_code: ensureResultCode(item),
     }))
     .filter((item) => item.result_name)
   if (projectForm.sourceTable && resultRows.length === 0) {
     errors.resultRows = '请至少配置一个标注结果'
   } else if (hasDuplicates(resultRows.map((item) => item.result_name))) {
     errors.resultRows = '标注结果不能重复'
+  }
+  const resultCodes = new Set(resultRows.map((item) => item.result_code as string))
+  let positiveResultCodes = projectForm.positiveResultCodes.filter((item) => resultCodes.has(item))
+  if (projectForm.sourceTable && positiveResultCodes.length === 0) {
+    positiveResultCodes = inferPositiveResultCodes(resultRows)
+  }
+  if (projectForm.sourceTable && positiveResultCodes.length === 0) {
+    errors.dataDisplayConfig = '请至少选择一个准确结果定义'
+  }
+  const normalizedCoverageConditions = normalizeCoverageConditions(
+    projectForm.coverageConditions,
+    coverageFieldOptions.value,
+  )
+  const coverageFieldByName = new Map(coverageFieldOptions.value.map((item) => [item.source_field_name, item]))
+  const coverageError = normalizedCoverageConditions
+    .map((condition, index) => validateAnnotationCondition(condition, index, coverageFieldByName.get(condition.source_field_name)))
+    .find(Boolean)
+  if (coverageError) {
+    errors.dataDisplayConfig = coverageError
   }
   if (hasFieldErrors(errors)) {
     replaceFieldErrors(projectFormErrors, errors)
@@ -583,7 +619,13 @@ function buildSavePayload(): ProjectSavePayload | null {
     start_date: dateRange[0].format('YYYY-MM-DD'),
     end_date: dateRange[1].format('YYYY-MM-DD'),
     description: projectForm.description.trim(),
-    overview_group_field_name: overviewGroupFieldName,
+    data_display_config: {
+      display_modules: projectForm.dataDisplayModules.length
+        ? projectForm.dataDisplayModules
+        : defaultDataDisplayModules(),
+      positive_result_codes: positiveResultCodes,
+      coverage_conditions: normalizedCoverageConditions,
+    },
     data_source: {
       source_type: projectForm.sourceType,
       source_name: projectForm.sourceName || sourceTable,
@@ -826,7 +868,8 @@ function ownerOptionLabel(item: ApplicationUserOption) {
       :data-source-select-options="dataSourceSelectOptions"
       :owner-select-options="ownerSelectOptions"
       :field-select-options="fieldSelectOptions"
-      :overview-group-field-options="overviewGroupFieldOptions"
+      :coverage-field-options="coverageFieldOptions"
+      :positive-result-options="positiveResultOptions"
       :dragged-display-field-name="draggedDisplayFieldName"
       :display-field-drop-target-name="displayFieldDropTargetName"
       @ok="submitProject"
@@ -842,6 +885,7 @@ function ownerOptionLabel(item: ApplicationUserOption) {
       @remove-annotation="removeAnnotationRow"
       @add-result="addResultRow"
       @remove-result="removeResultRow"
+      @coverage-conditions-change="handleCoverageConditionsChange"
     />
 
     <ProjectDetailModal

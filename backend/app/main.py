@@ -17,12 +17,17 @@ from app.core.responses import api_response
 from app.core.runtime_instance import start_runtime_instance_task, stop_runtime_instance_task
 from app.routers import auth, health, session
 from app.routers import v1
+from app.services.import_job.cleanup import (
+    start_import_job_item_cleanup_task,
+    stop_import_job_item_cleanup_task,
+)
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     runtime_instance_task = None
     health_task = None
+    import_job_item_cleanup_task = None
     startup_completed = False
     try:
         logger.bind(service=settings.scene_map_process_name).info("service startup started")
@@ -35,6 +40,7 @@ async def lifespan(app: FastAPI):
             raise
         runtime_instance_task = await start_runtime_instance_task()
         health_task = await start_dependency_health_task()
+        import_job_item_cleanup_task = await start_import_job_item_cleanup_task()
         startup_completed = True
         logger.bind(service=settings.scene_map_process_name).success("service startup completed")
         yield
@@ -44,10 +50,16 @@ async def lifespan(app: FastAPI):
             logger.bind(service=settings.scene_map_process_name).exception("service lifecycle failed")
         raise
     finally:
-        if startup_completed or runtime_instance_task is not None or health_task is not None:
+        if (
+            startup_completed
+            or runtime_instance_task is not None
+            or health_task is not None
+            or import_job_item_cleanup_task is not None
+        ):
             logger.bind(service=settings.scene_map_process_name).info(
                 "service shutdown cleanup started"
             )
+            await stop_import_job_item_cleanup_task(import_job_item_cleanup_task)
             await stop_dependency_health_task(health_task)
             await stop_runtime_instance_task(runtime_instance_task)
             logger.bind(service=settings.scene_map_process_name).success(

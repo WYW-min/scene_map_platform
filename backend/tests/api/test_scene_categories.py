@@ -3,6 +3,7 @@ from __future__ import annotations
 from datetime import timedelta
 from io import BytesIO
 import re
+from time import sleep
 from uuid import uuid4
 
 from fastapi.testclient import TestClient
@@ -26,7 +27,7 @@ from app.models.projects import (
     SceneCategoryTertiary,
 )
 from app.models.auth import AuthUserSnapshot
-from app.services.scene_category import clear_scene_category_import_batches
+from app.services.import_job import clear_import_jobs
 
 PROJECT_PREFIX = "场景自测项目-"
 IMPORT_TEMPLATE_HEADERS = [
@@ -92,13 +93,13 @@ def cleanup_scene_projects() -> None:
 
 def setup_function() -> None:
     session_store.clear()
-    clear_scene_category_import_batches()
+    clear_import_jobs()
     cleanup_scene_projects()
 
 
 def teardown_function() -> None:
     session_store.clear()
-    clear_scene_category_import_batches()
+    clear_import_jobs()
     cleanup_scene_projects()
 
 
@@ -197,6 +198,19 @@ def build_import_workbook(rows: list[list[str]], headers: list[str] | None = Non
     buffer = BytesIO()
     workbook.save(buffer)
     return buffer.getvalue()
+
+
+def wait_import_job(client: TestClient, import_batch_id: str) -> dict:
+    start_resp = client.post(f"/api/v1/import-jobs/{import_batch_id}/start")
+    assert start_resp.status_code == 200
+    for _ in range(60):
+        detail_resp = client.get(f"/api/v1/import-jobs/{import_batch_id}")
+        assert detail_resp.status_code == 200
+        detail = detail_resp.json()["data"]
+        if detail["status"] not in {"running", "cancelling"}:
+            return detail
+        sleep(0.1)
+    raise AssertionError("导入任务未在预期时间内完成")
 
 
 def test_scene_category_list_candidates_and_filters() -> None:
@@ -500,7 +514,7 @@ def test_import_validation_blocks_existing_level_3_without_writing() -> None:
     create_scene_category(client, project["id"])
 
     resp = client.post(
-        "/api/v1/scene-categories/import/validate",
+        "/api/v1/import-jobs/scene_category/validate",
         params={"project_id": project["id"]},
         json={
             "rows": [
@@ -533,11 +547,11 @@ def test_import_validation_blocks_existing_level_3_without_writing() -> None:
 def test_import_template_downloads_excel_with_business_headers() -> None:
     client = logged_in_client()
 
-    resp = client.get("/api/v1/scene-categories/import-template")
+    resp = client.get("/api/v1/import-jobs/scene_category/template")
 
     assert resp.status_code == 200
     assert resp.headers["content-type"] == "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
-    assert "scene_categories_template.xlsx" in resp.headers["content-disposition"]
+    assert "scene_category_import_template.xlsx" in resp.headers["content-disposition"]
     workbook = load_workbook(BytesIO(resp.content), read_only=True)
     sheet = workbook["场景分类导入"]
     headers = [sheet.cell(row=1, column=index).value for index in range(1, len(IMPORT_TEMPLATE_HEADERS) + 1)]
@@ -577,7 +591,7 @@ def test_import_validate_and_commit_excel_file_create_categories() -> None:
     )
 
     validate_resp = client.post(
-        "/api/v1/scene-categories/import/validate",
+        "/api/v1/import-jobs/scene_category/validate",
         params={"project_id": project["id"]},
         files={
             "file": (
@@ -595,12 +609,9 @@ def test_import_validate_and_commit_excel_file_create_categories() -> None:
     assert validate_body["data"]["summary"] == {"total": 2, "valid": 2}
     assert validate_body["data"]["warnings"][0]["field"] == "一级分类定义"
 
-    commit_resp = client.post(
-        "/api/v1/scene-categories/import/commit",
-        json={"import_batch_id": validate_body["data"]["import_batch_id"]},
-    )
-    assert commit_resp.status_code == 200
-    assert commit_resp.json()["data"]["created"] == 2
+    commit_detail = wait_import_job(client, validate_body["data"]["import_batch_id"])
+    assert commit_detail["status"] == "succeeded"
+    assert commit_detail["result_summary"]["created"] == 2
 
     list_resp = client.get(
         "/api/v1/scene-categories",
@@ -615,7 +626,7 @@ def test_import_excel_validation_reports_template_and_row_errors() -> None:
     create_scene_category(client, project["id"])
 
     missing_header_resp = client.post(
-        "/api/v1/scene-categories/import/validate",
+        "/api/v1/import-jobs/scene_category/validate",
         params={"project_id": project["id"]},
         files={
             "file": (
@@ -630,7 +641,7 @@ def test_import_excel_validation_reports_template_and_row_errors() -> None:
     assert missing_header_resp.json()["data"]["errors"][0]["field"] == "模板"
 
     duplicate_path_resp = client.post(
-        "/api/v1/scene-categories/import/validate",
+        "/api/v1/import-jobs/scene_category/validate",
         params={"project_id": project["id"]},
         files={
             "file": (
@@ -675,7 +686,7 @@ def test_import_excel_validation_summary_counts_row_level_valid_items() -> None:
     )
 
     resp = client.post(
-        "/api/v1/scene-categories/import/validate",
+        "/api/v1/import-jobs/scene_category/validate",
         params={"project_id": project["id"]},
         files={
             "file": (
@@ -756,7 +767,7 @@ def test_import_excel_validation_reports_all_errors_sorted_by_row_and_field() ->
     project = create_project(client)
 
     resp = client.post(
-        "/api/v1/scene-categories/import/validate",
+        "/api/v1/import-jobs/scene_category/validate",
         params={"project_id": project["id"]},
         files={
             "file": (
@@ -835,7 +846,7 @@ def test_import_validation_requires_business_fields_and_limits_lengths() -> None
     project = create_project(client)
 
     required_resp = client.post(
-        "/api/v1/scene-categories/import/validate",
+        "/api/v1/import-jobs/scene_category/validate",
         params={"project_id": project["id"]},
         json={
             "rows": [
@@ -875,7 +886,7 @@ def test_import_validation_requires_business_fields_and_limits_lengths() -> None
     ]
 
     long_resp = client.post(
-        "/api/v1/scene-categories/import/validate",
+        "/api/v1/import-jobs/scene_category/validate",
         params={"project_id": project["id"]},
         json={
             "rows": [
@@ -928,7 +939,7 @@ def test_import_validation_reports_all_duplicate_path_rows() -> None:
     ]
 
     resp = client.post(
-        "/api/v1/scene-categories/import/validate",
+        "/api/v1/import-jobs/scene_category/validate",
         params={"project_id": project["id"]},
         json={"rows": rows},
     )
@@ -956,7 +967,7 @@ def test_import_validation_rejects_too_many_rows() -> None:
     }
 
     resp = client.post(
-        "/api/v1/scene-categories/import/validate",
+        "/api/v1/import-jobs/scene_category/validate",
         params={"project_id": project["id"]},
         json={"rows": [row] * 2001},
     )
@@ -995,7 +1006,7 @@ def test_import_validate_and_commit_create_categories() -> None:
     ]
 
     validate_resp = client.post(
-        "/api/v1/scene-categories/import/validate",
+        "/api/v1/import-jobs/scene_category/validate",
         params={"project_id": project["id"]},
         json={"rows": rows},
     )
@@ -1007,12 +1018,9 @@ def test_import_validate_and_commit_create_categories() -> None:
     assert validate_body["data"]["summary"]["valid"] == 2
     assert validate_body["data"]["warnings"]
 
-    commit_resp = client.post(
-        "/api/v1/scene-categories/import/commit",
-        json={"import_batch_id": validate_body["data"]["import_batch_id"]},
-    )
-    assert commit_resp.status_code == 200
-    assert commit_resp.json()["data"]["created"] == 2
+    commit_detail = wait_import_job(client, validate_body["data"]["import_batch_id"])
+    assert commit_detail["status"] == "succeeded"
+    assert commit_detail["result_summary"]["created"] == 2
 
     list_resp = client.get(
         "/api/v1/scene-categories",

@@ -44,6 +44,7 @@ from app.services.platform.audit_failures import AuditOperation, record_failure_
 from app.services.platform.audit_logs import AuditLogService, AuditRequestContext
 from app.services.business_codes import BusinessCodeService
 from app.services.project.audit import project_audit_target
+from app.services.project.display_config import ProjectDataDisplayConfigService
 from app.services.project.errors import project_integrity_constraint_name, project_integrity_message
 from app.services.project.types import ProjectActor
 
@@ -57,6 +58,7 @@ class ProjectService:
         self.db = db
         self.repo = ProjectRepository(db)
         self.data_source_provider = data_source_provider or get_data_source_provider()
+        self.data_display_configs = ProjectDataDisplayConfigService()
 
     def list_data_sources(self) -> list[DataSourceOption]:
         return [DataSourceOption(**item) for item in self.data_source_provider.list_data_sources()]
@@ -149,7 +151,6 @@ class ProjectService:
                 start_date=payload.start_date,
                 end_date=payload.end_date,
                 description=payload.description.strip(),
-                overview_group_field_name=payload.overview_group_field_name.strip(),
                 status=ProjectStatus.ENABLED.value,
                 is_deleted=False,
                 created_by_id=actor.user_id,
@@ -233,7 +234,6 @@ class ProjectService:
             project.start_date = payload.start_date
             project.end_date = payload.end_date
             project.description = payload.description.strip()
-            project.overview_group_field_name = payload.overview_group_field_name.strip()
             self._touch_project(project, actor)
             data_source = self._upsert_config(project, payload, source_fields)
             self._record_project_audit(
@@ -506,6 +506,16 @@ class ProjectService:
             annotation_items=annotation_items,
             result_options=result_options,
         )
+        normalized_config = self.data_display_configs.normalize_payload(
+            payload.data_display_config,
+            display_fields=display_fields,
+            result_options=result_options,
+        )
+        self.repo.replace_data_display_config(
+            project_id=project.id,
+            config=self.data_display_configs.to_config_model(normalized_config),
+            coverage_conditions=self.data_display_configs.to_condition_models(normalized_config),
+        )
         return source
 
     def _validate_project_payload(
@@ -519,10 +529,6 @@ class ProjectService:
             raise SceneMapError("CONFIG_MISSING", "依赖数据源字段列表为空")
         self._validate_field_rows(payload.display_fields, known_fields, "任务列表展示字段")
         self._validate_field_rows(payload.annotation_items, known_fields, "标注项")
-        display_field_names = {item.source_field_name.strip() for item in payload.display_fields}
-        overview_group_field_name = payload.overview_group_field_name.strip()
-        if overview_group_field_name and overview_group_field_name not in display_field_names:
-            raise SceneMapError("INVALID_PARAM", "概览分组字段必须来自任务列表展示字段")
         result_names = [item.result_name.strip() for item in payload.result_options]
         duplicate_result_names = [name for name, count in Counter(result_names).items() if count > 1]
         if duplicate_result_names:
@@ -611,6 +617,8 @@ class ProjectService:
 
     def _to_list_item(self, project: ProjectModel) -> ProjectListItem:
         data_source = self.repo.get_data_source(project.id)
+        display_fields = self.repo.list_display_fields(project.id)
+        result_options = self.repo.list_result_options(project.id)
         return ProjectListItem(
             id=project.id,
             project_code=project.project_code,
@@ -620,14 +628,19 @@ class ProjectService:
             start_date=project.start_date,
             end_date=project.end_date,
             description=project.description,
-            overview_group_field_name=project.overview_group_field_name,
+            data_display_config=self.data_display_configs.to_schema(
+                config=self.repo.get_data_display_config(project.id),
+                coverage_conditions=self.repo.list_coverage_conditions(project.id),
+                display_fields=display_fields,
+                result_options=result_options,
+            ),
             status=project.status,
             status_label=PROJECT_STATUS_LABELS.get(project.status, project.status),
             data_source_name=data_source.source_name if data_source else None,
             data_source_table=data_source.source_table if data_source else None,
-            display_field_count=len(self.repo.list_display_fields(project.id)),
+            display_field_count=len(display_fields),
             annotation_item_count=len(self.repo.list_annotation_items(project.id)),
-            result_option_count=len(self.repo.list_result_options(project.id)),
+            result_option_count=len(result_options),
             created_by_id=project.created_by_id,
             created_by=project.created_by,
             created_at=project.created_at,
@@ -638,6 +651,9 @@ class ProjectService:
 
     def _to_detail(self, project: ProjectModel, data_source: DataSourceModel) -> ProjectDetail:
         base = self._to_list_item(project).model_dump()
+        display_fields = self.repo.list_display_fields(project.id)
+        annotation_items = self.repo.list_annotation_items(project.id)
+        result_options = self.repo.list_result_options(project.id)
         return ProjectDetail(
             **base,
             data_source=ProjectDataSource(
@@ -655,7 +671,7 @@ class ProjectService:
                     display_alias=clean_field_display_name(item.display_alias, item.source_field_name),
                     sort_order=item.sort_order,
                 )
-                for item in self.repo.list_display_fields(project.id)
+                for item in display_fields
             ],
             annotation_items=[
                 AnnotationItem(
@@ -665,7 +681,7 @@ class ProjectService:
                     item_alias=clean_field_display_name(item.item_alias, item.source_field_name),
                     sort_order=item.sort_order,
                 )
-                for item in self.repo.list_annotation_items(project.id)
+                for item in annotation_items
             ],
             result_options=[
                 AnnotationResultOption(
@@ -674,6 +690,6 @@ class ProjectService:
                     result_code=item.result_code,
                     sort_order=item.sort_order,
                 )
-                for item in self.repo.list_result_options(project.id)
+                for item in result_options
             ],
         )

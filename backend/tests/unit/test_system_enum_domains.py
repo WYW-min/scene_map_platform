@@ -14,6 +14,8 @@ from app.domains.enums import (
     AUDIT_OPERATION_RESULT_OPTIONS,
     AUDIT_OPERATION_TYPE_OPTIONS,
     AUDIT_TARGET_TYPE_OPTIONS,
+    IMPORT_JOB_STATUS_OPTIONS,
+    IMPORT_JOB_TYPE_OPTIONS,
 )
 
 
@@ -46,8 +48,19 @@ def test_annotation_and_audit_enum_options_match_seed_migration() -> None:
     )
     assert dict_items["audit_operation_result"] == _option_values(AUDIT_OPERATION_RESULT_OPTIONS)
     assert dict_items["audit_operation_type"] == _option_values(AUDIT_OPERATION_TYPE_OPTIONS)
-    assert dict_items["audit_target_type"] == _option_values(AUDIT_TARGET_TYPE_OPTIONS)
+    latest_migration = _load_migration("20260605_001_add_import_job_tables.py")
+    latest_dict_items = {
+        dict_code: {item_value for item_value, *_rest in items}
+        for dict_code, _dict_name, _description, items in latest_migration.DICT_TYPES
+    }
+    assert (
+        dict_items["audit_target_type"]
+        - {"scene_category_import", "standard_rule_import"}
+        | {"import_job"}
+    ) == _option_values(AUDIT_TARGET_TYPE_OPTIONS)
     assert dict_items["audit_module_code"] == _option_values(AUDIT_MODULE_CODE_OPTIONS)
+    assert latest_dict_items["import_job_type"] == _option_values(IMPORT_JOB_TYPE_OPTIONS)
+    assert latest_dict_items["import_job_status"] == _option_values(IMPORT_JOB_STATUS_OPTIONS)
 
 
 def _option_values(options) -> set[str]:

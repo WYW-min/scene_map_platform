@@ -51,6 +51,21 @@ class Settings(BaseModel):
     runtime_instance_stale_after_seconds: int = Field(
         default=90, validation_alias="RUNTIME_INSTANCE_STALE_AFTER_SECONDS"
     )
+    import_job_item_cleanup_enabled: bool = Field(
+        default=True, validation_alias="IMPORT_JOB_ITEM_CLEANUP_ENABLED"
+    )
+    import_job_item_cleanup_interval_seconds: int = Field(
+        default=3600, ge=1, validation_alias="IMPORT_JOB_ITEM_CLEANUP_INTERVAL_SECONDS"
+    )
+    import_job_item_cleanup_retain_days: int = Field(
+        default=7, ge=0, validation_alias="IMPORT_JOB_ITEM_CLEANUP_RETAIN_DAYS"
+    )
+    import_job_item_cleanup_batch_job_limit: int = Field(
+        default=50, ge=1, validation_alias="IMPORT_JOB_ITEM_CLEANUP_BATCH_JOB_LIMIT"
+    )
+    import_job_item_cleanup_item_count_threshold: int = Field(
+        default=1_000_000, ge=0, validation_alias="IMPORT_JOB_ITEM_CLEANUP_ITEM_COUNT_THRESHOLD"
+    )
 
     mysql_host: str = Field(default="127.0.0.1", validation_alias="MYSQL_HOST")
     mysql_port: int = Field(default=3306, validation_alias="MYSQL_PORT")
@@ -176,6 +191,21 @@ def _settings_input_from_provider_config(payload: dict) -> dict[str, object]:
         ),
         "RUNTIME_INSTANCE_STALE_AFTER_SECONDS": _nested_get(
             payload, "runtime_instance.stale_after_seconds", 90
+        ),
+        "IMPORT_JOB_ITEM_CLEANUP_ENABLED": _nested_get(
+            payload, "import_job_item_cleanup.enabled", True
+        ),
+        "IMPORT_JOB_ITEM_CLEANUP_INTERVAL_SECONDS": _nested_get(
+            payload, "import_job_item_cleanup.interval_seconds", 3600
+        ),
+        "IMPORT_JOB_ITEM_CLEANUP_RETAIN_DAYS": _nested_get(
+            payload, "import_job_item_cleanup.retain_days", 7
+        ),
+        "IMPORT_JOB_ITEM_CLEANUP_BATCH_JOB_LIMIT": _nested_get(
+            payload, "import_job_item_cleanup.batch_job_limit", 50
+        ),
+        "IMPORT_JOB_ITEM_CLEANUP_ITEM_COUNT_THRESHOLD": _nested_get(
+            payload, "import_job_item_cleanup.item_count_threshold", 1_000_000
         ),
         "MYSQL_HOST": _nested_get(payload, "mysql.host", "127.0.0.1"),
         "MYSQL_PORT": _nested_get(payload, "mysql.port", 3306),

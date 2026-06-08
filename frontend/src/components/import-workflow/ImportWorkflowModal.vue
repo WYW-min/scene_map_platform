@@ -5,11 +5,12 @@ import {
   DownOutlined,
   FileExcelTwoTone,
   LoadingOutlined,
+  SyncOutlined,
   UpOutlined,
   UploadOutlined,
 } from '@ant-design/icons-vue'
 import { useImportWorkflow } from './useImportWorkflow'
-import type { ImportCommitOutcome, ImportValidateResult } from './types'
+import type { ImportCommitOutcome, ImportJobDetail, ImportValidateResult } from './types'
 
 const props = withDefaults(defineProps<{
   open: boolean
@@ -22,9 +23,26 @@ const props = withDefaults(defineProps<{
   missingProjectMessage: string
   uploadFallbackName?: string
   downloadTemplate: () => Promise<Blob>
-  validateFile: (projectId: number, file: File) => Promise<ImportValidateResult>
-  commitImport: (batchId: string, totalRows: number) => Promise<ImportCommitOutcome>
+  validateFile: (
+    projectId: number,
+    file: File,
+    onProgress: (detail: ImportJobDetail) => void,
+  ) => Promise<ImportValidateResult>
+  commitImport: (
+    batchId: string,
+    totalRows: number,
+    onProgress: (detail: ImportJobDetail) => void,
+  ) => Promise<ImportCommitOutcome>
+  pauseImport?: (batchId: string) => Promise<ImportJobDetail | void>
+  resetImport?: (
+    batchId: string,
+    onProgress: (detail: ImportJobDetail) => void,
+  ) => Promise<ImportJobDetail | void>
+  refreshImportStatus?: (batchId: string) => Promise<ImportJobDetail>
+  cancelImport?: (batchId: string) => Promise<void>
   formatPendingCommitSummary?: (totalRows: number) => string
+  formatCommitProgressSummary?: (detail: ImportJobDetail, totalRows: number) => string
+  formatCompletedCommitSummary?: (detail: ImportJobDetail, totalRows: number) => string
 }>(), {
   width: '920px',
   uploadFallbackName: '未选择文件',
@@ -43,7 +61,13 @@ const workflow = useImportWorkflow({
   downloadTemplate: props.downloadTemplate,
   validateFile: props.validateFile,
   commitImport: props.commitImport,
+  pauseImport: props.pauseImport,
+  resetImport: props.resetImport,
+  refreshImportStatus: props.refreshImportStatus,
+  cancelImport: props.cancelImport,
   formatPendingCommitSummary: props.formatPendingCommitSummary,
+  formatCommitProgressSummary: props.formatCommitProgressSummary,
+  formatCompletedCommitSummary: props.formatCompletedCommitSummary,
   onImported: () => emit('imported'),
   close: () => emit('update:open', false),
 })
@@ -54,6 +78,14 @@ const issueColumns = [
   { title: '字段', dataIndex: 'field', key: 'field', width: 150 },
   { title: '说明', dataIndex: 'message', key: 'message' },
 ]
+
+function handleOpenChange(nextOpen: boolean) {
+  if (nextOpen) {
+    emit('update:open', true)
+    return
+  }
+  void workflow.requestClose()
+}
 </script>
 
 <template>
@@ -62,10 +94,10 @@ const issueColumns = [
     :width="width"
     :title="title"
     wrap-class-name="scene-import-modal-wrap"
-    :closable="!workflow.busy.value"
+    :closable="true"
     :footer="null"
-    :mask-closable="!workflow.busy.value"
-    @update:open="emit('update:open', $event)"
+    :mask-closable="true"
+    @update:open="handleOpenChange"
   >
     <a-steps :current="workflow.step.value" size="small" class="import-steps">
       <a-step title="上传文件" description="下载模板并上传" />
@@ -110,15 +142,47 @@ const issueColumns = [
         <LoadingOutlined v-if="workflow.validating.value" class="import-checking-icon" />
         <strong>{{ workflow.file.value?.name || uploadFallbackName }}</strong>
         <span>{{ workflow.summary.value }}</span>
+        <div
+          v-if="workflow.validationProgressVisible.value"
+          class="import-validation-progress"
+        >
+          <div
+            class="import-validation-progress-bar"
+            :style="{ width: `${workflow.validationProgressPercent.value}%` }"
+          />
+        </div>
       </div>
     </div>
 
     <div v-else class="import-commit-panel">
-      <div class="import-ready-card compact passed" :class="{ checking: workflow.committing.value }">
-        <span class="import-result-badge">{{ workflow.commitStatus.value }}</span>
-        <LoadingOutlined v-if="workflow.committing.value" class="import-checking-icon" />
+      <div class="import-ready-card compact" :class="workflow.commitCardClass.value">
+        <div class="import-status-row">
+          <span class="import-result-badge">{{ workflow.commitStatus.value }}</span>
+          <a-button
+            v-if="workflow.commitStatusRefreshVisible.value"
+            class="import-status-refresh-button"
+            shape="circle"
+            size="small"
+            :loading="workflow.refreshingCommitStatus.value"
+            title="刷新导入状态"
+            @click="workflow.refreshCommitStatus"
+          >
+            <template #icon><SyncOutlined /></template>
+          </a-button>
+        </div>
+        <LoadingOutlined
+          v-if="workflow.commitActivityVisible.value"
+          class="import-checking-icon import-commit-spinner"
+          :class="{ paused: workflow.commitActivityPaused.value }"
+        />
         <strong>{{ workflow.file.value?.name || uploadFallbackName }}</strong>
         <span>{{ workflow.commitSummary.value }}</span>
+        <div
+          v-if="workflow.commitProgressVisible.value"
+          class="import-commit-progress"
+        >
+          <div class="import-commit-progress-bar" :style="{ width: `${workflow.commitProgressPercent.value}%` }" />
+        </div>
       </div>
     </div>
 
@@ -172,19 +236,33 @@ const issueColumns = [
     </div>
 
     <div class="import-footer-row">
-      <a-button v-if="!workflow.committed.value" :disabled="workflow.busy.value" @click="emit('update:open', false)">
-        取消
-      </a-button>
       <a-button
         v-if="!workflow.committed.value"
-        :disabled="workflow.step.value === 0 || workflow.busy.value"
+        :loading="workflow.cancelLoading.value"
+        :disabled="workflow.cancelDisabled.value"
+        @click="workflow.requestCancel"
+      >
+        {{ workflow.cancelText.value }}
+      </a-button>
+      <a-button
+        v-if="!workflow.committed.value && !workflow.transferControlVisible.value"
+        :disabled="workflow.previousDisabled.value"
         @click="workflow.previousStep"
       >
         上一步
       </a-button>
       <a-button
+        v-if="workflow.transferControlVisible.value"
+        class="import-transfer-control-button"
+        :loading="workflow.transferControlLoading.value"
+        :disabled="workflow.transferControlDisabled.value"
+        @click="workflow.pauseOrResumeImport"
+      >
+        {{ workflow.transferControlText.value }}
+      </a-button>
+      <a-button
         type="primary"
-        :loading="workflow.step.value <= 1 ? workflow.validating.value : workflow.committing.value"
+        :loading="workflow.primaryLoading.value"
         :disabled="workflow.primaryDisabled.value"
         @click="workflow.nextStep"
       >

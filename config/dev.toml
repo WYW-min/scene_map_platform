@@ -53,6 +53,18 @@ enabled = true
 heartbeat_interval_seconds = 30
 stale_after_seconds = 90
 
+[runtime.import_job_item_cleanup]
+# enabled: 是否启用通用导入任务明细暂存数据的后台清理。
+enabled = true
+# interval_seconds: 每轮清理完成后等待的秒数；清理耗时不计入该等待时间。
+interval_seconds = 3600
+# retain_days: 终态导入任务明细保留天数，超过后按整 job 清理 scm_import_job_item。
+retain_days = 7
+# batch_job_limit: 每轮最多清理的导入任务数，避免长事务和大范围锁等待。
+batch_job_limit = 50
+# item_count_threshold: scm_import_job_item 总行数兜底阈值；0 表示关闭该触发条件。
+item_count_threshold = 1000000
+
 [runtime.clickhouse]
 host = "10.100.16.2"
 port = 8123

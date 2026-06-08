@@ -1,11 +1,15 @@
 <script setup lang="ts">
 import ImportWorkflowModal from '../../components/import-workflow/ImportWorkflowModal.vue'
 import {
-  commitStandardRuleImport,
   downloadStandardRuleImportTemplate,
   validateStandardRuleImportFile,
 } from '../../api/standardRules'
-import type { ImportCommitOutcome, ImportValidateResult } from '../../components/import-workflow/types'
+import { cancelImportJob, fetchImportJob, pauseImportJob, resetImportJobWrite, runImportJob } from '../../api/importJobs'
+import type {
+  ImportCommitOutcome,
+  ImportJobDetail,
+  ImportValidateResult,
+} from '../../components/import-workflow/types'
 
 defineProps<{
   open: boolean
@@ -17,24 +21,57 @@ const emit = defineEmits<{
   imported: []
 }>()
 
-async function validateFile(projectId: number, file: File): Promise<ImportValidateResult> {
-  const resp = await validateStandardRuleImportFile(projectId, file)
+async function validateFile(
+  projectId: number,
+  file: File,
+  onProgress: (detail: ImportJobDetail) => void,
+): Promise<ImportValidateResult> {
+  return validateStandardRuleImportFile(projectId, file, onProgress)
+}
+
+async function commitImport(
+  batchId: string,
+  _totalRows: number,
+  onProgress: (detail: ImportJobDetail) => void,
+): Promise<ImportCommitOutcome> {
+  const outcome = await runImportJob(batchId, onProgress)
+  return {
+    ...outcome,
+    summary: outcome.job ? formatCompletedCommitSummary(outcome.job) : outcome.summary,
+  }
+}
+
+async function cancelImport(batchId: string) {
+  await cancelImportJob(batchId)
+}
+
+async function pauseImport(batchId: string) {
+  const resp = await pauseImportJob(batchId)
   return resp.data
 }
 
-async function commitImport(batchId: string, totalRows: number): Promise<ImportCommitOutcome> {
-  const resp = await commitStandardRuleImport(batchId)
-  if (resp.code !== 'OK') {
-    return { ok: false, message: resp.message }
-  }
-  return {
-    ok: true,
-    summary: `共 ${totalRows} 行，已写入 ${resp.data.created_rules} 条规则 / ${resp.data.created_items} 条规则项`,
-  }
+async function resetImport(batchId: string, onProgress: (detail: ImportJobDetail) => void) {
+  const resp = await resetImportJobWrite(batchId, onProgress)
+  return resp.data
+}
+
+async function refreshImportStatus(batchId: string) {
+  const resp = await fetchImportJob(batchId)
+  return resp.data
 }
 
 function formatPendingCommitSummary(totalRows: number) {
   return `共 ${totalRows} 行，已写入 0 条规则`
+}
+
+function formatCommitProgressSummary(detail: ImportJobDetail) {
+  return `共 ${detail.total_rows} 行，已处理 ${detail.processed_rows} 行`
+}
+
+function formatCompletedCommitSummary(detail: ImportJobDetail) {
+  const createdRules = Number(detail.result_summary.created_rules || 0)
+  const createdItems = Number(detail.result_summary.created_items || 0)
+  return `共 ${detail.total_rows} 行，已写入 ${createdRules} 条规则 / ${createdItems} 条规则项`
 }
 </script>
 
@@ -51,7 +88,13 @@ function formatPendingCommitSummary(totalRows: number) {
     :download-template="downloadStandardRuleImportTemplate"
     :validate-file="validateFile"
     :commit-import="commitImport"
+    :pause-import="pauseImport"
+    :reset-import="resetImport"
+    :refresh-import-status="refreshImportStatus"
+    :cancel-import="cancelImport"
     :format-pending-commit-summary="formatPendingCommitSummary"
+    :format-commit-progress-summary="formatCommitProgressSummary"
+    :format-completed-commit-summary="formatCompletedCommitSummary"
     @update:open="emit('update:open', $event)"
     @imported="emit('imported')"
   />

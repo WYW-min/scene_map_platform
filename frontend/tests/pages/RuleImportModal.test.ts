@@ -52,6 +52,7 @@ const stubs = {
   DownOutlined: { template: '<span />' },
   FileExcelTwoTone: { template: '<span />' },
   LoadingOutlined: { template: '<span />' },
+  SyncOutlined: { template: '<span />' },
   UpOutlined: { template: '<span />' },
   UploadOutlined: { template: '<span />' },
 }

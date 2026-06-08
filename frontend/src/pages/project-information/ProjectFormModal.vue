@@ -10,6 +10,9 @@ import FieldError from '../../components/form/FieldError.vue'
 import type { EditableDisplayField, ProjectFormState } from './types'
 import { fieldDisplayKind, fieldInfoText } from '../../utils/fieldLabels'
 import type { FieldErrors } from '../../utils/formErrors'
+import ProjectDataDisplayConfigSection from './ProjectDataDisplayConfigSection.vue'
+import type { AnnotationConditionPayload } from '../../api/annotation'
+import type { AnnotationFieldOption } from '../annotation/types'
 
 defineProps<{
   open: boolean
@@ -22,7 +25,8 @@ defineProps<{
   dataSourceSelectOptions: SelectProps['options']
   ownerSelectOptions: SelectProps['options']
   fieldSelectOptions: SelectProps['options']
-  overviewGroupFieldOptions: SelectProps['options']
+  coverageFieldOptions: AnnotationFieldOption[]
+  positiveResultOptions: SelectProps['options']
   draggedDisplayFieldName: string | null
   displayFieldDropTargetName: string | null
 }>()
@@ -42,6 +46,7 @@ const emit = defineEmits<{
   removeAnnotation: [rowId: number]
   addResult: []
   removeResult: [rowId: number]
+  coverageConditionsChange: [conditions: AnnotationConditionPayload[]]
 }>()
 </script>
 
@@ -207,20 +212,6 @@ const emit = defineEmits<{
               </div>
             </div>
           </div>
-          <div class="modal-form-row">
-            <label class="modal-field">
-              <span>概览分组字段</span>
-              <a-select
-                v-model:value="projectForm.overviewGroupFieldName"
-                allow-clear
-                show-search
-                option-filter-prop="label"
-                placeholder="请选择概览分组字段"
-                :options="overviewGroupFieldOptions"
-              />
-              <em class="config-help inline-help">用于数据概览中按该字段值统计识别准确率。</em>
-            </label>
-          </div>
         </div>
       </div>
 
@@ -308,6 +299,16 @@ const emit = defineEmits<{
           </div>
         </div>
       </div>
+
+      <ProjectDataDisplayConfigSection
+        v-if="projectForm.sourceTable"
+        :project-form="projectForm"
+        :field-options="coverageFieldOptions"
+        :positive-result-options="positiveResultOptions"
+        :error="fieldErrors.dataDisplayConfig"
+        @clear-field-error="emit('clearFieldError', $event)"
+        @coverage-conditions-change="emit('coverageConditionsChange', $event)"
+      />
     </a-form>
     <div class="modal-footer-row">
       <a-button @click="emit('update:open', false)">取消</a-button>

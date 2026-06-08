@@ -5,11 +5,10 @@ from collections import Counter
 from uuid import uuid4
 
 import pytest
-from sqlalchemy import func, select
+from sqlalchemy import delete, func, select
 
 from app.core.config import settings
 from app.db import SessionLocal
-from app.services.annotation.types import INVALID_PREDICTION_VALUES
 from app.models.annotation import (
     AnnotationBatch,
     AnnotationTask,
@@ -17,12 +16,14 @@ from app.models.annotation import (
     AnnotationTaskResult,
 )
 from app.models.logs import AuditOperationLog
+from app.models.projects import ProjectCoverageCondition, ProjectDataDisplayConfig
 from tests.api.annotation_test_support import (
     clean_annotation_test_data,
     create_batch,
     create_project,
     list_tasks,
     logged_in_client,
+    make_project_payload,
     save_task,
 )
 
@@ -277,36 +278,39 @@ def test_annotation_batch_task_lifecycle_and_overview_metrics() -> None:
     assert metrics["annotated_tasks"] == 4
     assert metrics["annotation_completion_rate"] == 100
     assert metrics["recognition_accuracy"] == 50
-    expected_effective = sum(
-        1
-        for task in tasks
-        if task["prediction_result"].strip().casefold() not in INVALID_PREDICTION_VALUES
-    )
-    assert metrics["prediction_effective_rate"] == round(expected_effective * 100 / len(tasks), 2)
+    assert "prediction_effective_rate" not in metrics
+    assert "model_accuracy" not in metrics
+    assert "rule_accuracy" not in metrics
     overview_data = overview_resp.json()["data"]
-    assert overview_data["group_field_name"] == "pred_usage"
-    assert overview_data["group_field_label"] == "用途预测结果"
-    assert overview_data["group_accuracy"]
-    assert {item["group_value"] for item in overview_data["group_accuracy"]}
-    assert overview_data["batch_rankings"] == [
-        {
-            "batch_id": batch["id"],
-            "batch_code": batch["batch_code"],
-            "batch_name": batch["batch_name"],
-            "accuracy": 50,
-            "coverage": 100,
-            "progress": 100,
-            "task_total": 4,
-            "annotated_count": 4,
-            "pass_count": 2,
-            "group_accuracy": overview_data["batch_rankings"][0]["group_accuracy"],
-        }
-    ]
-    assert overview_data["batch_rankings"][0]["group_accuracy"]
+    assert overview_data["display_config"]["positive_result_codes"] == ["pass"]
+    assert overview_data["display_config"]["coverage_condition_count"] == 1
+    assert "batch_rankings" not in overview_data
+    assert "group_field_name" not in overview_data
+    assert "group_accuracy" not in overview_data
+    assert "category_accuracy" not in overview_data
+    assert "my_tasks" not in overview_data
+    completion_row = overview_data["batch_completion_rankings"][0]
+    assert completion_row["batch_id"] == batch["id"]
+    assert completion_row["batch_code"] == batch["batch_code"]
+    assert completion_row["batch_name"] == batch["batch_name"]
+    assert "accuracy" not in completion_row
+    assert "recognition_accuracy" not in completion_row
+    assert "pass_count" not in completion_row
+    assert completion_row["coverage"] == 100
+    assert completion_row["coverage_count"] == 4
+    assert completion_row["completion_rate"] == 100
+    assert completion_row["progress"] == 100
+    assert completion_row["task_total"] == 4
+    assert completion_row["annotated_count"] == 4
+    recognition_row = overview_data["batch_recognition_accuracy"][0]
+    assert recognition_row["batch_id"] == batch["id"]
+    assert recognition_row["accuracy"] == 50
+    assert recognition_row["pass_count"] == 2
     item_accuracy = overview_data["annotation_item_accuracy_by_batch"]
     assert len(item_accuracy) == 1
     assert item_accuracy[0]["batch_id"] == batch["id"]
     assert {item["item_label"] for item in item_accuracy[0]["items"]} == {"场景预测结果", "用途预测结果"}
+    assert {item["accuracy"] for item in item_accuracy[0]["items"]} == {50}
     assert overview_data["my_metrics"]["assigned_tasks"] == 1
     assert overview_data["my_metrics"]["annotated_tasks"] == 1
     assert overview_data["my_metrics"]["completion_rate"] == 100
@@ -325,6 +329,89 @@ def test_annotation_batch_task_lifecycle_and_overview_metrics() -> None:
             .select_from(AnnotationTaskAssignment)
             .where(AnnotationTaskAssignment.batch_id == batch["id"])
         ) >= 3
+
+
+def test_annotation_overview_uses_default_display_config_when_project_config_missing() -> None:
+    admin = logged_in_client("admin")
+    payload = make_project_payload(f"标注自测项目-{uuid4().hex[:8]}")
+    payload["data_display_config"] = {
+        "display_modules": [],
+        "positive_result_codes": [],
+        "coverage_conditions": [],
+    }
+    create_resp = admin.post("/api/v1/projects", json=payload)
+    assert create_resp.status_code == 200
+    project = create_resp.json()["data"]
+
+    with SessionLocal() as db:
+        db.execute(delete(ProjectCoverageCondition).where(ProjectCoverageCondition.project_id == project["id"]))
+        db.execute(delete(ProjectDataDisplayConfig).where(ProjectDataDisplayConfig.project_id == project["id"]))
+        db.commit()
+
+    overview_resp = admin.get("/api/v1/annotation/overview", params={"project_id": project["id"]})
+
+    assert overview_resp.status_code == 200
+    overview_data = overview_resp.json()["data"]
+    assert overview_data["metrics"] == {
+        "total_tasks": 0,
+        "annotated_tasks": 0,
+        "annotation_completion_rate": 0,
+        "recognition_accuracy": 0,
+    }
+    assert overview_data["display_config"] == {
+        "display_modules": [
+            "overview_pie",
+            "batch_completion",
+            "batch_recognition_accuracy",
+            "batch_annotation_item_accuracy",
+        ],
+        "positive_result_codes": ["pass"],
+        "coverage_condition_count": 0,
+    }
+    assert overview_data["annotated_distribution"] == {"annotated": 0, "unannotated": 0}
+    assert overview_data["batch_completion_rankings"] == []
+    assert overview_data["batch_recognition_accuracy"] == []
+    assert overview_data["annotation_item_accuracy_by_batch"] == []
+    assert overview_data["my_task_batches"] == []
+
+
+def test_annotation_overview_ranks_multiple_batches_by_current_metrics() -> None:
+    admin = logged_in_client("admin")
+    project = create_project(admin)
+    pass_id = project["result_options"][0]["id"]
+    fail_id = project["result_options"][2]["id"]
+    annotation_item_ids = [item["id"] for item in project["annotation_items"]]
+    low_batch = create_batch(admin, project["id"], limit_count=2)
+    high_batch = create_batch(admin, project["id"], limit_count=3)
+
+    low_tasks = list_tasks(admin, low_batch["id"])
+    high_tasks = list_tasks(admin, high_batch["id"])
+    save_task(admin, low_tasks[0], fail_id, annotation_item_ids)
+    for task in high_tasks:
+        save_task(admin, task, pass_id, annotation_item_ids)
+
+    overview_resp = admin.get("/api/v1/annotation/overview", params={"project_id": project["id"]})
+
+    assert overview_resp.status_code == 200
+    overview_data = overview_resp.json()["data"]
+    completion_rows = overview_data["batch_completion_rankings"]
+    assert [item["batch_id"] for item in completion_rows] == [high_batch["id"], low_batch["id"]]
+    assert completion_rows[0]["completion_rate"] == 100
+    assert completion_rows[0]["coverage_count"] == 3
+    assert completion_rows[1]["completion_rate"] == 50
+    assert completion_rows[1]["coverage_count"] == 2
+    recognition_rows = overview_data["batch_recognition_accuracy"]
+    assert [item["batch_id"] for item in recognition_rows] == [high_batch["id"], low_batch["id"]]
+    assert recognition_rows[0]["accuracy"] == 100
+    assert recognition_rows[0]["pass_count"] == 3
+    assert recognition_rows[1]["accuracy"] == 0
+    assert recognition_rows[1]["pass_count"] == 0
+    item_accuracy_by_batch = {
+        row["batch_id"]: {item["item_label"]: item["accuracy"] for item in row["items"]}
+        for row in overview_data["annotation_item_accuracy_by_batch"]
+    }
+    assert set(item_accuracy_by_batch[high_batch["id"]].values()) == {100}
+    assert set(item_accuracy_by_batch[low_batch["id"]].values()) == {0}
 
 
 def test_annotation_sample_limit_uses_runtime_config(monkeypatch: pytest.MonkeyPatch) -> None:

@@ -76,7 +76,7 @@ describe('scene category api client', () => {
     ])
 
     const [url, options] = fetchMock.mock.calls[0]
-    expect(url).toBe('/api/v1/scene-categories/import/validate?project_id=1')
+    expect(url).toBe('/api/v1/import-jobs/scene_category/validate?project_id=1')
     expect(options.method).toBe('POST')
     expect(options.credentials).toBe('include')
     expect(JSON.parse(String(options.body))).toMatchObject({
@@ -85,13 +85,37 @@ describe('scene category api client', () => {
   })
 
   it('uploads excel import file as multipart form data', async () => {
-    const fetchMock = mockFetch<ImportValidateResult>({
-      valid: true,
+    const job = {
       import_batch_id: 'batch-1',
+      job_code: 'batch-1',
+      import_type: 'scene_category',
+      import_type_label: '场景分类导入',
+      project_id: 1,
+      source_filename: 'scene_categories.xlsx',
+      status: 'validated',
+      status_label: '校验通过',
+      total_rows: 1,
+      valid_rows: 1,
+      processed_rows: 0,
+      succeeded_rows: 0,
+      error_count: 0,
+      warning_count: 0,
+      progress_percent: 0,
+      message: '导入校验通过，等待写入',
       errors: [],
       warnings: [],
-      summary: { total: 1, valid: 1 },
+      summary: { total: 1, valid: 1, processed: 0, succeeded: 0 },
+      result_summary: {},
+    }
+    const fetchMock = vi.fn().mockResolvedValue({
+      json: vi.fn().mockResolvedValue({
+        code: 'OK',
+        message: 'success',
+        data: job,
+        request_id: 'test-request',
+      }),
     })
+    vi.stubGlobal('fetch', fetchMock)
     const file = new File(['xlsx'], 'scene_categories.xlsx', {
       type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
     })
@@ -99,7 +123,7 @@ describe('scene category api client', () => {
     await validateSceneCategoryImportFile(1, file)
 
     const [url, options] = fetchMock.mock.calls[0]
-    expect(url).toBe('/api/v1/scene-categories/import/validate?project_id=1')
+    expect(url).toBe('/api/v1/import-jobs/scene_category/validate-job?project_id=1')
     expect(options.method).toBe('POST')
     expect(options.credentials).toBe('include')
     expect(options.headers).toBeUndefined()
@@ -115,7 +139,7 @@ describe('scene category api client', () => {
 
     await downloadSceneCategoryImportTemplate()
 
-    expect(fetchMock).toHaveBeenCalledWith('/api/v1/scene-categories/import-template', {
+    expect(fetchMock).toHaveBeenCalledWith('/api/v1/import-jobs/scene_category/template', {
       credentials: 'include',
     })
   })
