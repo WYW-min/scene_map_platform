@@ -2,6 +2,7 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import SceneCreateModal from '../../src/pages/scene-information/SceneCreateModal.vue'
 import SceneEditModal from '../../src/pages/scene-information/SceneEditModal.vue'
+import SceneImagePicker from '../../src/pages/scene-information/SceneImagePicker.vue'
 import type { SceneCategoryItem } from '../../src/api/sceneCategories'
 
 const apiMock = vi.hoisted(() => ({
@@ -67,6 +68,13 @@ const stubs = {
   'a-radio-group': { template: '<div><slot /></div>' },
   'a-step': { template: '<div><slot /></div>' },
   'a-steps': { template: '<div><slot /></div>' },
+  'a-tooltip': { template: '<span><slot /></span>' },
+  'a-upload': { template: '<div><slot /></div>' },
+  DeleteOutlined: { template: '<span />' },
+  EyeOutlined: { template: '<span />' },
+  FileImageOutlined: { template: '<span />' },
+  LoadingOutlined: { template: '<span />' },
+  PlusOutlined: { template: '<span />' },
 }
 
 const sampleRecord: SceneCategoryItem = {
@@ -88,6 +96,8 @@ const sampleRecord: SceneCategoryItem = {
   level_3_definition: '三级定义',
   keywords: ['物流'],
   area: '中国大陆',
+  status: 'draft',
+  status_label: '草稿',
   remark: '',
   created_by_id: 'mock-user-admin',
   created_by: '管理员用户',
@@ -159,5 +169,71 @@ describe('Scene category form validation', () => {
     expect(wrapper.text()).toContain('请填写三级分类名称')
     expect(wrapper.text()).toContain('请填写三级分类定义')
     expect(wrapper.text()).toContain('请填写场景关键词')
+  })
+
+  it('resets unsaved uploaded images when reopening edit modal for the same record', async () => {
+    const record: SceneCategoryItem = { ...sampleRecord, images: [] }
+    const wrapper = mount(SceneEditModal, {
+      props: {
+        open: true,
+        record,
+        project: {
+          id: 1,
+          name: '场景地图项目',
+          project_code: 'PRJ-DEMO-001',
+          owner_name: '运营人员用户',
+          status: 'enabled',
+        },
+      },
+      global: { stubs },
+    })
+    await flushPromises()
+
+    wrapper.findComponent(SceneImagePicker).vm.$emit('update:images', [
+      {
+        file_code: 'FILE-temp',
+        url: '/api/v1/files/FILE-temp/content',
+        original_filename: '未保存图片.png',
+        content_type: 'image/png',
+        file_size_bytes: 1024,
+      },
+    ])
+    await flushPromises()
+
+    expect(wrapper.text()).toContain('未保存图片.png')
+
+    await wrapper.setProps({ open: false })
+    await flushPromises()
+    await wrapper.setProps({ open: true })
+    await flushPromises()
+
+    expect(wrapper.text()).not.toContain('未保存图片.png')
+  })
+
+  it('shows an unavailable placeholder while keeping image deletion available', async () => {
+    const wrapper = mount(SceneImagePicker, {
+      props: {
+        images: [
+          {
+            file_code: 'FILE-broken',
+            url: '/api/v1/files/FILE-broken/content',
+            original_filename: '历史图片.png',
+            content_type: 'image/png',
+            file_size_bytes: 1024,
+          },
+        ],
+      },
+      global: { stubs },
+    })
+
+    await wrapper.find('img').trigger('error')
+    await flushPromises()
+
+    expect(wrapper.text()).toContain('图片不可访问')
+
+    const buttons = wrapper.findAll('button')
+    await buttons[1].trigger('click')
+
+    expect(wrapper.emitted('update:images')?.[0]).toEqual([[]])
   })
 })

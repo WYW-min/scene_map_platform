@@ -21,6 +21,7 @@ frontend/test-results/
 
 logs/
 tmp/
+local_storage/
 *.log
 playwright-report/
 test-results/

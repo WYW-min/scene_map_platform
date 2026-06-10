@@ -62,9 +62,33 @@
 
 .project-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(410px, 480px));
-  gap: 28px;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 24px;
   padding: 0;
+}
+
+@media (max-width: 1800px) {
+  .project-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 1360px) {
+  .project-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 980px) {
+  .project-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 680px) {
+  .project-grid {
+    grid-template-columns: 1fr;
+  }
 }
 
 .project-card {
@@ -378,6 +402,11 @@
   width: 100%;
 }
 
+.project-data-display-section .project-accuracy-result-select {
+  width: min(250px, 100%);
+  min-width: 200px;
+}
+
 .project-display-config-groups {
   display: flex;
   flex-direction: column;
@@ -391,6 +420,13 @@
 .project-display-config-group + .project-display-config-group {
   padding-top: 18px;
   border-top: 1px solid #eef2f6;
+}
+
+@media (max-width: 720px) {
+  .project-data-display-section .project-accuracy-result-select {
+    width: 100%;
+    min-width: 0;
+  }
 }
 
 .project-display-config-group-title {

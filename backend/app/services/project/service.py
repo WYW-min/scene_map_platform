@@ -57,26 +57,40 @@ class ProjectService:
     def __init__(self, db: Session, data_source_provider: DataSourceProvider | None = None) -> None:
         self.db = db
         self.repo = ProjectRepository(db)
-        self.data_source_provider = data_source_provider or get_data_source_provider()
+        self.data_source_provider = data_source_provider
         self.data_display_configs = ProjectDataDisplayConfigService()
 
     def list_data_sources(self) -> list[DataSourceOption]:
-        return [DataSourceOption(**item) for item in self.data_source_provider.list_data_sources()]
+        return [
+            DataSourceOption(**item)
+            for item in self._data_source_provider().list_data_sources()
+        ]
 
-    def list_source_fields(self, source_identifier: str) -> list[DataSourceField]:
-        return [self._to_data_source_field(item) for item in self.data_source_provider.list_fields(source_identifier)]
+    def list_source_fields(
+        self,
+        source_identifier: str,
+        connection_code: str | None = None,
+    ) -> list[DataSourceField]:
+        return [
+            self._to_data_source_field(item)
+            for item in self._data_source_provider(connection_code).list_fields(source_identifier)
+        ]
 
     def list_project_source_fields(self, project_id: int) -> list[DataSourceField]:
         _project, data_source = self._require_project_with_data_source(project_id)
         try:
-            return self.list_source_fields(data_source.source_table)
+            return self.list_source_fields(
+                data_source.source_identifier,
+                data_source.connection_code,
+            )
         except SceneMapError as exc:
             snapshots = self._snapshot_fields(data_source)
             if snapshots:
                 logger.bind(
                     project_id=project_id,
                     data_source_id=data_source.id,
-                    source_table=data_source.source_table,
+                    connection_code=data_source.connection_code,
+                    source_identifier=data_source.source_identifier,
                     error_code=exc.code,
                 ).warning("using data source field snapshot")
                 return snapshots
@@ -228,6 +242,10 @@ class ProjectService:
             duplicate = self.repo.get_project_by_name(payload.project_name)
             if duplicate and duplicate.id != project_id:
                 raise SceneMapError("DUPLICATE", "项目名称已存在，请使用其他名称")
+            if existing_data_source is not None and self._is_project_update_noop(
+                project, existing_data_source, payload, owner
+            ):
+                return self._to_detail(project, existing_data_source)
             project.project_name = payload.project_name.strip()
             project.owner_id = owner.external_uid
             project.owner_name = owner.display_name
@@ -376,6 +394,185 @@ class ProjectService:
             )
             raise
 
+    def _is_project_update_noop(
+        self,
+        project: ProjectModel,
+        data_source: DataSourceModel,
+        payload: ProjectUpdate,
+        owner: ApplicationUserOption,
+    ) -> bool:
+        return self._project_existing_snapshot(project, data_source) == self._project_payload_snapshot(
+            project,
+            payload,
+            owner,
+        )
+
+    def _project_payload_snapshot(
+        self,
+        project: ProjectModel,
+        payload: ProjectUpdate,
+        owner: ApplicationUserOption,
+    ) -> dict:
+        display_fields = [
+            ProjectDisplayFieldModel(
+                project_id=project.id,
+                data_source_id=0,
+                source_field_name=item.source_field_name.strip(),
+                field_type=item.field_type.strip(),
+                display_alias=clean_field_display_name(item.display_alias, item.source_field_name),
+                sort_order=index,
+                is_deleted=False,
+            )
+            for index, item in enumerate(payload.display_fields, start=1)
+        ]
+        annotation_items = [
+            AnnotationItemModel(
+                project_id=project.id,
+                data_source_id=0,
+                source_field_name=item.source_field_name.strip(),
+                field_type=item.field_type.strip(),
+                item_alias=clean_field_display_name(item.item_alias, item.source_field_name),
+                sort_order=index,
+                is_deleted=False,
+            )
+            for index, item in enumerate(payload.annotation_items, start=1)
+        ]
+        result_options = [
+            AnnotationResultOptionModel(
+                project_id=project.id,
+                result_name=item.result_name.strip(),
+                result_code=(item.result_code or make_result_code()).strip(),
+                sort_order=index,
+                is_deleted=False,
+            )
+            for index, item in enumerate(payload.result_options, start=1)
+        ]
+        normalized_config = self.data_display_configs.normalize_payload(
+            payload.data_display_config,
+            display_fields=display_fields,
+            result_options=result_options,
+        )
+        return {
+            "project_name": payload.project_name.strip(),
+            "owner_id": owner.external_uid,
+            "owner_name": owner.display_name,
+            "start_date": payload.start_date.isoformat(),
+            "end_date": payload.end_date.isoformat(),
+            "description": payload.description.strip(),
+            "data_source": {
+                "connection_code": payload.data_source.connection_code.strip(),
+                "source_name": payload.data_source.source_name.strip(),
+                "source_identifier": payload.data_source.source_identifier.strip(),
+                "description": payload.data_source.description.strip(),
+            },
+            "display_fields": self._display_field_snapshot(display_fields),
+            "annotation_items": self._annotation_item_snapshot(annotation_items),
+            "result_options": self._result_option_snapshot(result_options),
+            "data_display_config": self._data_display_payload_snapshot(normalized_config),
+        }
+
+    def _project_existing_snapshot(
+        self,
+        project: ProjectModel,
+        data_source: DataSourceModel,
+    ) -> dict:
+        display_fields = self.repo.list_display_fields(project.id)
+        annotation_items = self.repo.list_annotation_items(project.id)
+        result_options = self.repo.list_result_options(project.id)
+        config = self.data_display_configs.to_schema(
+            config=self.repo.get_data_display_config(project.id),
+            coverage_conditions=self.repo.list_coverage_conditions(project.id),
+            display_fields=display_fields,
+            result_options=result_options,
+        )
+        return {
+            "project_name": project.project_name,
+            "owner_id": project.owner_id,
+            "owner_name": project.owner_name,
+            "start_date": project.start_date.isoformat(),
+            "end_date": project.end_date.isoformat(),
+            "description": project.description,
+            "data_source": {
+                "connection_code": data_source.connection_code,
+                "source_name": data_source.source_name,
+                "source_identifier": data_source.source_identifier,
+                "description": data_source.description,
+            },
+            "display_fields": self._display_field_snapshot(display_fields),
+            "annotation_items": self._annotation_item_snapshot(annotation_items),
+            "result_options": self._result_option_snapshot(result_options),
+            "data_display_config": {
+                "display_modules": list(config.display_modules),
+                "positive_result_codes": list(config.positive_result_codes),
+                "coverage_conditions": [
+                    {
+                        "source_field_name": item.source_field_name,
+                        "field_type": item.field_type,
+                        "operator": item.operator,
+                        "filter_value": item.filter_value,
+                        "filter_value_end": item.filter_value_end,
+                        "logic_relation": item.logic_relation,
+                        "sort_order": item.sort_order,
+                    }
+                    for item in config.coverage_conditions
+                ],
+            },
+        }
+
+    @staticmethod
+    def _display_field_snapshot(display_fields: list[ProjectDisplayFieldModel]) -> list[dict]:
+        return [
+            {
+                "source_field_name": item.source_field_name,
+                "field_type": item.field_type,
+                "display_alias": clean_field_display_name(item.display_alias, item.source_field_name),
+                "sort_order": index,
+            }
+            for index, item in enumerate(display_fields, start=1)
+        ]
+
+    @staticmethod
+    def _annotation_item_snapshot(annotation_items: list[AnnotationItemModel]) -> list[dict]:
+        return [
+            {
+                "source_field_name": item.source_field_name,
+                "field_type": item.field_type,
+                "item_alias": clean_field_display_name(item.item_alias, item.source_field_name),
+                "sort_order": index,
+            }
+            for index, item in enumerate(annotation_items, start=1)
+        ]
+
+    @staticmethod
+    def _result_option_snapshot(result_options: list[AnnotationResultOptionModel]) -> list[dict]:
+        return [
+            {
+                "result_name": item.result_name,
+                "result_code": item.result_code,
+                "sort_order": index,
+            }
+            for index, item in enumerate(result_options, start=1)
+        ]
+
+    @staticmethod
+    def _data_display_payload_snapshot(payload: ProjectDataDisplayConfigPayload) -> dict:
+        return {
+            "display_modules": list(payload.display_modules),
+            "positive_result_codes": list(payload.positive_result_codes),
+            "coverage_conditions": [
+                {
+                    "source_field_name": item.source_field_name,
+                    "field_type": item.field_type,
+                    "operator": item.operator,
+                    "filter_value": item.filter_value,
+                    "filter_value_end": item.filter_value_end,
+                    "logic_relation": item.logic_relation,
+                    "sort_order": item.sort_order,
+                }
+                for item in payload.coverage_conditions
+            ],
+        }
+
     def _record_project_audit(
         self,
         project: ProjectModel,
@@ -396,6 +593,11 @@ class ProjectService:
             actor_role_codes=actor.role_codes,
             request_context=request_context,
         )
+
+    def _data_source_provider(self, connection_code: str | None = None) -> DataSourceProvider:
+        if self.data_source_provider is not None:
+            return self.data_source_provider
+        return get_data_source_provider(connection_code)
 
     def _require_project_owner(
         self,
@@ -454,9 +656,9 @@ class ProjectService:
     ) -> DataSourceModel:
         source = DataSourceModel(
             project_id=project.id,
-            source_type=payload.data_source.source_type,
+            connection_code=payload.data_source.connection_code,
             source_name=payload.data_source.source_name.strip(),
-            source_table=payload.data_source.source_table.strip(),
+            source_identifier=payload.data_source.source_identifier.strip(),
             description=payload.data_source.description.strip(),
             is_deleted=False,
         )
@@ -545,17 +747,22 @@ class ProjectService:
         fallback_data_source: DataSourceModel | None,
     ) -> list[DataSourceField]:
         try:
-            return self.list_source_fields(payload.data_source.source_table)
+            return self.list_source_fields(
+                payload.data_source.source_identifier,
+                payload.data_source.connection_code,
+            )
         except SceneMapError as exc:
             if (
                 fallback_data_source is not None
-                and fallback_data_source.source_table == payload.data_source.source_table.strip()
+                and fallback_data_source.connection_code == payload.data_source.connection_code.strip()
+                and fallback_data_source.source_identifier == payload.data_source.source_identifier.strip()
             ):
                 snapshots = self._snapshot_fields(fallback_data_source)
                 if snapshots:
                     logger.bind(
                         data_source_id=fallback_data_source.id,
-                        source_table=fallback_data_source.source_table,
+                        connection_code=fallback_data_source.connection_code,
+                        source_identifier=fallback_data_source.source_identifier,
                         error_code=exc.code,
                     ).warning("validating project payload with data source field snapshot")
                     return snapshots
@@ -637,7 +844,7 @@ class ProjectService:
             status=project.status,
             status_label=PROJECT_STATUS_LABELS.get(project.status, project.status),
             data_source_name=data_source.source_name if data_source else None,
-            data_source_table=data_source.source_table if data_source else None,
+            data_source_identifier=data_source.source_identifier if data_source else None,
             display_field_count=len(display_fields),
             annotation_item_count=len(self.repo.list_annotation_items(project.id)),
             result_option_count=len(result_options),
@@ -658,9 +865,9 @@ class ProjectService:
             **base,
             data_source=ProjectDataSource(
                 id=data_source.id,
-                source_type=data_source.source_type,
+                connection_code=data_source.connection_code,
                 source_name=data_source.source_name,
-                source_table=data_source.source_table,
+                source_identifier=data_source.source_identifier,
                 description=data_source.description,
             ),
             display_fields=[

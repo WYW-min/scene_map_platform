@@ -37,6 +37,14 @@ def rule_field_candidates(project_id: int, db: Session = Depends(get_db)) -> dic
     return api_response(items)
 
 
+@router.get(
+    "/filter-options",
+    dependencies=[Depends(require_api_permission("api.rule.list"))],
+)
+def rule_filter_options(project_id: int, db: Session = Depends(get_db)) -> dict:
+    return api_response(StandardRuleService(db).list_filter_options(project_id).model_dump())
+
+
 @router.get("", dependencies=[Depends(require_api_permission("api.rule.list"))])
 def rule_list(
     project_id: int | None = None,

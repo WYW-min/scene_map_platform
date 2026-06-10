@@ -6,14 +6,13 @@ from pydantic import BaseModel, Field, field_validator, model_validator
 
 from app.domains.enums import PROJECT_STATUS_LABELS
 from app.domains.project_display import default_display_modules
-from app.domains.projects import DataSourceType
 from app.schemas.annotation import AnnotationConditionPayload
 
 
 class DataSourceOption(BaseModel):
-    source_type: str
+    connection_code: str
     source_name: str
-    source_table: str
+    source_identifier: str
     description: str = ""
 
 
@@ -24,9 +23,9 @@ class DataSourceField(BaseModel):
 
 
 class ProjectDataSourcePayload(BaseModel):
-    source_type: str = DataSourceType.CLICKHOUSE.value
+    connection_code: str = Field(min_length=1, max_length=64)
     source_name: str = Field(min_length=1, max_length=120)
-    source_table: str = Field(min_length=1, max_length=160)
+    source_identifier: str = Field(min_length=1, max_length=160)
     description: str = Field(default="", max_length=500)
 
 
@@ -94,9 +93,9 @@ class ProjectUpdate(ProjectBasePayload):
 
 class ProjectDataSource(BaseModel):
     id: int
-    source_type: str
+    connection_code: str
     source_name: str
-    source_table: str
+    source_identifier: str
     description: str
 
 
@@ -154,7 +153,7 @@ class ProjectListItem(BaseModel):
     status: str
     status_label: str
     data_source_name: str | None
-    data_source_table: str | None
+    data_source_identifier: str | None
     display_field_count: int
     annotation_item_count: int
     result_option_count: int

@@ -20,6 +20,14 @@ const props = defineProps<{
 const pieRef = ref<HTMLDivElement | null>(null)
 let pieChart: ECharts | null = null
 
+const totalTasks = computed(() => {
+  const annotated = props.overview.annotated_distribution?.annotated ?? 0
+  const unannotated = props.overview.annotated_distribution?.unannotated ?? 0
+  return props.overview.metrics?.total_tasks ?? annotated + unannotated
+})
+
+const hasTaskData = computed(() => totalTasks.value > 0)
+
 const distribution = computed(() => {
   const annotated = props.overview.annotated_distribution?.annotated ?? 0
   const unannotated = props.overview.annotated_distribution?.unannotated ?? 0
@@ -32,9 +40,8 @@ const distribution = computed(() => {
 const pieSummaryCards = computed(() => {
   const annotated = props.overview.annotated_distribution?.annotated ?? 0
   const unannotated = props.overview.annotated_distribution?.unannotated ?? 0
-  const total = props.overview.metrics?.total_tasks ?? annotated + unannotated
   return [
-    { label: '总任务', value: formatCount(total), unit: '条' },
+    { label: '总任务', value: formatCount(totalTasks.value), unit: '条' },
     { label: '已标注', value: formatCount(annotated), unit: '条' },
     { label: '未标注', value: formatCount(unannotated), unit: '条' },
   ]
@@ -58,6 +65,11 @@ watch(
 
 async function renderPieChart() {
   await nextTick()
+  if (!hasTaskData.value) {
+    pieChart?.dispose()
+    pieChart = null
+    return
+  }
   if (!pieRef.value) return
   pieChart ??= echarts.init(pieRef.value)
   pieChart.setOption(pieOption(), true)
@@ -110,7 +122,8 @@ function pieOption(): ChartOption {
     <div class="annotation-dashboard-panel-head">
       <strong>总标注任务统计</strong>
     </div>
-    <div ref="pieRef" class="annotation-chart annotation-pie-chart" />
+    <div v-if="hasTaskData" ref="pieRef" class="annotation-chart annotation-pie-chart" />
+    <div v-else class="annotation-pie-empty">暂无标注任务数据</div>
     <div class="annotation-pie-summary">
       <div v-for="item in pieSummaryCards" :key="item.label" class="annotation-pie-summary-item">
         <span>{{ item.label }}</span>

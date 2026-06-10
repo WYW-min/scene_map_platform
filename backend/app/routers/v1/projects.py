@@ -62,8 +62,15 @@ def data_source_options(db: Session = Depends(get_db)) -> dict:
     "/data-source-fields",
     dependencies=[Depends(require_api_permission("api.project.data_source_fields"))],
 )
-def data_source_fields(source_identifier: str, db: Session = Depends(get_db)) -> dict:
-    items = [item.model_dump() for item in ProjectService(db).list_source_fields(source_identifier)]
+def data_source_fields(
+    source_identifier: str,
+    connection_code: str | None = None,
+    db: Session = Depends(get_db),
+) -> dict:
+    items = [
+        item.model_dump()
+        for item in ProjectService(db).list_source_fields(source_identifier, connection_code)
+    ]
     return api_response(items)
 
 

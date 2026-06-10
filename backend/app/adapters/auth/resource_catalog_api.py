@@ -85,6 +85,13 @@ API_RESOURCES = {
         "route": "/api/v1/scene-categories",
         "name": "场景分类列表",
     },
+    "scene_image_content": {
+        "uid": "api.scene.list",
+        "code": "api.scene.list",
+        "method": "GET",
+        "route": "/api/v1/files/{file_code}/content",
+        "name": "场景图片预览",
+    },
     "scene_level_1": {
         "uid": "api.scene.level_1",
         "code": "api.scene.level_1",
@@ -112,6 +119,20 @@ API_RESOURCES = {
         "method": "PATCH",
         "route": "/api/v1/scene-categories/level-3/{level_3_id}",
         "name": "编辑场景分类",
+    },
+    "scene_online": {
+        "uid": "api.scene.online",
+        "code": "api.scene.online",
+        "method": "POST",
+        "route": "/api/v1/scene-categories/level-3/{level_3_id}/online",
+        "name": "上线场景信息",
+    },
+    "scene_offline": {
+        "uid": "api.scene.offline",
+        "code": "api.scene.offline",
+        "method": "POST",
+        "route": "/api/v1/scene-categories/level-3/{level_3_id}/offline",
+        "name": "下线场景信息",
     },
     "scene_delete": {
         "uid": "api.scene.delete",

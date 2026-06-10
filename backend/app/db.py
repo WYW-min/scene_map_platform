@@ -5,14 +5,15 @@ from collections.abc import Generator
 from sqlalchemy import create_engine
 from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker
 
-from app.core.config import settings
+from app.adapters.database import get_database_provider
 
 
 class Base(DeclarativeBase):
     pass
 
 
-engine = create_engine(settings.mysql_url, pool_pre_ping=True)
+database_provider = get_database_provider()
+engine = create_engine(database_provider.sqlalchemy_url(), **database_provider.engine_kwargs())
 SessionLocal = sessionmaker(bind=engine, autoflush=False, autocommit=False, expire_on_commit=False)
 
 

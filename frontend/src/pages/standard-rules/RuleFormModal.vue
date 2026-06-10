@@ -8,6 +8,7 @@ import {
   type RuleCategoryPath,
   type RuleFieldCandidate,
   type StandardRuleDetail,
+  type StandardRulePayload,
   type StandardRuleItemPayload,
 } from '../../api/standardRules'
 import ValidatedFormItem from '../../components/form/ValidatedFormItem.vue'
@@ -49,6 +50,7 @@ const { runOnce: runSubmitOnce } = useActionGuard()
 const itemValidationStatus = ref<'pending' | 'valid' | 'invalid'>('pending')
 const itemValidationMessage = ref('规则项待校验')
 const itemValidationErrors = ref<Record<number, string>>({})
+const initialEditSnapshot = ref('')
 const fieldErrors = createFieldErrors()
 const form = reactive({
   projectId: undefined as number | undefined,
@@ -62,15 +64,34 @@ const form = reactive({
 })
 
 const title = computed(() => (props.mode === 'create' ? '新建标准规则' : '编辑标准规则'))
+const effectiveCategoryPaths = computed(() => {
+  if (!props.detail) return props.categoryPaths
+  if (props.categoryPaths.some((item) => item.level_3_id === props.detail?.level_3_id)) {
+    return props.categoryPaths
+  }
+  return [
+    ...props.categoryPaths,
+    {
+      project_id: props.detail.project_id,
+      level_1_id: props.detail.level_1_id,
+      level_1_name: props.detail.level_1_name,
+      level_2_id: props.detail.level_2_id,
+      level_2_name: props.detail.level_2_name,
+      level_3_id: props.detail.level_3_id,
+      level_3_name: props.detail.level_3_name,
+      area: props.detail.area,
+    },
+  ]
+})
 const level1Options = computed(() =>
-  uniqueCategoryOptions(props.categoryPaths, 'level_1_id', 'level_1_name').map((item) => ({
+  uniqueCategoryOptions(effectiveCategoryPaths.value, 'level_1_id', 'level_1_name').map((item) => ({
     value: item.id,
     label: item.name,
   })),
 )
 const level2Options = computed(() =>
   uniqueCategoryOptions(
-    props.categoryPaths.filter((item) => item.level_1_id === form.level1Id),
+    effectiveCategoryPaths.value.filter((item) => item.level_1_id === form.level1Id),
     'level_2_id',
     'level_2_name',
   ).map((item) => ({
@@ -79,7 +100,7 @@ const level2Options = computed(() =>
   })),
 )
 const level3Options = computed(() =>
-  props.categoryPaths
+  effectiveCategoryPaths.value
     .filter((item) => item.level_1_id === form.level1Id && item.level_2_id === form.level2Id)
     .map((item) => ({
       value: item.level_3_id,
@@ -145,6 +166,7 @@ watch(
 
 function resetForm() {
   clearFieldErrors(fieldErrors)
+  initialEditSnapshot.value = ''
   if (props.mode === 'edit' && props.detail) {
     const category = categoryByTertiaryId(props.detail.level_3_id)
     Object.assign(form, {
@@ -168,6 +190,7 @@ function resetForm() {
         sort_order: item.sort_order,
       })),
     })
+    initialEditSnapshot.value = serializeRulePayload(detailToRulePayload(props.detail))
     resetRuleItemValidation()
     return
   }
@@ -182,6 +205,67 @@ function resetForm() {
     items: [makeDefaultItem(1)],
   })
   resetRuleItemValidation()
+}
+
+function buildRulePayload(): StandardRulePayload {
+  return {
+    project_id: form.projectId!,
+    tertiary_category_id: form.tertiaryCategoryId!,
+    rule_name: form.ruleName,
+    rule_type: form.ruleType!,
+    reference_text: form.referenceText,
+    items: form.items,
+  }
+}
+
+function detailToRulePayload(detail: StandardRuleDetail): StandardRulePayload {
+  return {
+    project_id: detail.project_id,
+    tertiary_category_id: detail.level_3_id,
+    rule_name: detail.rule_name,
+    rule_type: detail.rule_type,
+    reference_text: detail.reference_text,
+    items: detail.current_items.map((item) => ({
+      source_field_name: item.source_field_name,
+      field_type: item.field_type,
+      field_label: item.field_label,
+      operator: item.operator,
+      compare_value: item.compare_value,
+      compare_value_end: item.compare_value_end,
+      weight: item.weight,
+      logic_relation: item.logic_relation,
+      remark: item.remark,
+      sort_order: item.sort_order,
+    })),
+  }
+}
+
+function serializeRulePayload(payload: StandardRulePayload) {
+  const items = payload.items
+    .map((item, index) => ({
+      source_field_name: String(item.source_field_name ?? '').trim(),
+      field_type: String(item.field_type ?? '').trim(),
+      field_label: String(item.field_label ?? '').trim(),
+      operator: String(item.operator ?? '').trim(),
+      compare_value: String(item.compare_value ?? '').trim(),
+      compare_value_end: String(item.compare_value_end ?? '').trim(),
+      weight: Number(item.weight),
+      logic_relation: index < payload.items.length - 1 ? String(item.logic_relation ?? '').trim() : '',
+      remark: String(item.remark ?? '').trim(),
+      sort_order: index + 1,
+    }))
+  return JSON.stringify({
+    project_id: payload.project_id,
+    tertiary_category_id: payload.tertiary_category_id,
+    rule_name: payload.rule_name.trim(),
+    rule_type: String(payload.rule_type).trim(),
+    reference_text: payload.reference_text.trim(),
+    items,
+  })
+}
+
+function isEditPayloadUnchanged(payload: StandardRulePayload) {
+  return props.mode === 'edit' && initialEditSnapshot.value === serializeRulePayload(payload)
 }
 
 function uniqueCategoryOptions(
@@ -201,7 +285,7 @@ function uniqueCategoryOptions(
 }
 
 function categoryByTertiaryId(tertiaryId?: number) {
-  return props.categoryPaths.find((item) => item.level_3_id === tertiaryId)
+  return effectiveCategoryPaths.value.find((item) => item.level_3_id === tertiaryId)
 }
 
 function syncCategoryLevels(tertiaryId?: number) {
@@ -480,17 +564,14 @@ async function submit(publish: boolean) {
       feedback.warning(error, { scope: 'rule-form-submit' })
       return
     }
+    normalizeSortOrders()
+    const payload = buildRulePayload()
+    if (isEditPayloadUnchanged(payload)) {
+      feedback.info('未检测到变更', { scope: 'rule-form-submit' })
+      return
+    }
     submitting.value = true
     try {
-      normalizeSortOrders()
-      const payload = {
-        project_id: form.projectId!,
-        tertiary_category_id: form.tertiaryCategoryId!,
-        rule_name: form.ruleName,
-        rule_type: form.ruleType!,
-        reference_text: form.referenceText,
-        items: form.items,
-      }
       const resp =
         props.mode === 'create'
           ? await createStandardRule({ ...payload, publish })

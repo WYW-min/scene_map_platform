@@ -6,8 +6,10 @@ from fastapi.testclient import TestClient
 
 from app.core import dependency_health as dependency_health_task
 from app.core.config import Settings, _settings_input_from_provider_config
-from app.core.health import DependencyHealthRegistry, DependencyHealthResult
+from app.core.health.registry import DependencyHealthRegistry
+from app.core.health.result import DependencyHealthResult
 from app.core.health import dependencies as dependency_health
+from app.adapters.interfaces import ExternalDependencyProvider
 from app.main import app
 from app.routers import health
 
@@ -29,7 +31,7 @@ def test_dependency_health_check(monkeypatch) -> None:
             latency_ms=1.0,
         ),
         DependencyHealthResult(
-            name="mysql",
+            name="database",
             provider="mysql",
             status="healthy",
             latency_ms=1.0,
@@ -55,7 +57,7 @@ def test_dependency_health_check(monkeypatch) -> None:
     assert resp.status_code == 200
     data = resp.json()["data"]
     assert data["status"] == "healthy"
-    assert data["items"]["mysql"]["status"] == "healthy"
+    assert data["items"]["database"]["status"] == "healthy"
     assert data["items"]["config"]["provider"] == "local"
     assert data["items"]["datasource"]["provider"] == "clickhouse"
     assert data["items"]["auth"]["provider"] == "unified"
@@ -64,7 +66,16 @@ def test_dependency_health_check(monkeypatch) -> None:
 def test_settings_reads_dependency_health_section() -> None:
     values = _settings_input_from_provider_config(
         {
-            "datasource": {"provider": "static"},
+            "datasource": {
+                "default": "static_local",
+                "connections": {
+                    "static_local": {
+                        "display_name": "本地静态数据源",
+                        "provider": "static",
+                        "root": "",
+                    }
+                },
+            },
             "auth": {"provider": "mock"},
             "dependency_health": {
                 "enabled": False,
@@ -79,6 +90,24 @@ def test_settings_reads_dependency_health_section() -> None:
                 "retain_days": 3,
                 "batch_job_limit": 4,
                 "item_count_threshold": 500,
+            },
+            "file_asset_cleanup": {
+                "enabled": False,
+                "scan_interval": "2H",
+                "unreferenced_retain": "2W",
+                "batch_limit": 12,
+            },
+            "file_storage": {
+                "provider": "oss",
+                "max_size": "20M",
+                "local": {"root": "local_storage/object-storage-test"},
+                "oss": {
+                    "root": "scene-map-nonprod/fat",
+                    "endpoint": "oss-cn-test.aliyuncs.com",
+                    "access_key_id": "ak",
+                    "access_key_secret": "sk",
+                    "connect_timeout_seconds": 7,
+                },
             },
         }
     )
@@ -95,6 +124,22 @@ def test_settings_reads_dependency_health_section() -> None:
     assert settings.import_job_item_cleanup_retain_days == 3
     assert settings.import_job_item_cleanup_batch_job_limit == 4
     assert settings.import_job_item_cleanup_item_count_threshold == 500
+    assert settings.file_asset_cleanup_enabled is False
+    assert settings.file_asset_cleanup_scan_interval == "2H"
+    assert settings.file_asset_cleanup_unreferenced_retain == "2W"
+    assert settings.file_asset_cleanup_batch_limit == 12
+    assert settings.database_provider == "mysql"
+    assert settings.sqlite_database_path == "local_storage/database/scene_map.db"
+    assert settings.file_storage_provider == "oss"
+    assert settings.file_upload_max_size == "20M"
+    assert settings.file_storage_local_root == "local_storage/object-storage-test"
+    assert settings.file_storage_oss_root == "scene-map-nonprod/fat"
+    assert settings.file_storage_oss_endpoint == "oss-cn-test.aliyuncs.com"
+    assert settings.file_storage_oss_access_key_id == "ak"
+    assert settings.file_storage_oss_access_key_secret == "sk"
+    assert settings.file_storage_oss_connect_timeout_seconds == 7
+    assert settings.datasource_default == "static_local"
+    assert settings.datasource_connections["static_local"]["provider"] == "static"
 
 
 def test_periodic_dependency_health_uses_dependency_registry(monkeypatch) -> None:
@@ -102,7 +147,7 @@ def test_periodic_dependency_health_uses_dependency_registry(monkeypatch) -> Non
         def check_all(self) -> list[DependencyHealthResult]:
             return [
                 DependencyHealthResult(
-                    name="mysql",
+                    name="database",
                     provider="mysql",
                     status="healthy",
                     latency_ms=1.0,
@@ -117,29 +162,46 @@ def test_periodic_dependency_health_uses_dependency_registry(monkeypatch) -> Non
 
     results = asyncio.run(dependency_health_task.run_dependency_health_check_once())
 
-    assert [item.name for item in results] == ["mysql"]
+    assert [item.name for item in results] == ["database"]
 
 
 def test_dependency_registry_skips_local_mock_providers(monkeypatch) -> None:
     class LocalConfig:
+        adapter_type = "config"
         provider_name = "local"
 
         def health_check(self) -> object:
             raise AssertionError("local config should not be checked")
 
     class StaticDatasource:
+        adapter_type = "datasource"
         provider_name = "static"
 
     class MockAuth:
+        adapter_type = "auth"
         provider_name = "mock"
 
-    monkeypatch.setattr(dependency_health, "get_config_provider", lambda: LocalConfig())
-    monkeypatch.setattr(dependency_health, "get_data_source_provider", lambda: StaticDatasource())
-    monkeypatch.setattr(dependency_health, "get_auth_provider", lambda: MockAuth())
+    class MysqlDatabase(ExternalDependencyProvider):
+        adapter_type = "database"
+        provider_name = "mysql"
+
+        def health_check(self) -> DependencyHealthResult:
+            return DependencyHealthResult(
+                name=self.adapter_type,
+                provider=self.provider_name,
+                status="healthy",
+                latency_ms=1.0,
+            )
+
+    monkeypatch.setattr(
+        dependency_health,
+        "iter_active_adapter_providers",
+        lambda: [MysqlDatabase(), LocalConfig(), StaticDatasource(), MockAuth()],
+    )
 
     registry = dependency_health.build_dependency_health_registry()
 
-    assert [item[0] for item in registry._items] == ["mysql"]
+    assert [item[0] for item in registry._items] == ["database"]
 
 
 def test_dependency_health_summary_lists_failed_dependencies() -> None:

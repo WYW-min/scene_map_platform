@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-from dataclasses import dataclass, field
 from time import perf_counter
 from typing import Any
 from urllib.parse import urlencode
@@ -12,21 +11,18 @@ from app.adapters.auth.normalizer import (
     normalize_application_user_resources,
     unwrap_iam_response,
 )
+from app.adapters.interfaces import ExternalDependencyProvider
 from app.core.config import settings
 from app.core.exceptions import SceneMapError
+from app.core.health.result import DependencyHealthResult
 from app.core.logging import logger
 from app.core.session_store import SessionSnapshot
 
 
-@dataclass(frozen=True)
-class AuthHealthStatus:
-    provider: str
-    status: str
-    latency_ms: float
-    detail: dict = field(default_factory=dict)
+AuthHealthStatus = DependencyHealthResult
 
 
-class UnifiedAuthProvider(AuthProvider):
+class UnifiedAuthProvider(AuthProvider, ExternalDependencyProvider):
     """精臣认证中心 OAuth 与权限接口适配器。"""
 
     provider_name = "unified"
@@ -99,16 +95,18 @@ class UnifiedAuthProvider(AuthProvider):
             payload = self._request("GET", "/.well-known/openid-configuration")
         except SceneMapError as exc:
             return AuthHealthStatus(
+                name=self.adapter_type,
                 provider=self.provider_name,
                 status="unhealthy",
                 latency_ms=(perf_counter() - started_at) * 1000,
-                detail={"base_url": self.base_url, "error": exc.message},
+                details={"base_url": self.base_url, "error": exc.message},
             )
         return AuthHealthStatus(
+            name=self.adapter_type,
             provider=self.provider_name,
             status="healthy",
             latency_ms=(perf_counter() - started_at) * 1000,
-            detail={
+            details={
                 "base_url": self.base_url,
                 "authorization_endpoint": payload.get("authorization_endpoint"),
                 "token_endpoint": payload.get("token_endpoint"),

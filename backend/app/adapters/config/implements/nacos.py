@@ -10,6 +10,7 @@ from urllib.parse import urlencode
 from urllib.request import Request, urlopen
 
 from app.adapters.config.base import ConfigHealthStatus, ConfigProvider
+from app.adapters.interfaces import ExternalDependencyProvider
 from app.adapters.config.pure_functions import normalize_config_format, parse_config_text
 
 
@@ -42,7 +43,7 @@ class NacosBootstrap:
             raise ValueError("Nacos username/password and access key auth cannot be mixed")
 
 
-class NacosConfigProvider(ConfigProvider):
+class NacosConfigProvider(ConfigProvider, ExternalDependencyProvider):
     provider_name = "nacos"
 
     def __init__(self, bootstrap: NacosBootstrap, config_format: str = "toml") -> None:
@@ -59,6 +60,7 @@ class NacosConfigProvider(ConfigProvider):
             self.load()
         except Exception as exc:
             return ConfigHealthStatus(
+                name=self.adapter_type,
                 provider=self.provider_name,
                 status="unhealthy",
                 latency_ms=round((time.perf_counter() - start) * 1000, 2),
@@ -73,6 +75,7 @@ class NacosConfigProvider(ConfigProvider):
                 },
             )
         return ConfigHealthStatus(
+            name=self.adapter_type,
             provider=self.provider_name,
             status="healthy",
             latency_ms=round((time.perf_counter() - start) * 1000, 2),

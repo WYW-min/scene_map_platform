@@ -31,6 +31,18 @@ class RuleFieldCandidate(BaseModel):
     operators: list[str]
 
 
+class RuleStatusFilterOption(BaseModel):
+    status: str
+    status_label: str
+
+
+class StandardRuleFilterOptions(BaseModel):
+    rule_names: list[str]
+    created_by: list[str]
+    statuses: list[RuleStatusFilterOption]
+    category_paths: list[RuleCategoryPath]
+
+
 class StandardRuleItemPayload(BaseModel):
     source_field_name: str = Field(default="", max_length=120)
     field_type: str = Field(default="", max_length=64)

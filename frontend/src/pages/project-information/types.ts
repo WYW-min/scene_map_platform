@@ -25,9 +25,9 @@ export type ProjectFormState = {
   ownerName: string
   dateRange: [Dayjs, Dayjs] | null
   description: string
-  sourceType: string
+  sourceConnectionCode: string
   sourceName: string
-  sourceTable?: string
+  sourceIdentifier?: string
   sourceDescription: string
   dataDisplayModules: string[]
   positiveResultCodes: string[]

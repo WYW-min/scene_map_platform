@@ -5,6 +5,7 @@ import {
   deleteStandardRule,
   fetchRuleCategoryPaths,
   fetchRuleFieldCandidates,
+  fetchStandardRuleFilterOptions,
   fetchStandardRuleDetail,
   fetchStandardRules,
   offlineStandardRule,
@@ -12,6 +13,7 @@ import {
   type RuleCategoryPath,
   type RuleFieldCandidate,
   type RuleStatus,
+  type StandardRuleFilterOptions,
   type StandardRuleDetail,
   type StandardRuleListItem,
 } from '../api/standardRules'
@@ -32,14 +34,13 @@ import RuleImportModal from './standard-rules/RuleImportModal.vue'
 const categoryPaths = ref<RuleCategoryPath[]>([])
 const fieldCandidates = ref<RuleFieldCandidate[]>([])
 const rows = ref<StandardRuleListItem[]>([])
-const filterOptionRows = ref<StandardRuleListItem[]>([])
+const filterOptions = ref<StandardRuleFilterOptions>(emptyFilterOptions())
 const total = ref(0)
 const loading = ref(false)
 const ruleDetailCache = reactive<Record<number, StandardRuleDetail>>({})
 const page = ref(1)
 const pageSize = ref(10)
 const projectContextReady = ref(false)
-const ruleFilterOptionPageSize = 500
 
 const filters = reactive<{
   level1Id?: number
@@ -74,16 +75,16 @@ const canChangeStatus = computed(() => hasButton('button.standard_library.status
 const canDelete = computed(() => hasButton('button.standard_library.delete'))
 const ruleListEmptyText = computed(() => (hasSelectedProject.value ? '暂无标准规则' : '请先创建或选择项目'))
 const ruleNameOptions = computed(() =>
-  uniqueOptions(filterOptionRows.value.map((item) => item.rule_name)),
+  uniqueOptions(filterOptions.value.rule_names),
 )
 const statusOptions = computed(() =>
-  uniqueBy(filterOptionRows.value, 'status').map((item) => ({
+  filterOptions.value.statuses.map((item) => ({
     label: item.status_label,
     value: item.status,
   })),
 )
 const level1Options = computed(() =>
-  uniqueBy(filterOptionRows.value, 'level_1_id').map((item) => ({
+  uniqueBy(filterOptions.value.category_paths, 'level_1_id').map((item) => ({
     label: item.level_1_name,
     value: item.level_1_id,
   })),
@@ -91,21 +92,21 @@ const level1Options = computed(() =>
 const level2Options = computed(() =>
   filters.level1Id
     ? uniqueBy(
-        filterOptionRows.value.filter((item) => item.level_1_id === filters.level1Id),
+        filterOptions.value.category_paths.filter((item) => item.level_1_id === filters.level1Id),
         'level_2_id',
       ).map((item) => ({ label: item.level_2_name, value: item.level_2_id }))
     : [],
 )
 const level3Options = computed(() =>
   filters.level2Id
-    ? filterOptionRows.value
+    ? filterOptions.value.category_paths
         .filter((item) => item.level_2_id === filters.level2Id)
         .map((item) => ({ label: item.level_3_name, value: item.level_3_id }))
     : [],
 )
 const areaOptions = computed(() =>
   uniqueBy(
-    filterOptionRows.value.filter((item) => {
+    filterOptions.value.category_paths.filter((item) => {
       if (filters.level1Id && item.level_1_id !== filters.level1Id) return false
       if (filters.level2Id && item.level_2_id !== filters.level2Id) return false
       if (filters.level3Id && item.level_3_id !== filters.level3Id) return false
@@ -115,13 +116,12 @@ const areaOptions = computed(() =>
   ).map((item) => ({ label: item.area, value: item.area })),
 )
 const createdByOptions = computed(() =>
-  uniqueOptions(filterOptionRows.value.map((item) => item.created_by)),
+  uniqueOptions(filterOptions.value.created_by),
 )
 
 onMounted(async () => {
   await loadProjectContext()
-  await loadProjectDependentOptions()
-  await loadRows()
+  await Promise.all([loadProjectDependentOptions(), loadRows()])
   projectContextReady.value = true
 })
 
@@ -129,39 +129,32 @@ watch(currentProjectId, async (nextProjectId, previousProjectId) => {
   if (!projectContextReady.value || nextProjectId === previousProjectId) return
   resetFilters(false)
   clearRuleDetailCache()
-  await loadProjectDependentOptions()
-  await loadRows()
+  await Promise.all([loadProjectDependentOptions(), loadRows()])
 })
 
 async function loadProjectDependentOptions() {
   if (!hasSelectedProject.value) {
     categoryPaths.value = []
     fieldCandidates.value = []
-    filterOptionRows.value = []
+    filterOptions.value = emptyFilterOptions()
     return
   }
-  categoryPaths.value = await fetchRuleCategoryPaths(currentProjectId.value!)
-  fieldCandidates.value = await fetchRuleFieldCandidates(currentProjectId.value!)
-  filterOptionRows.value = await loadAllRuleFilterOptions(currentProjectId.value!)
+  const [nextCategoryPaths, nextFieldCandidates, nextFilterOptions] = await Promise.all([
+    fetchRuleCategoryPaths(currentProjectId.value!),
+    fetchRuleFieldCandidates(currentProjectId.value!),
+    fetchStandardRuleFilterOptions(currentProjectId.value!),
+  ])
+  categoryPaths.value = nextCategoryPaths
+  fieldCandidates.value = nextFieldCandidates
+  filterOptions.value = nextFilterOptions
 }
 
-async function loadAllRuleFilterOptions(projectId: number) {
-  const firstPage = await fetchStandardRules({
-    projectId,
-    page: 1,
-    pageSize: ruleFilterOptionPageSize,
-  })
-  const items = [...firstPage.items]
-  const totalPages = Math.ceil(firstPage.total / ruleFilterOptionPageSize)
-  for (let nextPage = 2; nextPage <= totalPages; nextPage += 1) {
-    const data = await fetchStandardRules({
-      projectId,
-      page: nextPage,
-      pageSize: ruleFilterOptionPageSize,
-    })
-    items.push(...data.items)
+async function refreshRuleFilterOptions() {
+  if (!hasSelectedProject.value) {
+    filterOptions.value = emptyFilterOptions()
+    return
   }
-  return items
+  filterOptions.value = await fetchStandardRuleFilterOptions(currentProjectId.value!)
 }
 
 async function loadRows() {
@@ -193,8 +186,7 @@ async function loadRows() {
 
 async function reloadRuleData() {
   clearRuleDetailCache()
-  await loadProjectDependentOptions()
-  await loadRows()
+  await Promise.all([loadProjectDependentOptions(), loadRows()])
 }
 
 function handleLevel1Change() {
@@ -241,14 +233,13 @@ function clearRuleDetailCacheById(ruleId: number) {
 
 function patchRuleRow(ruleId: number, patch: Partial<StandardRuleListItem>) {
   rows.value = rows.value.map((item) => (item.id === ruleId ? { ...item, ...patch } : item))
-  filterOptionRows.value = filterOptionRows.value.map((item) =>
-    item.id === ruleId ? { ...item, ...patch } : item,
-  )
+  if (patch.status && patch.status_label) {
+    ensureStatusFilterOption(patch.status, patch.status_label)
+  }
 }
 
 function removeRuleRow(ruleId: number) {
   rows.value = rows.value.filter((item) => item.id !== ruleId)
-  filterOptionRows.value = filterOptionRows.value.filter((item) => item.id !== ruleId)
   total.value = Math.max(total.value - 1, 0)
 }
 
@@ -257,6 +248,7 @@ async function handleRuleSaved(detail: StandardRuleDetail) {
   if (rows.value.some((item) => item.id === detail.id)) {
     patchRuleRow(detail.id, detail)
     selectedDetail.value = detail
+    await refreshRuleFilterOptions()
     return
   }
   await reloadRuleData()
@@ -268,7 +260,7 @@ function openCreate() {
     return
   }
   if (!categoryPaths.value.length) {
-    feedback.warning('当前项目暂无三级分类，请先维护场景信息', { scope: 'standard-rule-create' })
+    feedback.warning('当前项目暂无已上线三级分类，请先维护场景信息', { scope: 'standard-rule-create' })
     return
   }
   if (!fieldCandidates.value.length) {
@@ -434,6 +426,7 @@ function confirmDelete(record: StandardRuleListItem) {
       }
       feedback.success('标准规则已删除', { scope: 'standard-rule-delete' })
       removeRuleRow(record.id)
+      await refreshRuleFilterOptions()
       clearRuleDetailCacheById(record.id)
       if (selectedDetail.value?.id === record.id) {
         selectedDetail.value = null
@@ -450,7 +443,7 @@ function openImport() {
     return
   }
   if (!categoryPaths.value.length) {
-    feedback.warning('当前项目暂无三级分类，请先维护场景信息', { scope: 'standard-rule-import' })
+    feedback.warning('当前项目暂无已上线三级分类，请先维护场景信息', { scope: 'standard-rule-import' })
     return
   }
   if (!fieldCandidates.value.length) {
@@ -476,6 +469,23 @@ function uniqueBy<T extends Record<string, unknown>>(values: T[], key: keyof T) 
     seen.add(value)
     return true
   })
+}
+
+function ensureStatusFilterOption(status: RuleStatus, statusLabel: string) {
+  if (filterOptions.value.statuses.some((item) => item.status === status)) return
+  filterOptions.value = {
+    ...filterOptions.value,
+    statuses: [...filterOptions.value.statuses, { status, status_label: statusLabel }],
+  }
+}
+
+function emptyFilterOptions(): StandardRuleFilterOptions {
+  return {
+    rule_names: [],
+    created_by: [],
+    statuses: [],
+    category_paths: [],
+  }
 }
 
 </script>

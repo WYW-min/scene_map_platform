@@ -90,6 +90,11 @@ class SceneCategoryArea(StrEnum):
     OVERSEAS = "海外"
 
 
+class SceneCategoryStatus(StrEnum):
+    DRAFT = "draft"
+    OFFICIAL = "official"
+
+
 class RuntimeInstanceStatus(StrEnum):
     RUNNING = "running"
     STOPPED = "stopped"
@@ -121,6 +126,11 @@ class ImportJobStatus(StrEnum):
     CANCELLING = "cancelling"
     CANCELLED = "cancelled"
     EXPIRED = "expired"
+
+
+class FileAssetStatus(StrEnum):
+    ACTIVE = "active"
+    INACTIVE = "inactive"
 
 
 class AuditOperationResult(StrEnum):
@@ -285,6 +295,15 @@ SCENE_CATEGORY_AREA_OPTIONS = (
 
 SCENE_CATEGORY_AREA_LABELS = {item.value: item.label for item in SCENE_CATEGORY_AREA_OPTIONS}
 
+SCENE_CATEGORY_STATUS_OPTIONS = (
+    EnumOption(SceneCategoryStatus.DRAFT.value, "草稿"),
+    EnumOption(SceneCategoryStatus.OFFICIAL.value, "正式"),
+)
+
+SCENE_CATEGORY_STATUS_LABELS = {
+    item.value: item.label for item in SCENE_CATEGORY_STATUS_OPTIONS
+}
+
 RUNTIME_INSTANCE_STATUS_OPTIONS = (
     EnumOption(RuntimeInstanceStatus.RUNNING.value, "运行中"),
     EnumOption(RuntimeInstanceStatus.STOPPED.value, "已停止"),
@@ -324,6 +343,15 @@ IMPORT_JOB_STATUS_OPTIONS = (
 
 IMPORT_JOB_STATUS_LABELS = {
     item.value: item.label for item in IMPORT_JOB_STATUS_OPTIONS
+}
+
+FILE_ASSET_STATUS_OPTIONS = (
+    EnumOption(FileAssetStatus.ACTIVE.value, "有效"),
+    EnumOption(FileAssetStatus.INACTIVE.value, "无效"),
+)
+
+FILE_ASSET_STATUS_LABELS = {
+    item.value: item.label for item in FILE_ASSET_STATUS_OPTIONS
 }
 
 AUDIT_OPERATION_RESULT_OPTIONS = (

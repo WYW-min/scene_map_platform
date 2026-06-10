@@ -26,15 +26,43 @@ secret_key_env = "NACOS_SECRET_KEY"
 public_base_url = "http://10.10.13.107:8080"
 log_level = "INFO"
 
-[runtime.mysql]
+[runtime.database]
+provider = "mysql"
+
+[runtime.database.mysql]
 host = "10.10.13.107"
 port = 3306
 database = "scene_map"
 username_env = "SCENE_MAP_MYSQL_USER"
 password_env = "SCENE_MAP_MYSQL_PASSWORD"
 
+[runtime.database.sqlite]
+path = "local_storage/database/scene_map.db"
+
+[runtime.file_storage]
+provider = "oss"
+max_size = "10M"
+
+[runtime.file_storage.local]
+root = "local_storage/object-storage"
+
+[runtime.file_storage.oss]
+# root 语义为 OSS 的 bucket/key-prefix，例如 nonprod bucket 下使用 dev 前缀。
+# 本地默认留空；切到 oss provider 时必须补齐 root、endpoint 和 AK/SK。
+root = "niimbot-scene-map-platform-fat/dev"
+endpoint = "oss-cn-hangzhou.aliyuncs.com"
+access_key_id_env = "SCENE_MAP_OSS_ACCESS_KEY_ID"
+access_key_secret_env = "SCENE_MAP_OSS_ACCESS_KEY_SECRET"
+connect_timeout_seconds = 5
+
+[runtime.file_asset_cleanup]
+enabled = true
+scan_interval = "30S"
+unreferenced_retain = "30S"
+batch_limit = 100
+
 [runtime.datasource]
-provider = "clickhouse"
+default = "ck_local"
 
 [runtime.dependency_health]
 # enabled: 是否启用运行期外部依赖定时健康检查；启动期集中检查不受该开关影响。
@@ -65,10 +93,12 @@ batch_job_limit = 50
 # item_count_threshold: scm_import_job_item 总行数兜底阈值；0 表示关闭该触发条件。
 item_count_threshold = 1000000
 
-[runtime.clickhouse]
+[runtime.datasource.connections.ck_local]
+display_name = "ClickHouse 本地适配层"
+provider = "clickhouse"
+root = "scene_map_platform_adapter"
 host = "10.100.16.2"
 port = 8123
-database = "scene_map_platform_adapter"
 username_env = "SCENE_MAP_CLICKHOUSE_USER"
 password_env = "SCENE_MAP_CLICKHOUSE_PASSWORD"
 request_timeout_seconds = 30
@@ -81,6 +111,8 @@ candidate_multiplier = 20
 
 [runtime.auth]
 provider = "mock"
+
+[runtime.auth.unified]
 base_url = "https://passport.jc-test.cn"
 timeout_seconds = 5
 client_id_env = "SCENE_MAP_AUTH_CLIENT_ID"

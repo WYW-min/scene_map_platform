@@ -36,7 +36,7 @@ const emit = defineEmits<{
   ok: []
   clearFieldError: [key: string]
   ownerChange: [ownerId: string | undefined]
-  sourceChange: [sourceTable: string | undefined]
+  sourceChange: [sourceIdentifier: string | undefined]
   displayFieldDragStart: [event: DragEvent, field: EditableDisplayField]
   displayFieldDragOver: [event: DragEvent, field: EditableDisplayField]
   displayFieldDragLeave: [field: EditableDisplayField]
@@ -128,16 +128,16 @@ const emit = defineEmits<{
           <label class="modal-field required">
             <span>依赖数据源</span>
             <a-select
-              v-model:value="projectForm.sourceTable"
+              v-model:value="projectForm.sourceIdentifier"
               allow-clear
               show-search
               option-filter-prop="label"
               placeholder="请选择依赖数据源"
               :options="dataSourceSelectOptions"
-              :status="fieldErrors.sourceTable ? 'error' : undefined"
+              :status="fieldErrors.sourceIdentifier ? 'error' : undefined"
               @change="emit('sourceChange', $event as string | undefined)"
             />
-            <FieldError :message="fieldErrors.sourceTable" />
+            <FieldError :message="fieldErrors.sourceIdentifier" />
           </label>
           <label class="modal-field">
             <span>数据源描述</span>
@@ -151,7 +151,7 @@ const emit = defineEmits<{
           </label>
         </div>
 
-        <div v-if="!projectForm.sourceTable" class="empty-config-hint compact">
+        <div v-if="!projectForm.sourceIdentifier" class="empty-config-hint compact">
           请选择依赖数据源，以配置任务列表字段与标注项。
         </div>
 
@@ -215,7 +215,7 @@ const emit = defineEmits<{
         </div>
       </div>
 
-      <div v-if="projectForm.sourceTable" class="form-section">
+      <div v-if="projectForm.sourceIdentifier" class="form-section">
         <div class="form-section-title">标注配置</div>
         <div class="business-config-expanded">
           <div class="modal-form-row config-row">
@@ -301,7 +301,7 @@ const emit = defineEmits<{
       </div>
 
       <ProjectDataDisplayConfigSection
-        v-if="projectForm.sourceTable"
+        v-if="projectForm.sourceIdentifier"
         :project-form="projectForm"
         :field-options="coverageFieldOptions"
         :positive-result-options="positiveResultOptions"

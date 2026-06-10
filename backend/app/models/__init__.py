@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from app.models.auth import AuthUserSnapshot
+from app.models.files import FileAsset
 from app.models.imports import ImportJob, ImportJobItem
 from app.models.annotation import (
     AnnotationBatch,
@@ -21,6 +22,7 @@ from app.models.projects import (
     ProjectDataDisplayConfig,
     ProjectDisplayField,
     SceneCategoryPrimary,
+    SceneCategoryImage,
     SceneCategorySecondary,
     SceneCategoryTertiary,
 )
@@ -41,6 +43,7 @@ __all__ = [
     "BusinessCodeSequence",
     "DataSource",
     "DataSourceFieldSnapshot",
+    "FileAsset",
     "ImportJob",
     "ImportJobItem",
     "Project",
@@ -48,6 +51,7 @@ __all__ = [
     "ProjectDataDisplayConfig",
     "ProjectDisplayField",
     "SceneCategoryPrimary",
+    "SceneCategoryImage",
     "SceneCategorySecondary",
     "SceneCategoryTertiary",
     "StandardRule",

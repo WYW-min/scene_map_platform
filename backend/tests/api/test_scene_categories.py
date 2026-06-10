@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from datetime import timedelta
 from io import BytesIO
+import json
 import re
 from time import sleep
 from uuid import uuid4
@@ -10,9 +11,11 @@ from fastapi.testclient import TestClient
 from openpyxl import Workbook, load_workbook
 from sqlalchemy import delete, select, update
 
+from app.adapters.file_storage import get_file_storage_provider
 from app.core.session_store import session_store
 from app.db import SessionLocal
 from app.main import app
+from app.models.files import FileAsset
 from app.models.time import utc_now
 from app.models.logs import AuditOperationLog
 from app.models.projects import (
@@ -22,6 +25,7 @@ from app.models.projects import (
     DataSourceFieldSnapshot,
     Project,
     ProjectDisplayField,
+    SceneCategoryImage,
     SceneCategoryPrimary,
     SceneCategorySecondary,
     SceneCategoryTertiary,
@@ -30,6 +34,7 @@ from app.models.auth import AuthUserSnapshot
 from app.services.import_job import clear_import_jobs
 
 PROJECT_PREFIX = "场景自测项目-"
+UPLOADED_TEST_FILE_CODES: set[str] = set()
 IMPORT_TEMPLATE_HEADERS = [
     "一级分类名称",
     "一级分类定义",
@@ -41,10 +46,18 @@ IMPORT_TEMPLATE_HEADERS = [
     "作用区域",
     "备注",
 ]
+PNG_BYTES = (
+    b"\x89PNG\r\n\x1a\n"
+    b"\x00\x00\x00\rIHDR\x00\x00\x00\x01\x00\x00\x00\x01"
+    b"\x08\x06\x00\x00\x00\x1f\x15\xc4\x89"
+    b"\x00\x00\x00\nIDATx\x9cc\xf8\x0f\x00\x01\x01\x01\x00"
+    b"\x18\xdd\x8d\xb0\x00\x00\x00\x00IEND\xaeB`\x82"
+)
 
 
 def cleanup_scene_projects() -> None:
     with SessionLocal() as db:
+        file_asset_ids: set[int] = set()
         project_ids = list(
             db.scalars(select(Project.id).where(Project.project_name.like(f"{PROJECT_PREFIX}%"))).all()
         )
@@ -62,6 +75,26 @@ def cleanup_scene_projects() -> None:
                     ).all()
                 )
             if secondary_ids:
+                tertiary_ids = list(
+                    db.scalars(
+                        select(SceneCategoryTertiary.id).where(
+                            SceneCategoryTertiary.secondary_category_id.in_(secondary_ids)
+                        )
+                    ).all()
+                )
+                if tertiary_ids:
+                    file_asset_ids.update(
+                        db.scalars(
+                            select(SceneCategoryImage.file_asset_id).where(
+                                SceneCategoryImage.tertiary_category_id.in_(tertiary_ids)
+                            )
+                        ).all()
+                    )
+                    db.execute(
+                        delete(SceneCategoryImage).where(
+                            SceneCategoryImage.tertiary_category_id.in_(tertiary_ids)
+                        )
+                    )
                 db.execute(
                     delete(SceneCategoryTertiary).where(
                         SceneCategoryTertiary.secondary_category_id.in_(secondary_ids)
@@ -87,6 +120,28 @@ def cleanup_scene_projects() -> None:
             db.execute(delete(AnnotationResultOption).where(AnnotationResultOption.project_id.in_(project_ids)))
             db.execute(delete(DataSource).where(DataSource.project_id.in_(project_ids)))
             db.execute(delete(Project).where(Project.id.in_(project_ids)))
+        if UPLOADED_TEST_FILE_CODES:
+            file_asset_ids.update(
+                db.scalars(
+                    select(FileAsset.id).where(FileAsset.file_code.in_(UPLOADED_TEST_FILE_CODES))
+                ).all()
+            )
+        file_assets = (
+            list(db.scalars(select(FileAsset).where(FileAsset.id.in_(file_asset_ids))).all())
+            if file_asset_ids
+            else []
+        )
+        if file_assets:
+            storage = get_file_storage_provider()
+            for asset in file_assets:
+                storage.delete_object(asset.object_key)
+                UPLOADED_TEST_FILE_CODES.discard(asset.file_code)
+            db.execute(
+                delete(SceneCategoryImage).where(
+                    SceneCategoryImage.file_asset_id.in_([item.id for item in file_assets])
+                )
+            )
+            db.execute(delete(FileAsset).where(FileAsset.id.in_([item.id for item in file_assets])))
         db.execute(delete(AuthUserSnapshot).where(AuthUserSnapshot.provider == "mock"))
         db.commit()
 
@@ -123,9 +178,9 @@ def make_project_payload(name: str) -> dict:
         "end_date": "2026-12-31",
         "description": "场景信息 API 自测项目",
         "data_source": {
-            "source_type": "clickhouse",
+            "connection_code": "static_local",
             "source_name": "ODS_print_records",
-            "source_table": "ODS_print_records",
+            "source_identifier": "ODS_print_records",
             "description": "字段由本地 mock 提供",
         },
         "display_fields": [
@@ -186,6 +241,23 @@ def create_scene_category(
     )
     assert resp.status_code == 200
     return resp.json()["data"]
+
+
+def upload_scene_image(
+    client: TestClient,
+    *,
+    filename: str = "scene.png",
+    content: bytes = PNG_BYTES,
+    content_type: str = "image/png",
+) -> dict:
+    resp = client.post(
+        "/api/v1/files/scene-images",
+        files={"file": (filename, content, content_type)},
+    )
+    assert resp.status_code == 200
+    item = resp.json()["data"]
+    UPLOADED_TEST_FILE_CODES.add(item["file_code"])
+    return item
 
 
 def build_import_workbook(rows: list[list[str]], headers: list[str] | None = None) -> bytes:
@@ -264,6 +336,349 @@ def test_scene_category_list_candidates_and_filters() -> None:
     )
     assert body["items"][0]["created_by_id"] == "mock-user-admin"
     assert body["items"][0]["created_by"] == "管理员用户"
+    assert body["items"][0]["status"] == "draft"
+    assert body["items"][0]["status_label"] == "草稿"
+
+
+def test_scene_category_status_online_offline_and_filter() -> None:
+    client = logged_in_client()
+    project = create_project(client)
+    scene = create_scene_category(client, project["id"])
+    assert scene["status"] == "draft"
+    assert scene["status_label"] == "草稿"
+
+    draft_list = client.get(
+        "/api/v1/scene-categories",
+        params={"project_id": project["id"], "status": "draft"},
+    )
+    assert draft_list.status_code == 200
+    assert draft_list.json()["data"]["total"] == 1
+
+    online_resp = client.post(f"/api/v1/scene-categories/level-3/{scene['level_3_id']}/online")
+    assert online_resp.status_code == 200
+    online = online_resp.json()["data"]
+    assert online["status"] == "official"
+    assert online["status_label"] == "正式"
+
+    official_list = client.get(
+        "/api/v1/scene-categories",
+        params={"project_id": project["id"], "status": "official"},
+    )
+    assert official_list.status_code == 200
+    assert official_list.json()["data"]["total"] == 1
+
+    offline_resp = client.post(f"/api/v1/scene-categories/level-3/{scene['level_3_id']}/offline")
+    assert offline_resp.status_code == 200
+    offline = offline_resp.json()["data"]
+    assert offline["status"] == "draft"
+    assert offline["status_label"] == "草稿"
+
+
+def test_scene_category_noop_update_does_not_touch_audit_or_timestamp() -> None:
+    client = logged_in_client()
+    project = create_project(client)
+    scene = create_scene_category(client, project["id"])
+    payload = {
+        "level_3_name": scene["level_3_name"],
+        "level_3_definition": scene["level_3_definition"],
+        "keywords": scene["keywords"],
+        "area": scene["area"],
+        "remark": scene["remark"],
+        "image_file_codes": [],
+    }
+
+    with SessionLocal() as db:
+        before = db.scalar(
+            select(SceneCategoryTertiary).where(SceneCategoryTertiary.id == scene["level_3_id"])
+        )
+        assert before is not None
+        before_updated_at = before.updated_at
+        audit_count_before = len(
+            list(
+                db.scalars(
+                    select(AuditOperationLog.id).where(
+                        AuditOperationLog.operation_code == "scene.update",
+                        AuditOperationLog.target_id == str(scene["level_3_id"]),
+                    )
+                ).all()
+            )
+        )
+
+    resp = client.patch(f"/api/v1/scene-categories/level-3/{scene['level_3_id']}", json=payload)
+
+    assert resp.status_code == 200
+    updated = resp.json()["data"]
+    assert updated["level_3_name"] == scene["level_3_name"]
+    with SessionLocal() as db:
+        after = db.scalar(
+            select(SceneCategoryTertiary).where(SceneCategoryTertiary.id == scene["level_3_id"])
+        )
+        assert after is not None
+        audit_count_after = len(
+            list(
+                db.scalars(
+                    select(AuditOperationLog.id).where(
+                        AuditOperationLog.operation_code == "scene.update",
+                        AuditOperationLog.target_id == str(scene["level_3_id"]),
+                    )
+                ).all()
+            )
+        )
+    assert after.updated_at == before_updated_at
+    assert audit_count_after == audit_count_before
+
+
+def test_scene_category_images_upload_bind_preview_and_replace() -> None:
+    client = logged_in_client()
+    project = create_project(client)
+    first_image = upload_scene_image(client, filename="first.png")
+    second_image = upload_scene_image(client, filename="second.png")
+
+    create_resp = client.post(
+        "/api/v1/scene-categories",
+        json={
+            "project_id": project["id"],
+            "level_1": {
+                "mode": "new",
+                "name": "图片一级",
+                "definition": "包含图片的一级分类",
+            },
+            "level_2": {
+                "mode": "new",
+                "name": "图片二级",
+                "definition": "包含图片的二级分类",
+            },
+            "level_3_name": "图片三级",
+            "level_3_definition": "包含图片的三级分类",
+            "keywords": ["图片", "预览"],
+            "area": "中国大陆",
+            "remark": "",
+            "image_file_codes": [first_image["file_code"]],
+        },
+    )
+    assert create_resp.status_code == 200
+    created = create_resp.json()["data"]
+    assert [item["file_code"] for item in created["images"]] == [first_image["file_code"]]
+    content_resp = client.get(created["images"][0]["url"])
+    assert content_resp.status_code == 200
+    assert content_resp.headers["content-type"].startswith("image/png")
+    assert content_resp.content == PNG_BYTES
+
+    update_resp = client.patch(
+        f"/api/v1/scene-categories/level-3/{created['level_3_id']}",
+        json={
+            "level_3_name": "图片三级-编辑",
+            "level_3_definition": "替换图片后的三级分类",
+            "keywords": ["图片", "替换"],
+            "area": "中国大陆",
+            "remark": "",
+            "image_file_codes": [second_image["file_code"]],
+        },
+    )
+    assert update_resp.status_code == 200
+    updated = update_resp.json()["data"]
+    assert [item["file_code"] for item in updated["images"]] == [second_image["file_code"]]
+
+    list_resp = client.get("/api/v1/scene-categories", params={"project_id": project["id"]})
+    assert list_resp.status_code == 200
+    rows = list_resp.json()["data"]["items"]
+    assert rows[0]["images"][0]["original_filename"] == "second.png"
+
+
+def test_scene_category_create_accepts_images_in_save_request() -> None:
+    client = logged_in_client()
+    project = create_project(client)
+    payload = {
+        "project_id": project["id"],
+        "level_1": {
+            "mode": "new",
+            "name": "保存图片一级",
+            "definition": "保存时提交图片的一级分类",
+        },
+        "level_2": {
+            "mode": "new",
+            "name": "保存图片二级",
+            "definition": "保存时提交图片的二级分类",
+        },
+        "level_3_name": "保存图片三级",
+        "level_3_definition": "图片随保存动作一次提交",
+        "keywords": ["图片", "保存"],
+        "area": "中国大陆",
+        "remark": "",
+        "image_file_codes": [],
+    }
+
+    resp = client.post(
+        "/api/v1/scene-categories",
+        data={"payload": json.dumps(payload, ensure_ascii=False)},
+        files=[("images", ("save-scene.png", PNG_BYTES, "image/png"))],
+    )
+
+    assert resp.status_code == 200
+    created = resp.json()["data"]
+    assert [item["original_filename"] for item in created["images"]] == ["save-scene.png"]
+    content_resp = client.get(created["images"][0]["url"])
+    assert content_resp.status_code == 200
+    assert content_resp.content == PNG_BYTES
+
+
+def test_scene_category_update_keeps_existing_image_and_appends_new_image() -> None:
+    client = logged_in_client()
+    project = create_project(client)
+    first_image = upload_scene_image(client, filename="kept.png")
+    created = create_scene_category(client, project["id"])
+    bind_resp = client.patch(
+        f"/api/v1/scene-categories/level-3/{created['level_3_id']}",
+        json={
+            "level_3_name": created["level_3_name"],
+            "level_3_definition": created["level_3_definition"],
+            "keywords": created["keywords"],
+            "area": created["area"],
+            "remark": created["remark"],
+            "image_file_codes": [first_image["file_code"]],
+        },
+    )
+    assert bind_resp.status_code == 200
+
+    payload = {
+        "level_3_name": "保存图片三级-编辑",
+        "level_3_definition": "编辑保存时追加新图片",
+        "keywords": ["图片", "编辑"],
+        "area": "中国大陆",
+        "remark": "",
+        "image_file_codes": [first_image["file_code"]],
+    }
+    update_resp = client.patch(
+        f"/api/v1/scene-categories/level-3/{created['level_3_id']}",
+        data={"payload": json.dumps(payload, ensure_ascii=False)},
+        files=[("images", ("appended.png", PNG_BYTES, "image/png"))],
+    )
+
+    assert update_resp.status_code == 200
+    updated = update_resp.json()["data"]
+    assert [item["original_filename"] for item in updated["images"]] == [
+        "kept.png",
+        "appended.png",
+    ]
+
+
+def test_scene_category_multipart_image_failure_rolls_back_scene_creation() -> None:
+    client = logged_in_client()
+    project = create_project(client)
+    payload = {
+        "project_id": project["id"],
+        "level_1": {
+            "mode": "new",
+            "name": "失败回滚一级",
+            "definition": "失败回滚一级定义",
+        },
+        "level_2": {
+            "mode": "new",
+            "name": "失败回滚二级",
+            "definition": "失败回滚二级定义",
+        },
+        "level_3_name": "失败回滚三级",
+        "level_3_definition": "图片异常时不应保存场景分类",
+        "keywords": ["图片", "回滚"],
+        "area": "中国大陆",
+        "remark": "",
+        "image_file_codes": [],
+    }
+
+    resp = client.post(
+        "/api/v1/scene-categories",
+        data={"payload": json.dumps(payload, ensure_ascii=False)},
+        files=[("images", ("broken.png", b"not-a-real-png", "image/png"))],
+    )
+
+    assert resp.status_code == 400
+    assert resp.json()["code"] == "INVALID_PARAM"
+    list_resp = client.get("/api/v1/scene-categories", params={"project_id": project["id"]})
+    assert list_resp.status_code == 200
+    assert list_resp.json()["data"]["total"] == 0
+
+
+def test_scene_image_gateway_failure_report_is_recorded() -> None:
+    client = logged_in_client()
+
+    resp = client.post(
+        "/api/v1/files/upload-failures",
+        json={
+            "action": "upload_scene_image",
+            "endpoint": "/api/v1/files/scene-images",
+            "status_code": 413,
+            "message": "上传失败：当前网关上传限制可能小于系统配置",
+            "filename": "scene.png",
+            "content_type": "image/png",
+            "file_size_bytes": 1_113_743,
+            "failure_stage": "gateway",
+        },
+    )
+
+    assert resp.status_code == 200
+    assert resp.json()["data"] == {"recorded": True}
+
+
+def test_scene_image_rejects_extension_mismatch_with_detected_content() -> None:
+    client = logged_in_client()
+
+    resp = client.post(
+        "/api/v1/files/scene-images",
+        files={"file": ("scene.jpg", PNG_BYTES, "image/png")},
+    )
+
+    assert resp.status_code == 400
+    assert resp.json()["code"] == "INVALID_PARAM"
+    assert resp.json()["message"] == "图片文件后缀与内容不一致"
+
+
+def test_scene_image_rejects_unsupported_mime_metadata() -> None:
+    client = logged_in_client()
+
+    resp = client.post(
+        "/api/v1/files/scene-images",
+        files={"file": ("scene.png", PNG_BYTES, "text/plain")},
+    )
+
+    assert resp.status_code == 400
+    assert resp.json()["code"] == "INVALID_PARAM"
+    assert resp.json()["message"] == "仅支持上传 jpg、jpeg、png 图片"
+
+
+def test_scene_category_images_reject_more_than_five() -> None:
+    client = logged_in_client()
+    project = create_project(client)
+    file_codes = [
+        upload_scene_image(client, filename=f"scene-{index}.png")["file_code"]
+        for index in range(6)
+    ]
+
+    resp = client.post(
+        "/api/v1/scene-categories",
+        json={
+            "project_id": project["id"],
+            "level_1": {
+                "mode": "new",
+                "name": "图片限制一级",
+                "definition": "图片限制一级定义",
+            },
+            "level_2": {
+                "mode": "new",
+                "name": "图片限制二级",
+                "definition": "图片限制二级定义",
+            },
+            "level_3_name": "图片限制三级",
+            "level_3_definition": "图片限制三级定义",
+            "keywords": ["图片", "限制"],
+            "area": "中国大陆",
+            "remark": "",
+            "image_file_codes": file_codes,
+        },
+    )
+
+    assert resp.status_code == 400
+    assert resp.json()["code"] == "INVALID_PARAM"
+    assert "最多上传 5 张" in resp.json()["message"]
 
 
 def test_scene_category_list_uses_backend_pagination() -> None:

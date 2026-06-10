@@ -6,6 +6,7 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from app.domains.scene_categories import AREA_VALUES, split_keywords
+from app.schemas.files import SceneCategoryImageItem
 from app.schemas.imports import ImportErrorItem, ImportWarningItem
 
 
@@ -33,6 +34,7 @@ class SceneCategoryCreate(BaseModel):
     keywords: list[str] | str = Field(default_factory=list)
     area: str
     remark: str = ""
+    image_file_codes: list[str] = Field(default_factory=list)
 
     @field_validator("keywords")
     @classmethod
@@ -55,6 +57,7 @@ class SceneCategoryUpdate(BaseModel):
     keywords: list[str] | str = Field(default_factory=list)
     area: str
     remark: str = ""
+    image_file_codes: list[str] = Field(default_factory=list)
 
     @field_validator("keywords")
     @classmethod
@@ -86,6 +89,8 @@ class SceneCategoryItem(BaseModel):
     level_3_definition: str
     keywords: list[str]
     area: str
+    status: str
+    status_label: str
     remark: str
     created_by_id: str
     created_by: str
@@ -93,6 +98,7 @@ class SceneCategoryItem(BaseModel):
     updated_by_id: str
     updated_by: str
     updated_at: datetime
+    images: list[SceneCategoryImageItem] = Field(default_factory=list)
 
 
 class SceneCategoryList(BaseModel):

@@ -13,7 +13,7 @@ export const PLAYWRIGHT_LOCAL_TEST_ENV_KEYS = [
   'SCENE_MAP_BACKEND_CONFIG_FORMAT',
   'SCENE_MAP_LOCAL_CONFIG_PATH',
   'SCENE_MAP_AUTH_PROVIDER',
-  'SCENE_MAP_DATASOURCE_PROVIDER',
+  'SCENE_MAP_DATASOURCE_DEFAULT',
   'NO_PROXY',
   'no_proxy',
 ] as const
@@ -116,17 +116,17 @@ function loadBackendConfigForLocalTests(rootDir: string, env: NodeJS.ProcessEnv)
   const mapping: Record<string, string> = {
     'auth.provider': 'SCENE_MAP_AUTH_PROVIDER',
     'app.public_base_url': 'APP_PUBLIC_BASE_URL',
-    'auth.base_url': 'SCENE_MAP_AUTH_BASE_URL',
-    'auth.client_id': 'SCENE_MAP_AUTH_CLIENT_ID',
-    'auth.client_secret': 'SCENE_MAP_AUTH_CLIENT_SECRET',
-    'auth.test.redirect_uri': 'SCENE_MAP_AUTH_TEST_REDIRECT_URI',
-    'auth.test.general_username': 'SCENE_MAP_AUTH_TEST_GENERAL_USERNAME',
-    'auth.test.general_password': 'SCENE_MAP_AUTH_TEST_GENERAL_PASSWORD',
-    'auth.test.operator_username': 'SCENE_MAP_AUTH_TEST_OPERATOR_USERNAME',
-    'auth.test.operator_password': 'SCENE_MAP_AUTH_TEST_OPERATOR_PASSWORD',
-    'auth.test.admin_username': 'SCENE_MAP_AUTH_TEST_ADMIN_USERNAME',
-    'auth.test.admin_password': 'SCENE_MAP_AUTH_TEST_ADMIN_PASSWORD',
-    'datasource.provider': 'SCENE_MAP_DATASOURCE_PROVIDER',
+    'auth.unified.base_url': 'SCENE_MAP_AUTH_BASE_URL',
+    'auth.unified.client_id': 'SCENE_MAP_AUTH_CLIENT_ID',
+    'auth.unified.client_secret': 'SCENE_MAP_AUTH_CLIENT_SECRET',
+    'auth.unified.test.redirect_uri': 'SCENE_MAP_AUTH_TEST_REDIRECT_URI',
+    'auth.unified.test.general_username': 'SCENE_MAP_AUTH_TEST_GENERAL_USERNAME',
+    'auth.unified.test.general_password': 'SCENE_MAP_AUTH_TEST_GENERAL_PASSWORD',
+    'auth.unified.test.operator_username': 'SCENE_MAP_AUTH_TEST_OPERATOR_USERNAME',
+    'auth.unified.test.operator_password': 'SCENE_MAP_AUTH_TEST_OPERATOR_PASSWORD',
+    'auth.unified.test.admin_username': 'SCENE_MAP_AUTH_TEST_ADMIN_USERNAME',
+    'auth.unified.test.admin_password': 'SCENE_MAP_AUTH_TEST_ADMIN_PASSWORD',
+    'datasource.default': 'SCENE_MAP_DATASOURCE_DEFAULT',
   }
   for (const [source, target] of Object.entries(mapping)) {
     const value = valueByPath[source]

@@ -22,9 +22,9 @@ type OwnerOption = {
 }
 
 type DataSourceOption = {
-  source_type: string
+  connection_code: string
   source_name: string
-  source_table: string
+  source_identifier: string
   description: string
 }
 
@@ -150,9 +150,9 @@ async function buildProjectPayload(request: APIRequestContext, runId: number) {
     end_date: '2026-12-31',
     description: `Playwright 标准规则项目 ${runId}`,
     data_source: {
-      source_type: dataSource.source_type,
+      connection_code: dataSource.connection_code,
       source_name: dataSource.source_name,
-      source_table: dataSource.source_table,
+      source_identifier: dataSource.source_identifier,
       description: dataSource.description,
     },
     display_fields: displayFields.map((field, index) => ({
@@ -170,10 +170,20 @@ async function buildProjectPayload(request: APIRequestContext, runId: number) {
       },
     ],
     result_options: [
-      { result_name: '通过', sort_order: 1 },
-      { result_name: '待定', sort_order: 2 },
-      { result_name: '不通过', sort_order: 3 },
+      { result_name: '通过', result_code: 'pass', sort_order: 1 },
+      { result_name: '待定', result_code: 'pending', sort_order: 2 },
+      { result_name: '不通过', result_code: 'reject', sort_order: 3 },
     ],
+    data_display_config: {
+      display_modules: [
+        'overview_pie',
+        'batch_completion',
+        'batch_recognition_accuracy',
+        'batch_annotation_item_accuracy',
+      ],
+      positive_result_codes: ['pass'],
+      coverage_conditions: [],
+    },
   }
 }
 
@@ -182,7 +192,7 @@ async function pickDataSourceWithFields(
 ): Promise<{ dataSource: DataSourceOption; fields: DataSourceField[] }> {
   const dataSources = await getJson<DataSourceOption[]>(request, '/api/v1/projects/data-sources')
   expect(dataSources.length, '至少需要一个 ClickHouse 数据源').toBeGreaterThan(0)
-  const preferred = dataSources.find((item) => item.source_table === 'ODS_print_records')
+  const preferred = dataSources.find((item) => item.source_identifier === 'ODS_print_records')
   const candidates = preferred
     ? [preferred, ...dataSources.filter((item) => item !== preferred)]
     : dataSources
@@ -190,7 +200,9 @@ async function pickDataSourceWithFields(
 
   for (const dataSource of candidates) {
     const path = `/api/v1/projects/data-source-fields?source_identifier=${encodeURIComponent(
-      dataSource.source_table,
+      dataSource.source_identifier,
+    )}&connection_code=${encodeURIComponent(
+      dataSource.connection_code,
     )}`
     try {
       const fields = await getJsonWithTimeout<DataSourceField[]>(
@@ -199,9 +211,9 @@ async function pickDataSourceWithFields(
         DATA_SOURCE_FIELDS_TIMEOUT_MS,
       )
       if (fields.length >= 3) return { dataSource, fields }
-      errors.push(`${dataSource.source_table}: 字段数量不足 ${fields.length}`)
+      errors.push(`${dataSource.source_identifier}: 字段数量不足 ${fields.length}`)
     } catch (error) {
-      errors.push(`${dataSource.source_table}: ${errorMessage(error)}`)
+      errors.push(`${dataSource.source_identifier}: ${errorMessage(error)}`)
     }
   }
 
@@ -382,6 +394,10 @@ test('标准规则库完整链路和角色权限', async ({ browser }) => {
       adminRole.page.request,
       '/api/v1/scene-categories',
       buildScenePayload(project.id, runId),
+    )
+    scene = await postJson<SceneCategory>(
+      adminRole.page.request,
+      `/api/v1/scene-categories/level-3/${scene.level_3_id}/online`,
     )
     const ruleField = await pickRuleField(adminRole.page.request, project.id)
 

@@ -8,6 +8,7 @@ from app.domains.enums import (
     STANDARD_RULE_STATUS_LABELS,
     STANDARD_RULE_TYPE_LABELS,
     ProjectStatus,
+    SceneCategoryStatus,
     StandardRuleStatus,
 )
 from app.domains.scene_categories import AREA_VALUES
@@ -34,8 +35,10 @@ from app.schemas.standard_rules import (
     ImportErrorItem,
     RuleCategoryPath,
     RuleFieldCandidate,
+    RuleStatusFilterOption,
     StandardRuleCreate,
     StandardRuleDetail,
+    StandardRuleFilterOptions,
     StandardRuleImportRow,
     StandardRuleItem as StandardRuleItemSchema,
     StandardRuleItemPayload,
@@ -61,7 +64,10 @@ class StandardRuleService:
 
     def list_category_paths(self, project_id: int) -> list[RuleCategoryPath]:
         self._require_enabled_project(project_id)
-        return [self._to_category_path(item) for item in self.repo.list_category_paths(project_id)]
+        return [
+            self._to_category_path(item)
+            for item in self.repo.list_category_paths(project_id, official_only=True)
+        ]
 
     def list_field_candidates(self, project_id: int) -> list[RuleFieldCandidate]:
         self._require_enabled_project(project_id)
@@ -76,6 +82,27 @@ class StandardRuleService:
             )
             for item in fields
         ]
+
+    def list_filter_options(self, project_id: int) -> StandardRuleFilterOptions:
+        self._require_enabled_project(project_id)
+        values = self.repo.list_rule_filter_values(project_id)
+        statuses = [
+            RuleStatusFilterOption(
+                status=status,
+                status_label=STANDARD_RULE_STATUS_LABELS.get(status, status),
+            )
+            for status in values.statuses
+            if status in STANDARD_RULE_STATUS_LABELS
+        ]
+        return StandardRuleFilterOptions(
+            rule_names=values.rule_names,
+            created_by=values.created_by,
+            statuses=statuses,
+            category_paths=[
+                self._to_category_path(item)
+                for item in self.repo.list_rule_filter_category_paths(project_id)
+            ],
+        )
 
     def list_rules(
         self,
@@ -133,6 +160,7 @@ class StandardRuleService:
     ) -> StandardRuleDetail:
         project = self._require_enabled_project(payload.project_id)
         category_path = self._require_category_path(payload.tertiary_category_id, project_id=project.id)
+        self._require_category_official(category_path)
         rule_type = normalize_rule_type(payload.rule_type)
         if self.repo.find_rule_by_name(project_id=project.id, rule_name=payload.rule_name):
             raise SceneMapError("DUPLICATE", "同一项目下规则名称不能重复")
@@ -203,6 +231,8 @@ class StandardRuleService:
             raise SceneMapError("INVALID_PARAM", "标准规则不允许变更所属项目")
         project = self._require_enabled_project(rule.project_id)
         category_path = self._require_category_path(payload.tertiary_category_id, project_id=project.id)
+        if payload.tertiary_category_id != rule.tertiary_category_id:
+            self._require_category_official(category_path)
         duplicate = self.repo.find_rule_by_name(project_id=project.id, rule_name=payload.rule_name)
         if duplicate is not None and duplicate.id != rule_id:
             raise SceneMapError("DUPLICATE", "同一项目下规则名称不能重复")
@@ -676,6 +706,10 @@ class StandardRuleService:
         if path.project.id != project_id:
             raise SceneMapError("INVALID_PARAM", "三级分类不属于所选项目")
         return path
+
+    def _require_category_official(self, path: RuleCategoryPathRecord) -> None:
+        if path.tertiary.status != SceneCategoryStatus.OFFICIAL.value:
+            raise SceneMapError("INVALID_STATE", "场景信息未上线，不允许新引用")
 
     def _require_rule_flat(self, rule_id: int) -> StandardRuleFlatRecord:
         record = self.repo.get_rule_flat(rule_id)

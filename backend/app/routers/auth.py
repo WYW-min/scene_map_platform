@@ -7,7 +7,7 @@ from fastapi.responses import RedirectResponse
 
 from app.adapters.auth import get_auth_provider
 from app.core.config import settings
-from app.core.health import build_dependency_health_registry
+from app.core.health.dependencies import build_dependency_health_registry
 from app.core.permission_guard import current_session_from_request, require_current_session
 from app.core.responses import api_response
 from app.core.session_store import SessionSnapshot, session_store

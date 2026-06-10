@@ -114,7 +114,9 @@ test('标准规则库批量导入上传校验冒烟', async ({ page }, testInfo)
   await expect(importDialog.getByText('待校验')).toBeVisible()
 
   await importDialog.getByRole('button', { name: '校验数据', exact: true }).click()
-  await expect(importDialog.getByText('校验失败')).toBeVisible()
+  await expect(importDialog.getByText('校验未通过')).toBeVisible()
   await expect(importDialog.getByText('校验提示信息')).toBeVisible()
-  await expect(importDialog.getByText(/Excel 文件解析失败|File is not a zip file/)).toBeVisible()
+  await expect(
+    importDialog.getByText(/导入校验异常|Excel 文件解析失败|File is not a zip file/).first(),
+  ).toBeVisible()
 })

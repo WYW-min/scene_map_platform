@@ -2,13 +2,15 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from sqlalchemy import Select, func, select
+from sqlalchemy import Select, delete, func, select
 from sqlalchemy.orm import Session
 
-from app.domains.enums import ProjectStatus
+from app.domains.enums import FileAssetStatus, ProjectStatus, SceneCategoryStatus
 from app.domains.scene_categories import normalize_name
+from app.models.files import FileAsset
 from app.models.projects import (
     Project,
+    SceneCategoryImage,
     SceneCategoryPrimary,
     SceneCategorySecondary,
     SceneCategoryTertiary,
@@ -21,6 +23,12 @@ class SceneCategoryFlatRecord:
     primary: SceneCategoryPrimary
     secondary: SceneCategorySecondary
     tertiary: SceneCategoryTertiary
+
+
+@dataclass(frozen=True)
+class SceneCategoryImageRecord:
+    image: SceneCategoryImage
+    file_asset: FileAsset
 
 
 class SceneCategoryRepository:
@@ -70,10 +78,13 @@ class SceneCategoryRepository:
         level_3_name: str | None = None,
         created_by: str | None = None,
         area: str | None = None,
+        status: str | None = None,
         offset: int = 0,
         limit: int = 10,
     ) -> tuple[list[SceneCategoryFlatRecord], int]:
-        stmt: Select[tuple[Project, SceneCategoryPrimary, SceneCategorySecondary, SceneCategoryTertiary]] = (
+        stmt: Select[
+            tuple[Project, SceneCategoryPrimary, SceneCategorySecondary, SceneCategoryTertiary]
+        ] = (
             select(Project, SceneCategoryPrimary, SceneCategorySecondary, SceneCategoryTertiary)
             .join(SceneCategoryPrimary, SceneCategoryPrimary.project_id == Project.id)
             .join(
@@ -93,17 +104,24 @@ class SceneCategoryRepository:
         )
         if project_id is not None:
             stmt = stmt.where(Project.id == project_id)
+        if status:
+            stmt = stmt.where(SceneCategoryTertiary.status == status)
         if area:
             stmt = stmt.where(SceneCategoryTertiary.area == area)
         if level_1_name:
             stmt = stmt.where(SceneCategoryPrimary.category_name.like(f"%{level_1_name.strip()}%"))
         if level_2_name:
-            stmt = stmt.where(SceneCategorySecondary.category_name.like(f"%{level_2_name.strip()}%"))
+            stmt = stmt.where(
+                SceneCategorySecondary.category_name.like(f"%{level_2_name.strip()}%")
+            )
         if level_3_name:
             stmt = stmt.where(SceneCategoryTertiary.category_name.like(f"%{level_3_name.strip()}%"))
         if created_by:
             stmt = stmt.where(SceneCategoryTertiary.created_by.like(f"%{created_by.strip()}%"))
-        total = self.db.scalar(select(func.count()).select_from(stmt.order_by(None).subquery())) or 0
+        total = (
+            self.db.scalar(select(func.count()).select_from(stmt.order_by(None).subquery()))
+            or 0
+        )
         stmt = stmt.order_by(
             SceneCategoryTertiary.updated_at.desc(),
             SceneCategoryTertiary.id.desc(),
@@ -249,6 +267,7 @@ class SceneCategoryRepository:
         remark: str,
         actor_id: str,
         actor_name: str,
+        status: str = SceneCategoryStatus.DRAFT.value,
     ) -> SceneCategoryTertiary:
         item = SceneCategoryTertiary(
             secondary_category_id=level_2_id,
@@ -257,6 +276,7 @@ class SceneCategoryRepository:
             category_definition=definition.strip(),
             keywords_text=keywords_text,
             area=area,
+            status=status,
             remark=remark.strip(),
             sort_order=self._next_tertiary_sort_order(level_2_id),
             is_deleted=False,
@@ -291,6 +311,20 @@ class SceneCategoryRepository:
         self.db.flush()
         return level_3
 
+    def update_level_3_status(
+        self,
+        level_3: SceneCategoryTertiary,
+        *,
+        status: str,
+        actor_id: str,
+        actor_name: str,
+    ) -> SceneCategoryTertiary:
+        level_3.status = status
+        level_3.updated_by_id = actor_id
+        level_3.updated_by = actor_name
+        self.db.flush()
+        return level_3
+
     def soft_delete_level_3(
         self,
         level_3: SceneCategoryTertiary,
@@ -302,6 +336,67 @@ class SceneCategoryRepository:
         level_3.updated_by_id = actor_id
         level_3.updated_by = actor_name
         self.db.flush()
+
+    def list_images_by_tertiary_ids(
+        self, tertiary_ids: list[int]
+    ) -> dict[int, list[SceneCategoryImageRecord]]:
+        if not tertiary_ids:
+            return {}
+        rows = self.db.execute(
+            select(SceneCategoryImage, FileAsset)
+            .join(FileAsset, SceneCategoryImage.file_asset_id == FileAsset.id)
+            .where(
+                SceneCategoryImage.tertiary_category_id.in_(tertiary_ids),
+                FileAsset.is_deleted.is_(False),
+                FileAsset.status == FileAssetStatus.ACTIVE.value,
+            )
+            .order_by(
+                SceneCategoryImage.tertiary_category_id.asc(),
+                SceneCategoryImage.sort_order.asc(),
+                SceneCategoryImage.id.asc(),
+            )
+        ).all()
+        grouped: dict[int, list[SceneCategoryImageRecord]] = {}
+        for image, file_asset in rows:
+            grouped.setdefault(image.tertiary_category_id, []).append(
+                SceneCategoryImageRecord(image=image, file_asset=file_asset)
+            )
+        return grouped
+
+    def replace_level_3_images(
+        self,
+        *,
+        level_3_id: int,
+        file_assets: list[FileAsset],
+        actor_id: str,
+        actor_name: str,
+    ) -> set[int]:
+        previous_file_asset_ids = {
+            int(file_asset_id)
+            for file_asset_id in self.db.scalars(
+                select(SceneCategoryImage.file_asset_id).where(
+                    SceneCategoryImage.tertiary_category_id == level_3_id
+                )
+            ).all()
+        }
+        next_file_asset_ids = {item.id for item in file_assets}
+        self.db.execute(
+            delete(SceneCategoryImage).where(
+                SceneCategoryImage.tertiary_category_id == level_3_id
+            )
+        )
+        for index, file_asset in enumerate(file_assets, start=1):
+            self.db.add(
+                SceneCategoryImage(
+                    tertiary_category_id=level_3_id,
+                    file_asset_id=file_asset.id,
+                    sort_order=index,
+                    created_by_id=actor_id,
+                    created_by=actor_name,
+                )
+            )
+        self.db.flush()
+        return previous_file_asset_ids - next_file_asset_ids
 
     def has_active_purpose_for_project(self, project_id: int) -> bool:
         count = self.db.scalar(

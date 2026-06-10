@@ -201,9 +201,9 @@ def make_payload(name: str) -> dict:
             ],
         },
         "data_source": {
-            "source_type": "clickhouse",
+            "connection_code": "static_local",
             "source_name": "ODS_print_records",
-            "source_table": "ODS_print_records",
+            "source_identifier": "ODS_print_records",
             "description": "字段由本地 mock 提供",
         },
         "display_fields": [
@@ -256,7 +256,7 @@ def test_project_create_detail_list_and_duplicate_guard() -> None:
     assert created["status"] == "enabled"
     assert created["data_display_config"]["positive_result_codes"] == ["pass"]
     assert created["data_display_config"]["coverage_conditions"][0]["source_field_name"] == "device_id"
-    assert created["data_source"]["source_table"] == "ODS_print_records"
+    assert created["data_source"]["source_identifier"] == "ODS_print_records"
     assert len(created["display_fields"]) == 2
     assert created["annotation_items"][0]["item_alias"] == "行业预测结果"
     assert [item["result_code"] for item in created["result_options"]] == [
@@ -389,6 +389,49 @@ def test_project_display_labels_strip_type_suffix_on_save() -> None:
     assert data["annotation_items"][0]["item_alias"] == "行业预测结果"
 
 
+def test_project_noop_update_does_not_touch_audit_or_timestamp() -> None:
+    client = logged_in_client()
+    project_name = f"自测项目-{uuid4().hex[:8]}"
+    payload = make_payload(project_name)
+    created = client.post("/api/v1/projects", json=payload).json()["data"]
+
+    with SessionLocal() as db:
+        before = db.scalar(select(Project).where(Project.id == created["id"]))
+        assert before is not None
+        before_updated_at = before.updated_at
+        audit_count_before = len(
+            list(
+                db.scalars(
+                    select(AuditOperationLog.id).where(
+                        AuditOperationLog.project_id == created["id"],
+                        AuditOperationLog.operation_code == "project.update",
+                    )
+                ).all()
+            )
+        )
+
+    resp = client.patch(f"/api/v1/projects/{created['id']}", json=payload)
+
+    assert resp.status_code == 200
+    updated = resp.json()["data"]
+    assert updated["updated_at"] == created["updated_at"]
+    with SessionLocal() as db:
+        after = db.scalar(select(Project).where(Project.id == created["id"]))
+        assert after is not None
+        audit_count_after = len(
+            list(
+                db.scalars(
+                    select(AuditOperationLog.id).where(
+                        AuditOperationLog.project_id == created["id"],
+                        AuditOperationLog.operation_code == "project.update",
+                    )
+                ).all()
+            )
+        )
+    assert after.updated_at == before_updated_at
+    assert audit_count_after == audit_count_before
+
+
 def test_project_update_status_delete_and_options() -> None:
     client = logged_in_client()
     project_name = f"自测项目-{uuid4().hex[:8]}"
@@ -491,7 +534,7 @@ def test_project_update_keeps_referenced_annotation_config_rows() -> None:
         task = AnnotationTask(
             batch_id=batch.id,
             task_code=f"{batch.batch_code}-TASK-0001",
-            source_type="static",
+            source_type="static_local",
             source_name="ODS_print_records",
             source_table="ODS_print_records",
             source_sample_id="sample-1",
@@ -557,7 +600,7 @@ def test_project_datasource_field_mock_and_validation() -> None:
 
     sources_resp = client.get("/api/v1/projects/data-sources")
     assert sources_resp.status_code == 200
-    assert any(item["source_table"] == "ODS_print_records" for item in sources_resp.json()["data"])
+    assert any(item["source_identifier"] == "ODS_print_records" for item in sources_resp.json()["data"])
 
     fields_resp = client.get(
         "/api/v1/projects/data-source-fields",

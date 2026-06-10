@@ -115,9 +115,9 @@ def make_project_payload(name: str) -> dict:
             ],
         },
         "data_source": {
-            "source_type": "clickhouse",
+            "connection_code": "static_local",
             "source_name": "ODS_print_records",
-            "source_table": "ODS_print_records",
+            "source_identifier": "ODS_print_records",
             "description": "开发阶段由后端静态样本源支撑",
         },
         "display_fields": [

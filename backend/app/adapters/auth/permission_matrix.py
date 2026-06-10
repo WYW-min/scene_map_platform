@@ -53,6 +53,7 @@ BUTTON_API_KEYS = {
     "scene_view": [
         "project_options",
         "scene_list",
+        "scene_image_content",
         "scene_level_1",
         "scene_level_2",
     ],
@@ -71,6 +72,10 @@ BUTTON_API_KEYS = {
     ],
     "scene_edit": [
         "scene_update",
+    ],
+    "scene_status": [
+        "scene_online",
+        "scene_offline",
     ],
     "scene_delete": [
         "scene_delete",
@@ -194,6 +199,7 @@ ROLE_RESOURCE_KEYS = {
             "scene_create",
             "scene_import",
             "scene_edit",
+            "scene_status",
             "rule_view",
             "rule_create",
             "rule_import",
@@ -231,6 +237,7 @@ ROLE_RESOURCE_KEYS = {
             "scene_create",
             "scene_import",
             "scene_edit",
+            "scene_status",
             "scene_delete",
             "rule_view",
             "rule_create",
@@ -278,6 +285,7 @@ MODULE_PERMISSION_SPECS = (
                 "scene_create",
                 "scene_import",
                 "scene_edit",
+                "scene_status",
                 "scene_delete",
             }
         ),

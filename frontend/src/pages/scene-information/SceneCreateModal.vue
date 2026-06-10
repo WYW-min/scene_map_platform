@@ -8,7 +8,9 @@ import {
   type CategoryCandidate,
   type SceneArea,
 } from '../../api/sceneCategories'
+import type { SceneImageDraft } from '../../api/files'
 import ValidatedFormItem from '../../components/form/ValidatedFormItem.vue'
+import SceneImagePicker from './SceneImagePicker.vue'
 import { feedback } from '../../utils/feedback'
 import {
   clearFieldError,
@@ -36,6 +38,7 @@ const emit = defineEmits<{
 const createStep = ref(0)
 const level1Options = ref<CategoryCandidate[]>([])
 const level2Options = ref<CategoryCandidate[]>([])
+const createImages = ref<SceneImageDraft[]>([])
 const createSubmitting = ref(false)
 const { runOnce } = useActionGuard()
 const fieldErrors = createFieldErrors()
@@ -102,6 +105,7 @@ async function resetCreateForm() {
     area: '中国大陆',
     remark: '',
   })
+  createImages.value = []
   await handleCreateProjectChange()
 }
 
@@ -234,30 +238,34 @@ async function submitCreate() {
     if (!projectId) return
     createSubmitting.value = true
     try {
-      const resp = await createSceneCategory({
-        project_id: projectId,
-        level_1:
-          createForm.level1Mode === 'existing'
-            ? { mode: 'existing', id: createForm.level1Id }
-            : {
-                mode: 'new',
-                name: createForm.level1Name,
-                definition: createForm.level1Definition,
-              },
-        level_2:
-          createForm.level2Mode === 'existing'
-            ? { mode: 'existing', id: createForm.level2Id }
-            : {
-                mode: 'new',
-                name: createForm.level2Name,
-                definition: createForm.level2Definition,
-              },
-        level_3_name: createForm.level3Name,
-        level_3_definition: createForm.level3Definition,
-        keywords: splitKeywords(createForm.keywordsText),
-        area: createForm.area,
-        remark: createForm.remark,
-      })
+      const resp = await createSceneCategory(
+        {
+          project_id: projectId,
+          level_1:
+            createForm.level1Mode === 'existing'
+              ? { mode: 'existing', id: createForm.level1Id }
+              : {
+                  mode: 'new',
+                  name: createForm.level1Name,
+                  definition: createForm.level1Definition,
+                },
+          level_2:
+            createForm.level2Mode === 'existing'
+              ? { mode: 'existing', id: createForm.level2Id }
+              : {
+                  mode: 'new',
+                  name: createForm.level2Name,
+                  definition: createForm.level2Definition,
+                },
+          level_3_name: createForm.level3Name,
+          level_3_definition: createForm.level3Definition,
+          keywords: splitKeywords(createForm.keywordsText),
+          area: createForm.area,
+          remark: createForm.remark,
+          image_file_codes: savedImageCodes(createImages.value),
+        },
+        localImageFiles(createImages.value),
+      )
       if (resp.code !== 'OK') {
         feedback.error(resp.message, { scope: 'scene-create-submit' })
         return
@@ -282,6 +290,16 @@ function splitKeywords(value: string): string[] {
 
 function sameName(left: string, right: string) {
   return left.trim().toLocaleLowerCase() === right.trim().toLocaleLowerCase()
+}
+
+function savedImageCodes(images: SceneImageDraft[]) {
+  return images.filter((item) => !item.is_local).map((item) => item.file_code)
+}
+
+function localImageFiles(images: SceneImageDraft[]) {
+  return images
+    .map((item) => item.local_file)
+    .filter((file): file is File => file instanceof File)
 }
 </script>
 
@@ -495,6 +513,12 @@ function sameName(left: string, right: string) {
           <a-form-item class="scene-modal-wide-field" label="备注">
             <a-textarea v-model:value="createForm.remark" :rows="2" show-count :maxlength="TEXT_MAX_LENGTH" />
           </a-form-item>
+          <a-form-item class="scene-modal-wide-field" label="场景图片">
+            <SceneImagePicker
+              v-model:images="createImages"
+              :disabled="createSubmitting"
+            />
+          </a-form-item>
         </div>
       </a-form>
     </div>
@@ -509,7 +533,12 @@ function sameName(left: string, right: string) {
       <a-button v-else-if="createStep === 1" type="primary" @click="nextCreateStep">
         下一步（确定二级分类）
       </a-button>
-      <a-button v-else type="primary" :loading="createSubmitting" @click="submitCreate">
+      <a-button
+        v-else
+        type="primary"
+        :loading="createSubmitting"
+        @click="submitCreate"
+      >
         完成（保存三级及场景信息）
       </a-button>
     </div>

@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   downloadStandardRuleImportTemplate,
+  fetchStandardRuleFilterOptions,
   fetchStandardRules,
   validateStandardRuleImportFile,
   validateStandardRuleImportRows,
@@ -54,6 +55,21 @@ describe('standard rules api client', () => {
     expect(decodedUrl).toContain('created_by=管理员用户')
     expect(decodedUrl).toContain('keyword=物流')
     expect(decodedUrl).toContain('page=2')
+    expect(options).toEqual({ credentials: 'include' })
+  })
+
+  it('fetches lightweight filter options without requesting rule list pages', async () => {
+    const fetchMock = mockFetch({
+      rule_names: [],
+      created_by: [],
+      statuses: [],
+      category_paths: [],
+    })
+
+    await fetchStandardRuleFilterOptions(1)
+
+    const [url, options] = fetchMock.mock.calls[0]
+    expect(url).toBe('/api/v1/rules/filter-options?project_id=1')
     expect(options).toEqual({ credentials: 'include' })
   })
 

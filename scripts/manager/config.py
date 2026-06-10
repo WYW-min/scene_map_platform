@@ -104,7 +104,7 @@ def apply_runtime_overrides(cfg: dict, overrides: dict | None = None) -> dict:
 
 EXTERNAL_TEST_RUNTIME_OVERRIDES = {
     "auth": {"provider": "unified"},
-    "datasource": {"provider": "clickhouse"},
+    "datasource": {"default": "ck_local"},
 }
 
 
@@ -199,16 +199,20 @@ def _toml_line(key: str, value: object) -> str:
 def _secret_map(cfg: dict) -> dict[str, str]:
     values = _local_secret_env()
     runtime = runtime_config(cfg)
-    mysql = runtime.get("mysql", {})
-    clickhouse = runtime.get("clickhouse", {})
+    database = runtime.get("database", {})
+    mysql = database.get("mysql", {})
+    datasource = runtime.get("datasource", {})
+    file_storage = runtime.get("file_storage", {})
+    file_storage_oss = file_storage.get("oss", {})
     auth = runtime.get("auth", {})
+    unified_auth = auth.get("unified", {})
     source_by_target = {
         "SCENE_MAP_MYSQL_USER": mysql.get("username_env"),
         "SCENE_MAP_MYSQL_PASSWORD": mysql.get("password_env"),
-        "SCENE_MAP_CLICKHOUSE_USER": clickhouse.get("username_env"),
-        "SCENE_MAP_CLICKHOUSE_PASSWORD": clickhouse.get("password_env"),
-        "SCENE_MAP_AUTH_CLIENT_ID": auth.get("client_id_env"),
-        "SCENE_MAP_AUTH_CLIENT_SECRET": auth.get("client_secret_env"),
+        "SCENE_MAP_OSS_ACCESS_KEY_ID": file_storage_oss.get("access_key_id_env"),
+        "SCENE_MAP_OSS_ACCESS_KEY_SECRET": file_storage_oss.get("access_key_secret_env"),
+        "SCENE_MAP_AUTH_CLIENT_ID": unified_auth.get("client_id_env"),
+        "SCENE_MAP_AUTH_CLIENT_SECRET": unified_auth.get("client_secret_env"),
         "SCENE_MAP_AUTH_TEST_REDIRECT_URI": "SCENE_MAP_AUTH_TEST_REDIRECT_URI",
         "SCENE_MAP_AUTH_TEST_GENERAL_USERNAME": "SCENE_MAP_AUTH_TEST_GENERAL_USERNAME",
         "SCENE_MAP_AUTH_TEST_GENERAL_PASSWORD": "SCENE_MAP_AUTH_TEST_GENERAL_PASSWORD",
@@ -217,6 +221,15 @@ def _secret_map(cfg: dict) -> dict[str, str]:
         "SCENE_MAP_AUTH_TEST_ADMIN_USERNAME": "SCENE_MAP_AUTH_TEST_ADMIN_USERNAME",
         "SCENE_MAP_AUTH_TEST_ADMIN_PASSWORD": "SCENE_MAP_AUTH_TEST_ADMIN_PASSWORD",
     }
+    for connection in datasource.get("connections", {}).values():
+        if not isinstance(connection, dict):
+            continue
+        user_env = connection.get("username_env")
+        password_env = connection.get("password_env")
+        if user_env:
+            source_by_target[str(user_env)] = user_env
+        if password_env:
+            source_by_target[str(password_env)] = password_env
     return {
         target: _secret_source_value(target, source, values)
         for target, source in source_by_target.items()
@@ -269,6 +282,39 @@ def _nacos_bootstrap_lines(cfg: dict) -> list[str]:
     return lines
 
 
+def _datasource_payload(datasource: dict, secrets: dict[str, str]) -> dict:
+    connections = datasource.get("connections", {})
+    if not isinstance(connections, dict) or not connections:
+        raise SystemExit("runtime.datasource.connections must not be empty")
+    default_connection = str(datasource.get("default") or "").strip()
+    if not default_connection:
+        raise SystemExit("runtime.datasource.default must not be empty")
+    if default_connection not in connections:
+        raise SystemExit(
+            f"runtime.datasource.default is not registered: {default_connection}"
+        )
+
+    rendered_connections: dict[str, dict] = {}
+    for connection_code, raw_connection in connections.items():
+        if not isinstance(raw_connection, dict):
+            raise SystemExit(f"runtime.datasource.connections.{connection_code} must be a table")
+        connection = {
+            key: value
+            for key, value in raw_connection.items()
+            if key not in {"username_env", "password_env"}
+        }
+        username_env = raw_connection.get("username_env")
+        password_env = raw_connection.get("password_env")
+        connection["user"] = secrets.get(str(username_env), "") if username_env else ""
+        connection["password"] = secrets.get(str(password_env), "") if password_env else ""
+        rendered_connections[str(connection_code)] = connection
+
+    return {
+        "default": default_connection,
+        "connections": rendered_connections,
+    }
+
+
 def _backend_config_payload(
     cfg: dict,
     dependency_health: dict,
@@ -276,12 +322,18 @@ def _backend_config_payload(
 ) -> dict:
     runtime = runtime_config(cfg)
     app = runtime["app"]
-    mysql = runtime["mysql"]
+    database = runtime["database"]
+    mysql = database["mysql"]
+    sqlite = database.get("sqlite", {})
+    file_storage = runtime["file_storage"]
+    file_storage_local = file_storage.get("local", {})
+    file_storage_oss = file_storage.get("oss", {})
+    file_asset_cleanup = runtime.get("file_asset_cleanup", {})
     datasource = runtime["datasource"]
-    clickhouse = runtime["clickhouse"]
     annotation_sampling = runtime.get("annotation_sampling", {})
     import_job_item_cleanup = runtime.get("import_job_item_cleanup", {})
     auth = runtime["auth"]
+    unified_auth = auth.get("unified", {})
     session = runtime.get("session", {})
     secrets = _secret_map(cfg)
     return {
@@ -289,16 +341,42 @@ def _backend_config_payload(
             "public_base_url": public_base_url(cfg),
             "log_level": app.get("log_level", "INFO"),
         },
-        "mysql": {
-            "host": mysql["host"],
-            "port": int(mysql["port"]),
-            "database": mysql["database"],
-            "user": secrets.get("SCENE_MAP_MYSQL_USER", ""),
-            "password": secrets.get("SCENE_MAP_MYSQL_PASSWORD", ""),
+        "database": {
+            "provider": database.get("provider", "mysql"),
+            "mysql": {
+                "host": mysql["host"],
+                "port": int(mysql["port"]),
+                "database": mysql["database"],
+                "user": secrets.get("SCENE_MAP_MYSQL_USER", ""),
+                "password": secrets.get("SCENE_MAP_MYSQL_PASSWORD", ""),
+            },
+            "sqlite": {
+                "path": sqlite.get("path", "local_storage/database/scene_map.db"),
+            },
         },
-        "datasource": {
-            "provider": datasource["provider"],
+        "file_storage": {
+            "provider": file_storage.get("provider", "local"),
+            "max_size": file_storage.get("max_size", "10M"),
+            "local": {
+                "root": file_storage_local.get("root", "local_storage/object-storage"),
+            },
+            "oss": {
+                "root": file_storage_oss.get("root", ""),
+                "endpoint": file_storage_oss.get("endpoint", ""),
+                "access_key_id": secrets.get("SCENE_MAP_OSS_ACCESS_KEY_ID", ""),
+                "access_key_secret": secrets.get("SCENE_MAP_OSS_ACCESS_KEY_SECRET", ""),
+                "connect_timeout_seconds": float(
+                    file_storage_oss.get("connect_timeout_seconds", 5)
+                ),
+            },
         },
+        "file_asset_cleanup": {
+            "enabled": file_asset_cleanup.get("enabled", True),
+            "scan_interval": file_asset_cleanup.get("scan_interval", "1H"),
+            "unreferenced_retain": file_asset_cleanup.get("unreferenced_retain", "1W"),
+            "batch_limit": int(file_asset_cleanup.get("batch_limit", 100)),
+        },
+        "datasource": _datasource_payload(datasource, secrets),
         "dependency_health": {
             "enabled": dependency_health.get("enabled", True),
             "interval_seconds": int(dependency_health.get("interval_seconds", 60)),
@@ -326,32 +404,26 @@ def _backend_config_payload(
                 import_job_item_cleanup.get("item_count_threshold", 1_000_000)
             ),
         },
-        "clickhouse": {
-            "host": clickhouse["host"],
-            "port": int(clickhouse["port"]),
-            "database": clickhouse["database"],
-            "user": secrets.get("SCENE_MAP_CLICKHOUSE_USER", ""),
-            "password": secrets.get("SCENE_MAP_CLICKHOUSE_PASSWORD", ""),
-            "request_timeout_seconds": float(clickhouse.get("request_timeout_seconds", 5)),
-        },
         "annotation_sampling": {
             "max_sample_count": int(annotation_sampling.get("max_sample_count", 10000)),
             "candidate_multiplier": int(annotation_sampling.get("candidate_multiplier", 20)),
         },
         "auth": {
             "provider": auth["provider"],
-            "base_url": auth["base_url"],
-            "http_timeout_seconds": float(auth.get("timeout_seconds", 5)),
-            "client_id": secrets.get("SCENE_MAP_AUTH_CLIENT_ID", ""),
-            "client_secret": secrets.get("SCENE_MAP_AUTH_CLIENT_SECRET", ""),
-            "test": {
-                "redirect_uri": secrets.get("SCENE_MAP_AUTH_TEST_REDIRECT_URI", ""),
-                "general_username": secrets.get("SCENE_MAP_AUTH_TEST_GENERAL_USERNAME", ""),
-                "general_password": secrets.get("SCENE_MAP_AUTH_TEST_GENERAL_PASSWORD", ""),
-                "operator_username": secrets.get("SCENE_MAP_AUTH_TEST_OPERATOR_USERNAME", ""),
-                "operator_password": secrets.get("SCENE_MAP_AUTH_TEST_OPERATOR_PASSWORD", ""),
-                "admin_username": secrets.get("SCENE_MAP_AUTH_TEST_ADMIN_USERNAME", ""),
-                "admin_password": secrets.get("SCENE_MAP_AUTH_TEST_ADMIN_PASSWORD", ""),
+            "unified": {
+                "base_url": unified_auth.get("base_url", "https://passport.jc-test.cn"),
+                "http_timeout_seconds": float(unified_auth.get("timeout_seconds", 5)),
+                "client_id": secrets.get("SCENE_MAP_AUTH_CLIENT_ID", ""),
+                "client_secret": secrets.get("SCENE_MAP_AUTH_CLIENT_SECRET", ""),
+                "test": {
+                    "redirect_uri": secrets.get("SCENE_MAP_AUTH_TEST_REDIRECT_URI", ""),
+                    "general_username": secrets.get("SCENE_MAP_AUTH_TEST_GENERAL_USERNAME", ""),
+                    "general_password": secrets.get("SCENE_MAP_AUTH_TEST_GENERAL_PASSWORD", ""),
+                    "operator_username": secrets.get("SCENE_MAP_AUTH_TEST_OPERATOR_USERNAME", ""),
+                    "operator_password": secrets.get("SCENE_MAP_AUTH_TEST_OPERATOR_PASSWORD", ""),
+                    "admin_username": secrets.get("SCENE_MAP_AUTH_TEST_ADMIN_USERNAME", ""),
+                    "admin_password": secrets.get("SCENE_MAP_AUTH_TEST_ADMIN_PASSWORD", ""),
+                },
             },
         },
         "session": {
@@ -360,22 +432,81 @@ def _backend_config_payload(
     }
 
 
+def _nginx_client_max_body_size(value: object) -> str:
+    raw = str(value or "10M").strip().upper()
+    units = (
+        ("GB", "g"),
+        ("G", "g"),
+        ("MB", "m"),
+        ("M", "m"),
+        ("KB", "k"),
+        ("K", "k"),
+        ("B", ""),
+    )
+    for suffix, nginx_suffix in units:
+        if raw.endswith(suffix):
+            number = raw[: -len(suffix)].strip()
+            break
+    else:
+        number = raw
+        nginx_suffix = ""
+    if not number.isdigit() or int(number) <= 0:
+        raise ValueError(f"gateway 上传大小配置格式不正确：{value}")
+    return f"{int(number)}{nginx_suffix}"
+
+
 def _render_backend_toml(payload: dict) -> str:
     lines = [
         "[app]",
         _toml_line("public_base_url", payload["app"]["public_base_url"]),
         _toml_line("log_level", payload["app"]["log_level"]),
         "",
-        "[mysql]",
-        _toml_line("host", payload["mysql"]["host"]),
-        _toml_line("port", payload["mysql"]["port"]),
-        _toml_line("database", payload["mysql"]["database"]),
-        _toml_line("user", payload["mysql"]["user"]),
-        _toml_line("password", payload["mysql"]["password"]),
+        "[database]",
+        _toml_line("provider", payload["database"]["provider"]),
+        "",
+        "[database.mysql]",
+        _toml_line("host", payload["database"]["mysql"]["host"]),
+        _toml_line("port", payload["database"]["mysql"]["port"]),
+        _toml_line("database", payload["database"]["mysql"]["database"]),
+        _toml_line("user", payload["database"]["mysql"]["user"]),
+        _toml_line("password", payload["database"]["mysql"]["password"]),
+        "",
+        "[database.sqlite]",
+        _toml_line("path", payload["database"]["sqlite"]["path"]),
+        "",
+        "[file_storage]",
+        _toml_line("provider", payload["file_storage"]["provider"]),
+        _toml_line("max_size", payload["file_storage"].get("max_size", "10M")),
+        "",
+        "[file_storage.local]",
+        _toml_line("root", payload["file_storage"]["local"]["root"]),
+        "",
+        "[file_storage.oss]",
+        _toml_line("root", payload["file_storage"]["oss"]["root"]),
+        _toml_line("endpoint", payload["file_storage"]["oss"]["endpoint"]),
+        _toml_line("access_key_id", payload["file_storage"]["oss"]["access_key_id"]),
+        _toml_line(
+            "access_key_secret",
+            payload["file_storage"]["oss"]["access_key_secret"],
+        ),
+        _toml_line(
+            "connect_timeout_seconds",
+            payload["file_storage"]["oss"]["connect_timeout_seconds"],
+        ),
+        "",
+        "[file_asset_cleanup]",
+        _toml_line("enabled", payload["file_asset_cleanup"]["enabled"]),
+        _toml_line("scan_interval", payload["file_asset_cleanup"]["scan_interval"]),
+        _toml_line(
+            "unreferenced_retain",
+            payload["file_asset_cleanup"]["unreferenced_retain"],
+        ),
+        _toml_line("batch_limit", payload["file_asset_cleanup"]["batch_limit"]),
         "",
         "[datasource]",
-        _toml_line("provider", payload["datasource"]["provider"]),
+        _toml_line("default", payload["datasource"]["default"]),
         "",
+        *_datasource_toml_lines(payload["datasource"]),
         "[dependency_health]",
         _toml_line("enabled", payload["dependency_health"]["enabled"]),
         _toml_line("interval_seconds", payload["dependency_health"]["interval_seconds"]),
@@ -407,39 +538,46 @@ def _render_backend_toml(payload: dict) -> str:
             payload["import_job_item_cleanup"]["item_count_threshold"],
         ),
         "",
-        "[clickhouse]",
-        _toml_line("host", payload["clickhouse"]["host"]),
-        _toml_line("port", payload["clickhouse"]["port"]),
-        _toml_line("database", payload["clickhouse"]["database"]),
-        _toml_line("user", payload["clickhouse"]["user"]),
-        _toml_line("password", payload["clickhouse"]["password"]),
-        _toml_line("request_timeout_seconds", payload["clickhouse"]["request_timeout_seconds"]),
-        "",
         "[annotation_sampling]",
         _toml_line("max_sample_count", payload["annotation_sampling"]["max_sample_count"]),
         _toml_line("candidate_multiplier", payload["annotation_sampling"]["candidate_multiplier"]),
         "",
         "[auth]",
         _toml_line("provider", payload["auth"]["provider"]),
-        _toml_line("base_url", payload["auth"]["base_url"]),
-        _toml_line("http_timeout_seconds", payload["auth"]["http_timeout_seconds"]),
-        _toml_line("client_id", payload["auth"]["client_id"]),
-        _toml_line("client_secret", payload["auth"]["client_secret"]),
         "",
-        "[auth.test]",
-        _toml_line("redirect_uri", payload["auth"]["test"]["redirect_uri"]),
-        _toml_line("general_username", payload["auth"]["test"]["general_username"]),
-        _toml_line("general_password", payload["auth"]["test"]["general_password"]),
-        _toml_line("operator_username", payload["auth"]["test"]["operator_username"]),
-        _toml_line("operator_password", payload["auth"]["test"]["operator_password"]),
-        _toml_line("admin_username", payload["auth"]["test"]["admin_username"]),
-        _toml_line("admin_password", payload["auth"]["test"]["admin_password"]),
+        "[auth.unified]",
+        _toml_line("base_url", payload["auth"]["unified"]["base_url"]),
+        _toml_line(
+            "http_timeout_seconds",
+            payload["auth"]["unified"]["http_timeout_seconds"],
+        ),
+        _toml_line("client_id", payload["auth"]["unified"]["client_id"]),
+        _toml_line("client_secret", payload["auth"]["unified"]["client_secret"]),
+        "",
+        "[auth.unified.test]",
+        _toml_line("redirect_uri", payload["auth"]["unified"]["test"]["redirect_uri"]),
+        _toml_line("general_username", payload["auth"]["unified"]["test"]["general_username"]),
+        _toml_line("general_password", payload["auth"]["unified"]["test"]["general_password"]),
+        _toml_line("operator_username", payload["auth"]["unified"]["test"]["operator_username"]),
+        _toml_line("operator_password", payload["auth"]["unified"]["test"]["operator_password"]),
+        _toml_line("admin_username", payload["auth"]["unified"]["test"]["admin_username"]),
+        _toml_line("admin_password", payload["auth"]["unified"]["test"]["admin_password"]),
         "",
         "[session]",
         _toml_line("cookie_max_age_seconds", payload["session"]["cookie_max_age_seconds"]),
         "",
     ]
     return "\n".join(lines)
+
+
+def _datasource_toml_lines(datasource: dict) -> list[str]:
+    lines: list[str] = []
+    for connection_code, connection in datasource["connections"].items():
+        lines.append(f"[datasource.connections.{connection_code}]")
+        for key, value in connection.items():
+            lines.append(_toml_line(key, value))
+        lines.append("")
+    return lines
 
 
 def _yaml_scalar(value: object) -> str:
@@ -646,6 +784,8 @@ def render_env(
 
     docker_lines = [
         f"GATEWAY_PORT={gateway_port}",
+        "GATEWAY_CLIENT_MAX_BODY_SIZE="
+        f"{_nginx_client_max_body_size(runtime.get('file_storage', {}).get('max_size', '10M'))}",
         f"GATEWAY_CONTAINER_NAME={local['gateway']['container_name']}",
         f"BACKEND_CONTAINER_NAME={local_container_name(cfg, 'backend')}",
         f"FRONTEND_CONTAINER_NAME={local_container_name(cfg, 'frontend')}",

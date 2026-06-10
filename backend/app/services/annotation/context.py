@@ -41,8 +41,13 @@ class AnnotationContext:
     def __init__(self, db: Session, data_source_provider: DataSourceProvider | None = None) -> None:
         self.db = db
         self.code_service = BusinessCodeService(db)
-        self.samples = data_source_provider or get_data_source_provider()
+        self._sample_provider = data_source_provider
         self.read = AnnotationReadModels(db)
+
+    def sample_provider(self, connection_code: str | None = None) -> DataSourceProvider:
+        if self._sample_provider is not None:
+            return self._sample_provider
+        return get_data_source_provider(connection_code)
 
     def require_project(self, project_id: int) -> Project:
         project = self.db.scalar(select(Project).where(Project.id == project_id, Project.is_deleted.is_(False)))

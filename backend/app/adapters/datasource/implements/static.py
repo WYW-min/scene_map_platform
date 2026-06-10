@@ -12,15 +12,24 @@ from app.schemas.annotation import AnnotationConditionPayload
 class StaticSampleProvider(DataSourceProvider):
     provider_name = "static"
 
+    def __init__(
+        self,
+        *,
+        connection_code: str = "static_local",
+        display_name: str = "本地静态数据源",
+    ) -> None:
+        self.connection_code = connection_code
+        self.display_name = display_name
+
     def list_fields(self, data_source: str) -> list[dict]:
         return [dict(item) for item in FIELD_CATALOG.get(data_source, FIELD_CATALOG["数据源A"])]
 
     def list_data_sources(self) -> list[dict]:
         return [
             {
-                "source_type": "clickhouse",
+                "connection_code": self.connection_code,
                 "source_name": name,
-                "source_table": name,
+                "source_identifier": name,
                 "description": "ClickHouse 字段候选当前由本地 mock 提供。",
             }
             for name in FIELD_CATALOG

@@ -22,9 +22,9 @@ type OwnerOption = {
 }
 
 type DataSourceOption = {
-  source_type: string
+  connection_code: string
   source_name: string
-  source_table: string
+  source_identifier: string
   description: string
 }
 
@@ -132,13 +132,13 @@ async function pickDataSourceWithFields(
   request: APIRequestContext,
 ): Promise<{ dataSource: DataSourceOption; fields: DataSourceField[] }> {
   const dataSources = await getJson<DataSourceOption[]>(request, '/api/v1/projects/data-sources')
-  const preferred = dataSources.find((item) => item.source_table === 'ODS_print_records')
+  const preferred = dataSources.find((item) => item.source_identifier === 'ODS_print_records')
   const candidates = preferred ? [preferred, ...dataSources.filter((item) => item !== preferred)] : dataSources
   const errors: string[] = []
   for (const dataSource of candidates) {
     const path = `/api/v1/projects/data-source-fields?source_identifier=${encodeURIComponent(
-      dataSource.source_table,
-    )}`
+      dataSource.source_identifier,
+    )}&connection_code=${encodeURIComponent(dataSource.connection_code)}`
     try {
       const fields = await getJsonWithTimeout<DataSourceField[]>(
         request,
@@ -146,9 +146,9 @@ async function pickDataSourceWithFields(
         DATA_SOURCE_FIELDS_TIMEOUT_MS,
       )
       if (fields.length >= 3) return { dataSource, fields }
-      errors.push(`${dataSource.source_table}: 字段数量不足 ${fields.length}`)
+      errors.push(`${dataSource.source_identifier}: 字段数量不足 ${fields.length}`)
     } catch (error) {
-      errors.push(`${dataSource.source_table}: ${errorMessage(error)}`)
+      errors.push(`${dataSource.source_identifier}: ${errorMessage(error)}`)
     }
   }
   throw new Error(`ClickHouse 数据源没有可用于标注管理 E2E 的字段元信息：${errors.join('；')}`)
@@ -184,9 +184,9 @@ async function buildProjectPayload(request: APIRequestContext, runId: number) {
     end_date: '2026-12-31',
     description: `Playwright 标注管理项目 ${runId}`,
     data_source: {
-      source_type: dataSource.source_type,
+      connection_code: dataSource.connection_code,
       source_name: dataSource.source_name,
-      source_table: dataSource.source_table,
+      source_identifier: dataSource.source_identifier,
       description: dataSource.description,
     },
     display_fields: displayFields.map((field, index) => ({

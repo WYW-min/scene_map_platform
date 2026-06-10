@@ -136,6 +136,18 @@ export type StandardRuleList = {
   total: number
 }
 
+export type RuleStatusFilterOption = {
+  status: RuleStatus
+  status_label: string
+}
+
+export type StandardRuleFilterOptions = {
+  rule_names: string[]
+  created_by: string[]
+  statuses: RuleStatusFilterOption[]
+  category_paths: RuleCategoryPath[]
+}
+
 export type StandardRuleFilters = {
   projectId: number
   level1Id?: number
@@ -197,6 +209,11 @@ export async function fetchRuleCategoryPaths(projectId: number): Promise<RuleCat
 
 export async function fetchRuleFieldCandidates(projectId: number): Promise<RuleFieldCandidate[]> {
   const resp = await apiGet<RuleFieldCandidate[]>(`/api/v1/rules/field-candidates?project_id=${projectId}`)
+  return resp.data
+}
+
+export async function fetchStandardRuleFilterOptions(projectId: number): Promise<StandardRuleFilterOptions> {
+  const resp = await apiGet<StandardRuleFilterOptions>(`/api/v1/rules/filter-options?project_id=${projectId}`)
   return resp.data
 }
 

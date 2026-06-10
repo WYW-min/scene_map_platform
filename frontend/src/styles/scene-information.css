@@ -1,5 +1,24 @@
 /* Scene information styles. */
 
+.scene-category-filter-band {
+  grid-template-columns:
+    repeat(4, minmax(132px, 1fr))
+    minmax(120px, 0.82fr)
+    minmax(92px, 0.52fr)
+    auto;
+  gap: 18px 16px;
+}
+
+.scene-category-filter-band .scene-filter-actions {
+  align-self: end;
+  justify-self: end;
+  white-space: nowrap;
+}
+
+.scene-status-filter-field {
+  min-width: 92px;
+}
+
 .wizard-steps {
   margin: 18px 0 24px;
 }
@@ -178,6 +197,213 @@
   color: #667085;
   line-height: 1.55;
   overflow-wrap: anywhere;
+}
+
+.scene-image-picker {
+  width: 100%;
+}
+
+.scene-image-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.scene-image-tile,
+.scene-image-upload-tile {
+  position: relative;
+  width: 96px;
+  height: 96px;
+  overflow: hidden;
+  border: 1px solid #e6ebf1;
+  border-radius: 8px;
+  background: #fbfcf8;
+}
+
+.scene-image-tile img {
+  display: block;
+  width: 100%;
+  height: 68px;
+  object-fit: cover;
+}
+
+.scene-image-unavailable {
+  display: flex;
+  height: 68px;
+  flex-direction: column;
+  gap: 4px;
+  align-items: center;
+  justify-content: center;
+  background: #f2f4f7;
+  color: #98a2b3;
+  font-size: 11px;
+  line-height: 1.2;
+}
+
+.scene-image-unavailable .anticon {
+  font-size: 20px;
+}
+
+.scene-status-tag {
+  min-width: 46px;
+  margin-inline-end: 0;
+  border-radius: 6px;
+  text-align: center;
+  font-weight: 600;
+}
+
+.scene-status-draft {
+  border-color: #f6d08f;
+  background: #fff8e7;
+  color: #a15c07;
+}
+
+.scene-status-official {
+  border-color: #b7dec7;
+  background: #ecf8f0;
+  color: #167042;
+}
+
+.scene-image-mask {
+  position: absolute;
+  inset: 0 0 28px;
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  justify-content: center;
+  background: rgba(16, 24, 40, 0.48);
+  opacity: 0;
+  transition: opacity 0.16s ease;
+}
+
+.scene-image-tile:hover .scene-image-mask {
+  opacity: 1;
+}
+
+.scene-image-icon-button {
+  display: inline-grid;
+  width: 28px;
+  height: 28px;
+  place-items: center;
+  border: 0;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.92);
+  color: #344054;
+  cursor: pointer;
+}
+
+.scene-image-icon-button:hover {
+  color: var(--brand);
+}
+
+.scene-image-icon-button.danger:hover {
+  color: #d92d20;
+}
+
+.scene-image-icon-button:disabled {
+  color: #b7c0ce;
+  cursor: not-allowed;
+}
+
+.scene-image-meta {
+  display: flex;
+  gap: 5px;
+  align-items: center;
+  height: 28px;
+  padding: 0 7px;
+  font-size: 12px;
+  line-height: 1;
+}
+
+.scene-image-meta span {
+  min-width: 0;
+  flex: 1;
+  overflow: hidden;
+  color: #344054;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.scene-image-meta em {
+  flex: 0 0 auto;
+  color: #98a2b3;
+  font-style: normal;
+}
+
+.scene-image-upload-tile {
+  display: inline-flex;
+  flex-direction: column;
+  gap: 8px;
+  align-items: center;
+  justify-content: center;
+  color: #667085;
+  cursor: pointer;
+}
+
+.scene-image-upload-tile:hover {
+  border-color: var(--brand);
+  color: var(--brand);
+}
+
+.scene-image-upload-tile:disabled {
+  border-color: #e6ebf1;
+  color: #b7c0ce;
+  cursor: not-allowed;
+}
+
+.scene-image-hint {
+  margin-top: 8px;
+  color: #98a2b3;
+  font-size: 12px;
+}
+
+.scene-image-preview-title {
+  display: flex;
+  min-width: 0;
+  gap: 10px;
+  align-items: center;
+}
+
+.scene-image-preview-title span {
+  flex: none;
+}
+
+.scene-image-preview-title em {
+  min-width: 0;
+  overflow: hidden;
+  color: #667085;
+  font-size: 13px;
+  font-style: normal;
+  font-weight: 400;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.scene-image-preview {
+  display: block;
+  max-width: 100%;
+  max-height: 68vh;
+  margin: 0 auto;
+  border-radius: 6px;
+  object-fit: contain;
+}
+
+.scene-image-preview-unavailable {
+  display: flex;
+  min-height: 320px;
+  flex-direction: column;
+  gap: 12px;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid #e6ebf1;
+  border-radius: 8px;
+  background: #f8fafc;
+  color: #98a2b3;
+  font-size: 13px;
+}
+
+.scene-image-preview-unavailable .anticon {
+  font-size: 36px;
 }
 
 .scene-modal-confirmed {

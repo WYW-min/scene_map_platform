@@ -6,7 +6,12 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.core.exceptions import SceneMapError
-from app.domains.enums import ProjectStatus
+from app.domains.enums import (
+    FileAssetStatus,
+    ProjectStatus,
+    SCENE_CATEGORY_STATUS_LABELS,
+    SceneCategoryStatus,
+)
 from app.domains.scene_categories import (
     AREA_VALUES,
     CATEGORY_DEFINITION_MAX_LENGTH,
@@ -17,9 +22,18 @@ from app.domains.scene_categories import (
     join_keywords,
     split_keywords,
 )
-from app.models.projects import Project, SceneCategoryPrimary, SceneCategorySecondary, SceneCategoryTertiary
+from app.models.files import FileAsset
+from app.models.projects import (
+    Project,
+    SceneCategoryPrimary,
+    SceneCategorySecondary,
+    SceneCategoryTertiary,
+)
+from app.repositories.file_assets import FileAssetRepository
 from app.repositories.scene_categories import SceneCategoryRepository
+from app.repositories.scene_categories import SceneCategoryImageRecord
 from app.repositories.standard_rules import StandardRuleRepository
+from app.schemas.files import SceneCategoryImageItem
 from app.schemas.scene_categories import (
     CategoryCandidate,
     ImportErrorItem,
@@ -31,6 +45,12 @@ from app.schemas.scene_categories import (
     SceneCategoryItem,
     SceneCategoryList,
     SceneCategoryUpdate,
+)
+from app.services.file_assets import (
+    ALLOWED_IMAGE_CONTENT_TYPES,
+    FileAssetService,
+    SceneImageUpload,
+    file_asset_url,
 )
 from app.services.platform.audit_logs import AuditLogService, AuditRequestContext
 from app.services.business_codes import BusinessCodeService
@@ -47,11 +67,14 @@ from app.services.scene_category.import_columns import (
     IMPORT_TEMPLATE_HEADERS,
 )
 
+SCENE_CATEGORY_IMAGE_MAX_COUNT = 5
+
 
 class SceneCategoryService:
     def __init__(self, db: Session) -> None:
         self.db = db
         self.repo = SceneCategoryRepository(db)
+        self.file_repo = FileAssetRepository(db)
         self.code_service = BusinessCodeService(db)
 
     def list_projects(self) -> list[ProjectOption]:
@@ -75,11 +98,14 @@ class SceneCategoryService:
         level_3_name: str | None,
         created_by: str | None,
         area: str | None,
+        status: str | None,
         page: int,
         page_size: int,
     ) -> SceneCategoryList:
         if area is not None and area not in AREA_VALUES:
             raise SceneMapError("INVALID_PARAM", "作用区域不在可选范围内")
+        if status is not None and status not in SCENE_CATEGORY_STATUS_LABELS:
+            raise SceneMapError("INVALID_PARAM", "场景信息状态不在可选范围内")
         clean_page = max(page, 1)
         clean_page_size = min(max(page_size, 1), 200)
         rows, total = self.repo.list_flat(
@@ -89,10 +115,21 @@ class SceneCategoryService:
             level_3_name=level_3_name,
             created_by=created_by,
             area=area,
+            status=status,
             offset=(clean_page - 1) * clean_page_size,
             limit=clean_page_size,
         )
-        items = [self._to_item(row.project, row.primary, row.secondary, row.tertiary) for row in rows]
+        image_map = self.repo.list_images_by_tertiary_ids([row.tertiary.id for row in rows])
+        items = [
+            self._to_item(
+                row.project,
+                row.primary,
+                row.secondary,
+                row.tertiary,
+                image_records=image_map.get(row.tertiary.id, []),
+            )
+            for row in rows
+        ]
         return SceneCategoryList(items=items, total=total)
 
     def list_level_1(self, project_id: int) -> list[CategoryCandidate]:
@@ -115,10 +152,12 @@ class SceneCategoryService:
         *,
         actor: ProjectActor,
         request_context: AuditRequestContext | None = None,
+        image_uploads: list[SceneImageUpload] | None = None,
     ) -> SceneCategoryItem:
         project = self._require_enabled_project(payload.project_id)
         self._require_area(payload.area)
         self._validate_create_payload(payload)
+        uploaded_assets: list[FileAsset] = []
         try:
             level_1 = self._resolve_level_1(project, payload.level_1, reuse=False, actor=actor)
             level_2 = self._resolve_level_2(project, level_1.id, payload.level_2, reuse=False, actor=actor)
@@ -134,6 +173,16 @@ class SceneCategoryService:
                 actor_id=actor.user_id,
                 actor_name=actor.display_name,
             )
+            uploaded_assets = self._create_uploaded_image_assets(
+                image_uploads or [],
+                actor=actor,
+            )
+            self._replace_level_3_images(
+                purpose.id,
+                payload.image_file_codes,
+                actor=actor,
+                uploaded_assets=uploaded_assets,
+            )
             item = self._to_item_from_level_3(purpose)
             self._record_scene_audit(
                 item,
@@ -145,8 +194,15 @@ class SceneCategoryService:
             )
             self.db.commit()
         except IntegrityError as exc:
+            object_keys = self._uploaded_image_object_keys(uploaded_assets)
             self.db.rollback()
+            self._delete_uploaded_image_object_keys(object_keys)
             raise SceneMapError("DUPLICATE", "场景分类名称重复") from exc
+        except Exception:
+            object_keys = self._uploaded_image_object_keys(uploaded_assets)
+            self.db.rollback()
+            self._delete_uploaded_image_object_keys(object_keys)
+            raise
         return item
 
     def update_level_3(
@@ -156,6 +212,7 @@ class SceneCategoryService:
         *,
         actor: ProjectActor,
         request_context: AuditRequestContext | None = None,
+        image_uploads: list[SceneImageUpload] | None = None,
     ) -> SceneCategoryItem:
         self._require_area(payload.area)
         self._validate_update_payload(payload)
@@ -165,6 +222,9 @@ class SceneCategoryService:
         duplicate = self.repo.find_level_3(level_3.secondary_category_id, payload.level_3_name)
         if duplicate is not None and duplicate.id != level_3_id:
             raise SceneMapError("DUPLICATE", "同一二级分类下三级分类名称不能重复")
+        if self._is_level_3_update_noop(level_3, payload, image_uploads or []):
+            return self._to_item_from_level_3(level_3)
+        uploaded_assets: list[FileAsset] = []
         try:
             self.repo.update_level_3(
                 level_3,
@@ -175,6 +235,16 @@ class SceneCategoryService:
                 remark=payload.remark,
                 actor_id=actor.user_id,
                 actor_name=actor.display_name,
+            )
+            uploaded_assets = self._create_uploaded_image_assets(
+                image_uploads or [],
+                actor=actor,
+            )
+            self._replace_level_3_images(
+                level_3.id,
+                payload.image_file_codes,
+                actor=actor,
+                uploaded_assets=uploaded_assets,
             )
             item = self._to_item_from_level_3(level_3)
             self._record_scene_audit(
@@ -187,8 +257,82 @@ class SceneCategoryService:
             )
             self.db.commit()
         except IntegrityError as exc:
+            object_keys = self._uploaded_image_object_keys(uploaded_assets)
             self.db.rollback()
+            self._delete_uploaded_image_object_keys(object_keys)
             raise SceneMapError("DUPLICATE", "同一二级分类下三级分类名称不能重复") from exc
+        except Exception:
+            object_keys = self._uploaded_image_object_keys(uploaded_assets)
+            self.db.rollback()
+            self._delete_uploaded_image_object_keys(object_keys)
+            raise
+        return item
+
+    def online_level_3(
+        self,
+        level_3_id: int,
+        *,
+        actor: ProjectActor,
+        request_context: AuditRequestContext | None = None,
+    ) -> SceneCategoryItem:
+        return self._set_level_3_status(
+            level_3_id,
+            status=SceneCategoryStatus.OFFICIAL.value,
+            operation_code="scene.online",
+            operation_name="上线场景信息",
+            operation_type="publish",
+            actor=actor,
+            request_context=request_context,
+        )
+
+    def offline_level_3(
+        self,
+        level_3_id: int,
+        *,
+        actor: ProjectActor,
+        request_context: AuditRequestContext | None = None,
+    ) -> SceneCategoryItem:
+        return self._set_level_3_status(
+            level_3_id,
+            status=SceneCategoryStatus.DRAFT.value,
+            operation_code="scene.offline",
+            operation_name="下线场景信息",
+            operation_type="offline",
+            actor=actor,
+            request_context=request_context,
+        )
+
+    def _set_level_3_status(
+        self,
+        level_3_id: int,
+        *,
+        status: str,
+        operation_code: str,
+        operation_name: str,
+        operation_type: str,
+        actor: ProjectActor,
+        request_context: AuditRequestContext | None,
+    ) -> SceneCategoryItem:
+        level_3 = self.repo.get_level_3(level_3_id)
+        if level_3 is None:
+            raise SceneMapError("NOT_FOUND", "三级分类不存在", status_code=404)
+        if level_3.status != status:
+            self.repo.update_level_3_status(
+                level_3,
+                status=status,
+                actor_id=actor.user_id,
+                actor_name=actor.display_name,
+            )
+        item = self._to_item_from_level_3(level_3)
+        self._record_scene_audit(
+            item,
+            operation_code=operation_code,
+            operation_name=operation_name,
+            operation_type=operation_type,
+            actor=actor,
+            request_context=request_context,
+        )
+        self.db.commit()
         return item
 
     def delete_level_3(
@@ -205,6 +349,7 @@ class SceneCategoryService:
             raise SceneMapError("INVALID_STATE", "三级分类已被标准规则引用，不允许删除")
         item = self._to_item_from_level_3(level_3)
         self.repo.soft_delete_level_3(level_3, actor_id=actor.user_id, actor_name=actor.display_name)
+        self._replace_level_3_images(level_3.id, [], actor=actor)
         self._record_scene_audit(
             item,
             operation_code="scene.delete",
@@ -215,6 +360,27 @@ class SceneCategoryService:
         )
         self.db.commit()
         return {"deleted": True}
+
+    def _is_level_3_update_noop(
+        self,
+        level_3: SceneCategoryTertiary,
+        payload: SceneCategoryUpdate,
+        image_uploads: list[SceneImageUpload],
+    ) -> bool:
+        if image_uploads:
+            return False
+        current_image_codes = [
+            record.file_asset.file_code
+            for record in self.repo.list_images_by_tertiary_ids([level_3.id]).get(level_3.id, [])
+        ]
+        return (
+            level_3.category_name == payload.level_3_name.strip()
+            and level_3.category_definition == payload.level_3_definition.strip()
+            and level_3.keywords_text == join_keywords(payload.keywords)
+            and level_3.area == payload.area
+            and level_3.remark == payload.remark.strip()
+            and current_image_codes == list(payload.image_file_codes)
+        )
 
     @staticmethod
     def build_import_template() -> bytes:
@@ -599,6 +765,83 @@ class SceneCategoryService:
             remark=payload.remark,
         )
 
+    def _resolve_image_assets(self, file_codes: list[str]) -> list[FileAsset]:
+        clean_codes = [str(code or "").strip() for code in file_codes if str(code or "").strip()]
+        if len(clean_codes) > SCENE_CATEGORY_IMAGE_MAX_COUNT:
+            raise SceneMapError("INVALID_PARAM", "场景图片最多上传 5 张")
+        if len(set(clean_codes)) != len(clean_codes):
+            raise SceneMapError("INVALID_PARAM", "场景图片不能重复")
+        assets_by_code = self.file_repo.list_by_codes(clean_codes)
+        assets: list[FileAsset] = []
+        for file_code in clean_codes:
+            asset = assets_by_code.get(file_code)
+            if asset is None or asset.status != FileAssetStatus.ACTIVE.value:
+                raise SceneMapError(
+                    "INVALID_PARAM",
+                    f"场景图片不存在或已删除：{file_code}",
+                )
+            if asset.content_type not in ALLOWED_IMAGE_CONTENT_TYPES:
+                raise SceneMapError(
+                    "INVALID_PARAM",
+                    f"文件不是支持的场景图片：{file_code}",
+                )
+            assets.append(asset)
+        return assets
+
+    def _replace_level_3_images(
+        self,
+        level_3_id: int,
+        file_codes: list[str],
+        *,
+        actor: ProjectActor,
+        uploaded_assets: list[FileAsset] | None = None,
+    ) -> None:
+        uploaded_assets = uploaded_assets or []
+        assets = self._resolve_image_assets(file_codes)
+        if len(assets) + len(uploaded_assets) > SCENE_CATEGORY_IMAGE_MAX_COUNT:
+            raise SceneMapError("INVALID_PARAM", "场景图片最多上传 5 张")
+        assets = assets + uploaded_assets
+        removed_file_asset_ids = self.repo.replace_level_3_images(
+            level_3_id=level_3_id,
+            file_assets=assets,
+            actor_id=actor.user_id,
+            actor_name=actor.display_name,
+        )
+        self.file_repo.mark_bound(assets)
+        self.file_repo.touch_by_ids(removed_file_asset_ids)
+
+    def _create_uploaded_image_assets(
+        self,
+        image_uploads: list[SceneImageUpload],
+        *,
+        actor: ProjectActor,
+    ) -> list[FileAsset]:
+        if not image_uploads:
+            return []
+        assets: list[FileAsset] = []
+        service = FileAssetService(self.db)
+        try:
+            for upload in image_uploads:
+                assets.append(service.create_scene_image_asset(upload=upload, actor=actor))
+        except Exception:
+            self._delete_uploaded_image_objects(assets)
+            raise
+        return assets
+
+    def _delete_uploaded_image_objects(self, assets: list[FileAsset]) -> None:
+        self._delete_uploaded_image_object_keys(self._uploaded_image_object_keys(assets))
+
+    @staticmethod
+    def _uploaded_image_object_keys(assets: list[FileAsset]) -> list[str]:
+        return [asset.object_key for asset in assets]
+
+    def _delete_uploaded_image_object_keys(self, object_keys: list[str]) -> None:
+        if not object_keys:
+            return
+        service = FileAssetService(self.db)
+        for object_key in object_keys:
+            service.storage.delete_object(object_key)
+
     def _validate_common_level_3_fields(
         self,
         *,
@@ -748,7 +991,14 @@ class SceneCategoryService:
         level_2 = self._require_level_2(level_3.secondary_category_id)
         level_1 = self._require_level_1(level_2.primary_category_id)
         project = self._require_project(level_1.project_id)
-        return self._to_item(project, level_1, level_2, level_3)
+        image_map = self.repo.list_images_by_tertiary_ids([level_3.id])
+        return self._to_item(
+            project,
+            level_1,
+            level_2,
+            level_3,
+            image_records=image_map.get(level_3.id, []),
+        )
 
     def _to_item(
         self,
@@ -756,6 +1006,7 @@ class SceneCategoryService:
         level_1: SceneCategoryPrimary,
         level_2: SceneCategorySecondary,
         level_3: SceneCategoryTertiary,
+        image_records: list[SceneCategoryImageRecord] | None = None,
     ) -> SceneCategoryItem:
         return SceneCategoryItem(
             project_id=project.id,
@@ -776,6 +1027,8 @@ class SceneCategoryService:
             level_3_definition=level_3.category_definition,
             keywords=split_keywords(level_3.keywords_text),
             area=level_3.area,
+            status=level_3.status,
+            status_label=SCENE_CATEGORY_STATUS_LABELS.get(level_3.status, level_3.status),
             remark=level_3.remark,
             created_by_id=level_3.created_by_id,
             created_by=level_3.created_by,
@@ -783,6 +1036,17 @@ class SceneCategoryService:
             updated_by_id=level_3.updated_by_id,
             updated_by=level_3.updated_by,
             updated_at=level_3.updated_at,
+            images=[
+                SceneCategoryImageItem(
+                    file_code=record.file_asset.file_code,
+                    url=file_asset_url(record.file_asset.file_code),
+                    original_filename=record.file_asset.original_filename,
+                    content_type=record.file_asset.content_type,
+                    file_size_bytes=record.file_asset.file_size_bytes,
+                    sort_order=record.image.sort_order,
+                )
+                for record in (image_records or [])
+            ],
         )
 
     def _record_scene_audit(

@@ -155,6 +155,13 @@ BUTTON_RESOURCES = {
         "name": "编辑场景分类",
         "application_menu_id": 102,
     },
+    "scene_status": {
+        "id": 1105,
+        "uid": "button.information.scene.status",
+        "code": "button.information.scene.status",
+        "name": "场景信息上线/下线",
+        "application_menu_id": 102,
+    },
     "scene_delete": {
         "id": 1104,
         "uid": "button.information.scene.delete",

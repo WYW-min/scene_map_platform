@@ -1,7 +1,11 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
+  createSceneCategory,
   downloadSceneCategoryImportTemplate,
   fetchSceneCategories,
+  offlineSceneCategory,
+  onlineSceneCategory,
+  updateSceneCategory,
   validateSceneCategoryImport,
   validateSceneCategoryImportFile,
   type ImportValidateResult,
@@ -35,6 +39,7 @@ describe('scene category api client', () => {
       level3Name: '物流',
       createdBy: '管理员用户',
       area: '中国大陆',
+      status: 'official',
       page: 2,
       pageSize: 20,
     })
@@ -47,6 +52,7 @@ describe('scene category api client', () => {
     expect(decodedUrl).toContain('level_3_name=物流')
     expect(decodedUrl).toContain('created_by=管理员用户')
     expect(decodedUrl).toContain('area=中国大陆')
+    expect(decodedUrl).toContain('status=official')
     expect(decodedUrl).toContain('page=2')
     expect(decodedUrl).toContain('page_size=20')
     expect(options).toEqual({ credentials: 'include' })
@@ -130,6 +136,61 @@ describe('scene category api client', () => {
     expect(options.body).toBeInstanceOf(FormData)
   })
 
+  it('submits scene images together with create payload as multipart form data', async () => {
+    const fetchMock = mockFetch({ level_3_id: 1, images: [] })
+    const file = new File(['image-bytes'], 'scene.png', { type: 'image/png' })
+
+    await createSceneCategory({
+      project_id: 1,
+      level_1: { mode: 'new', name: '一级', definition: '一级定义' },
+      level_2: { mode: 'new', name: '二级', definition: '二级定义' },
+      level_3_name: '三级',
+      level_3_definition: '三级定义',
+      keywords: ['图片'],
+      area: '中国大陆',
+      remark: '',
+      image_file_codes: [],
+    }, [file])
+
+    const [url, options] = fetchMock.mock.calls[0]
+    expect(url).toBe('/api/v1/scene-categories')
+    expect(options.method).toBe('POST')
+    expect(options.headers).toBeUndefined()
+    expect(options.body).toBeInstanceOf(FormData)
+    const body = options.body as FormData
+    expect(JSON.parse(String(body.get('payload')))).toMatchObject({
+      level_3_name: '三级',
+      image_file_codes: [],
+    })
+    expect(body.getAll('images')).toEqual([file])
+  })
+
+  it('submits scene images together with update payload as multipart form data', async () => {
+    const fetchMock = mockFetch({ level_3_id: 1, images: [] })
+    const file = new File(['image-bytes'], 'new-scene.png', { type: 'image/png' })
+
+    await updateSceneCategory(33, {
+      level_3_name: '三级-编辑',
+      level_3_definition: '三级定义',
+      keywords: ['图片'],
+      area: '中国大陆',
+      remark: '',
+      image_file_codes: ['FILE-kept'],
+    }, [file])
+
+    const [url, options] = fetchMock.mock.calls[0]
+    expect(url).toBe('/api/v1/scene-categories/level-3/33')
+    expect(options.method).toBe('PATCH')
+    expect(options.headers).toBeUndefined()
+    expect(options.body).toBeInstanceOf(FormData)
+    const body = options.body as FormData
+    expect(JSON.parse(String(body.get('payload')))).toMatchObject({
+      level_3_name: '三级-编辑',
+      image_file_codes: ['FILE-kept'],
+    })
+    expect(body.getAll('images')).toEqual([file])
+  })
+
   it('downloads the scene category import template from the scene endpoint', async () => {
     const fetchMock = vi.fn().mockResolvedValue({
       ok: true,
@@ -142,5 +203,17 @@ describe('scene category api client', () => {
     expect(fetchMock).toHaveBeenCalledWith('/api/v1/import-jobs/scene_category/template', {
       credentials: 'include',
     })
+  })
+
+  it('posts scene category status actions', async () => {
+    const fetchMock = mockFetch({ level_3_id: 33, status: 'official', status_label: '正式' })
+
+    await onlineSceneCategory(33)
+    await offlineSceneCategory(33)
+
+    expect(fetchMock.mock.calls[0][0]).toBe('/api/v1/scene-categories/level-3/33/online')
+    expect(fetchMock.mock.calls[0][1].method).toBe('POST')
+    expect(fetchMock.mock.calls[1][0]).toBe('/api/v1/scene-categories/level-3/33/offline')
+    expect(fetchMock.mock.calls[1][1].method).toBe('POST')
   })
 })

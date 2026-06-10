@@ -5,9 +5,13 @@ import { PlusOutlined, UploadOutlined } from '@ant-design/icons-vue'
 import {
   deleteSceneCategory,
   fetchSceneCategories,
+  offlineSceneCategory,
+  onlineSceneCategory,
   sceneAreas,
+  sceneCategoryStatusOptions,
   type SceneArea,
   type SceneCategoryItem,
+  type SceneCategoryStatus,
 } from '../api/sceneCategories'
 import { hasButton } from '../session/sessionState'
 import {
@@ -39,12 +43,14 @@ const filters = reactive<{
   level3Name?: string
   createdBy?: string
   area?: SceneArea
+  status?: SceneCategoryStatus
 }>({
   level1Name: undefined,
   level2Name: undefined,
   level3Name: undefined,
   createdBy: undefined,
   area: undefined,
+  status: undefined,
 })
 
 const columns = [
@@ -56,13 +62,14 @@ const columns = [
   { title: '三级分类', dataIndex: 'level_3_name', key: 'level_3_name', width: 140 },
   { title: '三级分类定义', dataIndex: 'level_3_definition', key: 'level_3_definition', width: 240 },
   { title: '场景关键词', key: 'keywords', width: 190 },
+  { title: '状态', dataIndex: 'status_label', key: 'status', width: 100 },
   { title: '备注', dataIndex: 'remark', key: 'remark', width: 240 },
   { title: '场景创建人', dataIndex: 'created_by', key: 'created_by', width: 120 },
   { title: '创建时间', dataIndex: 'created_at', key: 'created_at', width: 120 },
   { title: '最近编辑人', dataIndex: 'updated_by', key: 'updated_by', width: 120 },
   { title: '最近编辑时间', dataIndex: 'updated_at', key: 'updated_at', width: 150 },
   { title: '作用区域', dataIndex: 'area', key: 'area', width: 110 },
-  { title: '操作', key: 'actions', width: 120, fixed: 'right', className: 'scene-actions-column' },
+  { title: '操作', key: 'actions', width: 170, fixed: 'right', className: 'scene-actions-column' },
 ]
 
 const createOpen = ref(false)
@@ -103,6 +110,7 @@ const createdByFilterOptions = computed(() =>
 const canCreateScene = computed(() => hasSelectedProject.value && hasButton('button.information.scene.create'))
 const canImportScene = computed(() => hasSelectedProject.value && hasButton('button.information.scene.import'))
 const canEditScene = computed(() => hasButton('button.information.scene.edit'))
+const canChangeSceneStatus = computed(() => hasButton('button.information.scene.status'))
 const canDeleteScene = computed(() => hasButton('button.information.scene.delete'))
 
 onMounted(async () => {
@@ -134,6 +142,7 @@ async function loadRows() {
       level3Name: filters.level3Name?.trim() || undefined,
       createdBy: filters.createdBy?.trim() || undefined,
       area: filters.area,
+      status: filters.status,
       page: page.value,
       pageSize: pageSize.value,
     })
@@ -159,6 +168,7 @@ function resetFilterState() {
   filters.level3Name = undefined
   filters.createdBy = undefined
   filters.area = undefined
+  filters.status = undefined
 }
 
 function resetFilters() {
@@ -223,6 +233,50 @@ function confirmDelete(record: SceneCategoryItem) {
   })
 }
 
+function confirmOnline(record: SceneCategoryItem) {
+  if (!canChangeSceneStatus.value) {
+    feedback.warning('当前角色无场景信息上线/下线权限', { scope: 'scene-status-permission' })
+    return
+  }
+  Modal.confirm({
+    title: '上线场景信息',
+    content: `确认上线“${record.level_1_name} / ${record.level_2_name} / ${record.level_3_name}”？`,
+    okText: '上线',
+    cancelText: '取消',
+    async onOk() {
+      const resp = await onlineSceneCategory(record.level_3_id)
+      if (resp.code !== 'OK') {
+        feedback.error(resp.message, { scope: 'scene-status' })
+        return
+      }
+      feedback.success('场景信息已上线', { scope: 'scene-status' })
+      await reloadSceneData()
+    },
+  })
+}
+
+function confirmOffline(record: SceneCategoryItem) {
+  if (!canChangeSceneStatus.value) {
+    feedback.warning('当前角色无场景信息上线/下线权限', { scope: 'scene-status-permission' })
+    return
+  }
+  Modal.confirm({
+    title: '下线场景信息',
+    content: `确认下线“${record.level_1_name} / ${record.level_2_name} / ${record.level_3_name}”？`,
+    okText: '下线',
+    cancelText: '取消',
+    async onOk() {
+      const resp = await offlineSceneCategory(record.level_3_id)
+      if (resp.code !== 'OK') {
+        feedback.error(resp.message, { scope: 'scene-status' })
+        return
+      }
+      feedback.success('场景信息已下线', { scope: 'scene-status' })
+      await reloadSceneData()
+    },
+  })
+}
+
 function openImport() {
   if (!canImportScene.value) {
     feedback.warning('当前角色无批量导入权限', { scope: 'scene-import-permission' })
@@ -278,7 +332,7 @@ function formatDateTime(value: string) {
         </template>
       </ModuleListToolbar>
 
-      <div class="scene-filter-band">
+      <div class="scene-filter-band scene-category-filter-band">
         <label class="scene-filter-field">
           <span>一级分类</span>
           <a-select
@@ -376,6 +430,23 @@ function formatDateTime(value: string) {
             </a-select-option>
           </a-select>
         </label>
+        <label class="scene-filter-field scene-status-filter-field">
+          <span>状态</span>
+          <a-select
+            v-model:value="filters.status"
+            allow-clear
+            class="scene-filter-control"
+            placeholder="请选择状态"
+          >
+            <a-select-option
+              v-for="item in sceneCategoryStatusOptions"
+              :key="item.value"
+              :value="item.value"
+            >
+              {{ item.label }}
+            </a-select-option>
+          </a-select>
+        </label>
         <a-space class="scene-filter-actions">
           <a-button type="primary" @click="searchRows">查询</a-button>
           <a-button @click="resetFilters">重置</a-button>
@@ -391,7 +462,7 @@ function formatDateTime(value: string) {
         :loading="loading"
         :locale="tableLocale"
         :pagination="false"
-        :scroll="{ x: 2380 }"
+        :scroll="{ x: 2520 }"
         row-key="level_3_id"
         size="middle"
       >
@@ -410,10 +481,34 @@ function formatDateTime(value: string) {
               {{ formatDateTime(formatCell(record, column.dataIndex)) }}
             </span>
           </template>
+          <template v-else-if="column.key === 'status'">
+            <a-tag :class="`scene-status-tag scene-status-${record.status}`">
+              {{ record.status_label }}
+            </a-tag>
+          </template>
           <template v-else-if="column.key === 'actions'">
-            <a-space v-if="canEditScene || canDeleteScene" class="scene-action-buttons">
+            <a-space
+              v-if="canEditScene || canChangeSceneStatus || canDeleteScene"
+              class="scene-action-buttons"
+            >
               <a-button v-if="canEditScene" type="link" size="small" @click="openEdit(record)">
                 编辑
+              </a-button>
+              <a-button
+                v-if="canChangeSceneStatus && record.status === 'draft'"
+                type="link"
+                size="small"
+                @click="confirmOnline(record)"
+              >
+                上线
+              </a-button>
+              <a-button
+                v-if="canChangeSceneStatus && record.status === 'official'"
+                type="link"
+                size="small"
+                @click="confirmOffline(record)"
+              >
+                下线
               </a-button>
               <a-button
                 v-if="canDeleteScene"

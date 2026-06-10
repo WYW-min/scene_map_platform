@@ -306,7 +306,7 @@ class StandardRuleImportService:
                             item.secondary.category_name,
                             item.tertiary.category_name,
                         ): item
-                        for item in self.repo.list_category_paths(project.id)
+                        for item in self.repo.list_category_paths(project.id, official_only=True)
                     }
                 category_path = category_path_cache[project.id].get(
                     self._category_path_key(
@@ -322,7 +322,7 @@ class StandardRuleImportService:
                         anchor_row_number,
                         anchor,
                         "level_3_name",
-                        "场景分类路径不存在",
+                        "场景分类路径不存在或未上线",
                     )
             try:
                 rule_type = normalize_rule_type(anchor.rule_type)

@@ -104,6 +104,16 @@
   min-height: 230px;
 }
 
+.annotation-pie-empty {
+  display: flex;
+  flex: 1;
+  min-height: 230px;
+  align-items: center;
+  justify-content: center;
+  color: var(--ink-3);
+  font-size: 13px;
+}
+
 .annotation-pie-summary {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));

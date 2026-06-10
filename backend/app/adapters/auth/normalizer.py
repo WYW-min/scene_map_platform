@@ -27,9 +27,21 @@ def normalize_route_path(route: object) -> str:
     return raw
 
 
+def api_route_aliases(route: object) -> list[str]:
+    return [
+        normalized
+        for normalized in (
+            normalize_route_path(part)
+            for part in str(route or "").split(",")
+        )
+        if normalized
+    ]
+
+
 API_KEY_BY_METHOD_ROUTE = {
-    (normalize_http_method(item["method"]), normalize_route_path(item["route"])): key
+    (normalize_http_method(item["method"]), route): key
     for key, item in API_RESOURCES.items()
+    for route in api_route_aliases(item["route"])
 }
 
 

@@ -28,6 +28,7 @@ vi.mock('../../src/api/standardRules', () => ({
   ],
   fetchRuleCategoryPaths: vi.fn(),
   fetchRuleFieldCandidates: vi.fn(),
+  fetchStandardRuleFilterOptions: vi.fn(),
   fetchStandardRules: vi.fn(),
   fetchStandardRuleDetail: vi.fn(),
   publishStandardRule: vi.fn(),
@@ -199,6 +200,23 @@ describe('StandardRulePage', () => {
         operators: ['包含', '不包含', '等于', '不等于', '为空', '不为空'],
       },
     ])
+    vi.mocked(ruleApi.fetchStandardRuleFilterOptions).mockResolvedValue({
+      rule_names: [sampleRule.rule_name],
+      created_by: [sampleRule.created_by],
+      statuses: [{ status: sampleRule.status, status_label: sampleRule.status_label }],
+      category_paths: [
+        {
+          project_id: sampleRule.project_id,
+          level_1_id: sampleRule.level_1_id,
+          level_1_name: sampleRule.level_1_name,
+          level_2_id: sampleRule.level_2_id,
+          level_2_name: sampleRule.level_2_name,
+          level_3_id: sampleRule.level_3_id,
+          level_3_name: sampleRule.level_3_name,
+          area: sampleRule.area,
+        },
+      ],
+    })
     vi.mocked(ruleApi.fetchStandardRules).mockResolvedValue({
       items: [sampleRule],
       total: 1,
@@ -232,6 +250,13 @@ describe('StandardRulePage', () => {
     expect(projectApi.fetchProjectOptions).toHaveBeenCalledOnce()
     expect(ruleApi.fetchRuleCategoryPaths).toHaveBeenCalledWith(1)
     expect(ruleApi.fetchRuleFieldCandidates).toHaveBeenCalledWith(1)
+    expect(ruleApi.fetchStandardRuleFilterOptions).toHaveBeenCalledWith(1)
+    expect(ruleApi.fetchStandardRules).toHaveBeenCalledWith(
+      expect.objectContaining({ projectId: 1, page: 1, pageSize: 10 }),
+    )
+    expect(ruleApi.fetchStandardRules).not.toHaveBeenCalledWith(
+      expect.objectContaining({ pageSize: 500 }),
+    )
     expect(wrapper.text()).toContain('规则列表')
     expect(wrapper.text()).toContain('物流进度识别规则')
     expect(wrapper.text()).toContain('V1.0')
@@ -311,7 +336,7 @@ describe('StandardRulePage', () => {
 
     expect(messageMock.open).toHaveBeenCalledWith({
       type: 'warning',
-      content: '当前项目暂无三级分类，请先维护场景信息',
+      content: '当前项目暂无已上线三级分类，请先维护场景信息',
       key: 'scene-map-feedback-standard-rule-import',
       duration: undefined,
     })
@@ -469,6 +494,12 @@ describe('StandardRulePage', () => {
 
     const deleteButton = wrapper.findAll('button').find((button) => button.text().includes('删除'))
     await deleteButton?.trigger('click')
+    vi.mocked(ruleApi.fetchStandardRuleFilterOptions).mockResolvedValueOnce({
+      rule_names: [],
+      created_by: [],
+      statuses: [],
+      category_paths: [],
+    })
     await confirmMock.mock.calls[0][0].onOk()
     await flushPromises()
 

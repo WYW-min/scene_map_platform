@@ -1,31 +1,30 @@
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
-from dataclasses import asdict, dataclass, field
-from datetime import UTC, datetime
-from typing import TYPE_CHECKING, Any, Literal, Sequence
+from dataclasses import dataclass, field
+from typing import TYPE_CHECKING, Any, Mapping, Sequence
+
+from app.adapters.base import AdapterProvider
+from app.core.health.result import DependencyHealthResult
 
 if TYPE_CHECKING:
     from app.schemas.annotation import AnnotationConditionPayload
 
 
+DataSourceHealthStatus = DependencyHealthResult
+
+
 @dataclass(frozen=True)
-class DataSourceHealthStatus:
+class DataSourceConnectionConfig:
+    connection_code: str
     provider: str
-    status: Literal["healthy", "unhealthy"]
-    latency_ms: float
-    checked_at: datetime = field(default_factory=lambda: datetime.now(UTC))
-    message: str = ""
-    details: dict[str, str | int | float | bool] = field(default_factory=dict)
+    display_name: str = ""
+    root: str = ""
+    options: Mapping[str, Any] = field(default_factory=dict)
 
     @property
-    def healthy(self) -> bool:
-        return self.status == "healthy"
-
-    def to_log_extra(self) -> dict:
-        data = asdict(self)
-        data["checked_at"] = self.checked_at.isoformat()
-        return data
+    def label(self) -> str:
+        return self.display_name or self.connection_code
 
 
 @dataclass(frozen=True)
@@ -41,8 +40,11 @@ class DataSourceSample:
         return self.predicted_level_3
 
 
-class DataSourceProvider(ABC):
-    provider_name: str
+class DataSourceProvider(AdapterProvider, ABC):
+    adapter_type = "datasource"
+
+    connection_code: str
+    display_name: str
 
     @abstractmethod
     def list_fields(self, data_source: str) -> list[dict]:

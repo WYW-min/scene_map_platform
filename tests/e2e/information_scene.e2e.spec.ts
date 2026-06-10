@@ -22,9 +22,9 @@ type OwnerOption = {
 }
 
 type DataSourceOption = {
-  source_type: string
+  connection_code: string
   source_name: string
-  source_table: string
+  source_identifier: string
   description: string
 }
 
@@ -39,9 +39,9 @@ type ProjectDetail = {
   project_name: string
   status: string
   data_source: {
-    source_type: string
+    connection_code: string
     source_name: string
-    source_table: string
+    source_identifier: string
     description: string
   }
 }
@@ -54,9 +54,9 @@ type ProjectPayload = {
   end_date: string
   description: string
   data_source: {
-    source_type: string
+    connection_code: string
     source_name: string
-    source_table: string
+    source_identifier: string
     description: string
   }
   display_fields: Array<{
@@ -73,8 +73,14 @@ type ProjectPayload = {
   }>
   result_options: Array<{
     result_name: string
+    result_code: string
     sort_order: number
   }>
+  data_display_config: {
+    display_modules: string[]
+    positive_result_codes: string[]
+    coverage_conditions: unknown[]
+  }
 }
 
 type SceneCategory = {
@@ -101,6 +107,7 @@ type SceneActionVisibility = {
   create: boolean
   import: boolean
   edit: boolean
+  status: boolean
   delete: boolean
 }
 
@@ -167,7 +174,7 @@ async function pickDataSourceWithFields(
 ): Promise<{ dataSource: DataSourceOption; fields: DataSourceField[] }> {
   const dataSources = await getJson<DataSourceOption[]>(request, '/api/v1/projects/data-sources')
   expect(dataSources.length, '至少需要一个 ClickHouse 数据源').toBeGreaterThan(0)
-  const preferred = dataSources.find((item) => item.source_table === 'ODS_print_records')
+  const preferred = dataSources.find((item) => item.source_identifier === 'ODS_print_records')
   const candidates = preferred
     ? [preferred, ...dataSources.filter((item) => item !== preferred)]
     : dataSources
@@ -176,8 +183,8 @@ async function pickDataSourceWithFields(
     const fields = await getJson<DataSourceField[]>(
       request,
       `/api/v1/projects/data-source-fields?source_identifier=${encodeURIComponent(
-        dataSource.source_table,
-      )}`,
+        dataSource.source_identifier,
+      )}&connection_code=${encodeURIComponent(dataSource.connection_code)}`,
     )
     if (fields.length >= 3) {
       return { dataSource, fields }
@@ -208,9 +215,9 @@ async function buildProjectPayload(
     end_date: '2026-12-31',
     description,
     data_source: {
-      source_type: dataSource.source_type,
+      connection_code: dataSource.connection_code,
       source_name: dataSource.source_name,
-      source_table: dataSource.source_table,
+      source_identifier: dataSource.source_identifier,
       description: dataSource.description,
     },
     display_fields: displayFields.map((field, index) => ({
@@ -228,10 +235,20 @@ async function buildProjectPayload(
       },
     ],
     result_options: [
-      { result_name: '通过', sort_order: 1 },
-      { result_name: '待定', sort_order: 2 },
-      { result_name: '不通过', sort_order: 3 },
+      { result_name: '通过', result_code: 'pass', sort_order: 1 },
+      { result_name: '待定', result_code: 'pending', sort_order: 2 },
+      { result_name: '不通过', result_code: 'reject', sort_order: 3 },
     ],
+    data_display_config: {
+      display_modules: [
+        'overview_pie',
+        'batch_completion',
+        'batch_recognition_accuracy',
+        'batch_annotation_item_accuracy',
+      ],
+      positive_result_codes: ['pass'],
+      coverage_conditions: [],
+    },
   }
 }
 
@@ -302,6 +319,13 @@ async function expectSceneActions(
     await expect(editButton).toHaveCount(0)
   }
 
+  const statusButton = row.getByRole('button', { name: /上线|下线/ })
+  if (visibility.status) {
+    await expect(statusButton).toBeVisible()
+  } else {
+    await expect(statusButton).toHaveCount(0)
+  }
+
   const deleteButton = row.getByRole('button', { name: '删除' })
   if (visibility.delete) {
     await expect(deleteButton).toBeVisible()
@@ -360,6 +384,7 @@ test('信息配置-场景信息真实链路覆盖通用角色、运营人员和�
       create: true,
       import: true,
       edit: true,
+      status: true,
       delete: true,
     })
 
@@ -369,6 +394,7 @@ test('信息配置-场景信息真实链路覆盖通用角色、运营人员和�
         create: false,
         import: false,
         edit: false,
+        status: false,
         delete: false,
       })
       await expectForbidden(
@@ -394,6 +420,7 @@ test('信息配置-场景信息真实链路覆盖通用角色、运营人员和�
         create: true,
         import: true,
         edit: true,
+        status: true,
         delete: false,
       })
       const operatorScene = await postJson<SceneCategory>(

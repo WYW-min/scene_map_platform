@@ -100,7 +100,11 @@ class DataSource(Base):
     __tablename__ = "scm_project_data_source"
     __table_args__ = (
         UniqueConstraint("project_id", name="uq_scm_project_data_source_project"),
-        Index("ix_scm_project_data_source_type_name", "source_type", "source_name"),
+        Index(
+            "ix_scm_project_data_source_connection_name",
+            "connection_code",
+            "source_name",
+        ),
         {"comment": "项目依赖数据源配置表"},
     )
 
@@ -112,14 +116,14 @@ class DataSource(Base):
         nullable=False,
         comment="关联项目ID",
     )
-    source_type: Mapped[str] = mapped_column(
-        String(32), default="clickhouse", nullable=False, comment="数据源类型"
+    connection_code: Mapped[str] = mapped_column(
+        String(64), default="ck_local", nullable=False, comment="数据源连接编码"
     )
     source_name: Mapped[str] = mapped_column(
         String(120), nullable=False, comment="数据源名称"
     )
-    source_table: Mapped[str] = mapped_column(
-        String(160), nullable=False, comment="外部数据源表名"
+    source_identifier: Mapped[str] = mapped_column(
+        String(160), nullable=False, comment="外部数据源标识"
     )
     description: Mapped[str] = mapped_column(
         Text, default="", nullable=False, comment="数据源表描述"
@@ -588,6 +592,7 @@ class SceneCategoryTertiary(Base):
             "sort_order",
         ),
         Index("ix_scm_scene_category_tertiary_area", "area"),
+        Index("ix_scm_scene_category_tertiary_status_updated", "status", "updated_at"),
         Index("ix_scm_scene_category_tertiary_created", "created_at"),
         {"comment": "场景分类树三级分类表"},
     )
@@ -622,6 +627,12 @@ class SceneCategoryTertiary(Base):
         Text, default="", nullable=False, comment="关键词，按分号分隔"
     )
     area: Mapped[str] = mapped_column(String(32), nullable=False, comment="作用区域")
+    status: Mapped[str] = mapped_column(
+        String(32),
+        default="draft",
+        nullable=False,
+        comment="场景信息状态：draft=草稿，official=正式",
+    )
     remark: Mapped[str] = mapped_column(
         Text, default="", nullable=False, comment="备注"
     )
@@ -654,4 +665,49 @@ class SceneCategoryTertiary(Base):
     )
     updated_at: Mapped[datetime] = mapped_column(
         DateTime, default=utc_now, onupdate=utc_now, nullable=False, comment="更新时间"
+    )
+
+
+class SceneCategoryImage(Base):
+    __tablename__ = "scm_scene_category_image"
+    __table_args__ = (
+        UniqueConstraint(
+            "tertiary_category_id",
+            "file_asset_id",
+            name="uq_scm_scene_category_image_category_file",
+        ),
+        Index(
+            "ix_scm_scene_category_image_category_sort",
+            "tertiary_category_id",
+            "sort_order",
+        ),
+        Index("ix_scm_scene_category_image_file_asset", "file_asset_id"),
+        {"comment": "场景三级分类图片绑定表"},
+    )
+
+    id: Mapped[int] = mapped_column(
+        Integer, primary_key=True, autoincrement=True, comment="主键ID"
+    )
+    tertiary_category_id: Mapped[int] = mapped_column(
+        ForeignKey("scm_scene_category_tertiary.id", ondelete="CASCADE"),
+        nullable=False,
+        comment="关联三级分类ID",
+    )
+    file_asset_id: Mapped[int] = mapped_column(
+        ForeignKey("scm_file_asset.id", ondelete="CASCADE"),
+        nullable=False,
+        comment="关联文件资产ID",
+    )
+    sort_order: Mapped[int] = mapped_column(Integer, nullable=False, comment="展示顺序")
+    created_by_id: Mapped[str] = mapped_column(
+        String(128),
+        default="",
+        nullable=False,
+        comment="创建人外部用户唯一标识",
+    )
+    created_by: Mapped[str] = mapped_column(
+        String(80), default="system", nullable=False, comment="创建人"
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime, default=utc_now, nullable=False, comment="创建时间"
     )

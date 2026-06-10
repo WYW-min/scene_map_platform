@@ -58,7 +58,9 @@ function isAccuracyResultError(message?: string) {
             <div class="config-control">
               <a-select
                 v-model:value="projectForm.positiveResultCodes"
+                class="project-accuracy-result-select"
                 mode="multiple"
+                show-arrow
                 allow-clear
                 option-filter-prop="label"
                 placeholder="请选择视为准确的标注结果"

@@ -118,6 +118,7 @@ def install(target: str) -> None:
 
 def config_check(config_path: str | Path | None = None) -> None:
     resolved_config_path = config.resolve_config_path(config_path)
+    cfg = config.load_config(CONFIG_MODE, config_path=resolved_config_path)
     env_paths = config.render_env(
         CONFIG_MODE,
         run_kind="local",
@@ -129,6 +130,11 @@ def config_check(config_path: str | Path | None = None) -> None:
         info(f"rendered {path.relative_to(ROOT)}")
     for path in result.rendered_paths:
         info(f"rendered {path.relative_to(ROOT)}")
+    max_size = config.runtime_config(cfg).get("file_storage", {}).get("max_size", "10M")
+    info(
+        f"warning: 文件上传最大大小配置为 {max_size}；请确认统一网关/Nginx/Ingress "
+        "请求体大小限制不小于该值"
+    )
     info(f"check-config passed ({result.checked_items} items)")
 
 

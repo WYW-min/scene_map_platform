@@ -28,6 +28,7 @@ vi.mock('ant-design-vue', async (importOriginal) => {
       success: vi.fn(),
       error: vi.fn(),
       warning: vi.fn(),
+      info: vi.fn(),
     },
     Modal: {
       confirm: vi.fn((options) => options.onOk?.()),
@@ -67,7 +68,7 @@ const sampleProject: ProjectListItem = {
   status: 'enabled',
   status_label: '启用',
   data_source_name: 'ODS_print_records',
-  data_source_table: 'ODS_print_records',
+  data_source_identifier: 'ODS_print_records',
   display_field_count: 2,
   annotation_item_count: 1,
   result_option_count: 3,
@@ -83,9 +84,9 @@ const sampleDetail: ProjectDetail = {
   ...sampleProject,
   data_source: {
     id: 1,
-    source_type: 'clickhouse',
+    connection_code: 'ck_local',
     source_name: 'ODS_print_records',
-    source_table: 'ODS_print_records',
+    source_identifier: 'ODS_print_records',
     description: '字段由本地 mock 提供',
   },
   display_fields: [
@@ -205,9 +206,9 @@ describe('ProjectInformationPage', () => {
     })
     vi.mocked(projectApi.fetchDataSources).mockResolvedValue([
       {
-        source_type: 'clickhouse',
+        connection_code: 'ck_local',
         source_name: 'ODS_print_records',
-        source_table: 'ODS_print_records',
+        source_identifier: 'ODS_print_records',
         description: 'ODS 打印记录明细',
       },
     ])
@@ -382,7 +383,7 @@ describe('ProjectInformationPage', () => {
       .findAll('input')
       .map((input) => (input.element as HTMLInputElement).value)
 
-    expect(projectApi.fetchDataSourceFields).toHaveBeenCalledWith('ODS_print_records')
+    expect(projectApi.fetchDataSourceFields).toHaveBeenCalledWith('ODS_print_records', 'ck_local')
     expect(inputValues).toContain('ODS 打印记录明细')
     expect(inputValues).toContain('设备 ID')
     expect(inputValues).toContain('行业预测结果')
@@ -436,6 +437,21 @@ describe('ProjectInformationPage', () => {
     expect(projectApi.fetchProjectDataSourceFields).toHaveBeenCalledWith(1)
     expect(wrapper.text()).toContain('基础信息')
     expect(wrapper.text()).toContain('业务信息')
+  })
+
+  it('does not call update API when edit payload is unchanged', async () => {
+    const wrapper = mount(ProjectInformationPage, { global: { stubs } })
+    await flushPromises()
+
+    const editButton = wrapper.findAll('button').find((button) => button.text().includes('编辑'))
+    await editButton?.trigger('click')
+    await flushPromises()
+
+    const saveButton = wrapper.findAll('button').find((button) => button.text().trim() === '保存')
+    await saveButton?.trigger('click')
+    await flushPromises()
+
+    expect(projectApi.updateProject).not.toHaveBeenCalled()
   })
 
   it('disables enabled project and reloads list', async () => {

@@ -87,9 +87,9 @@ describe('project api client', () => {
       end_date: '2026-12-31',
       description: '',
       data_source: {
-        source_type: 'clickhouse',
+        connection_code: 'ck_local',
         source_name: 'ODS_print_records',
-        source_table: 'ODS_print_records',
+        source_identifier: 'ODS_print_records',
         description: '',
       },
       display_fields: [
@@ -119,7 +119,7 @@ describe('project api client', () => {
     expect(options.credentials).toBe('include')
     expect(JSON.parse(String(options.body))).toMatchObject({
       project_name: '自测项目',
-      data_source: { source_table: 'ODS_print_records' },
+      data_source: { source_identifier: 'ODS_print_records' },
       display_fields: [{ source_field_name: 'device_id' }],
       annotation_items: [{ source_field_name: 'pred_industry' }],
     })

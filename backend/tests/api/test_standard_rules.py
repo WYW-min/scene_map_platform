@@ -144,9 +144,9 @@ def make_project_payload(name: str) -> dict:
         "end_date": "2026-12-31",
         "description": "标准规则 API 自测项目",
         "data_source": {
-            "source_type": "clickhouse",
+            "connection_code": "static_local",
             "source_name": "ODS_print_records",
-            "source_table": "ODS_print_records",
+            "source_identifier": "ODS_print_records",
             "description": "字段由本地 mock 提供",
         },
         "display_fields": [
@@ -186,6 +186,7 @@ def create_scene_category(
     project_id: int,
     level_3_name: str = "物流进度查询",
     level_1_name: str | None = None,
+    online: bool = True,
 ) -> dict:
     level_1_name = level_1_name or f"交易服务-{uuid4().hex[:4]}"
     resp = client.post(
@@ -210,7 +211,12 @@ def create_scene_category(
         },
     )
     assert resp.status_code == 200
-    return resp.json()["data"]
+    scene = resp.json()["data"]
+    if not online:
+        return scene
+    online_resp = client.post(f"/api/v1/scene-categories/level-3/{scene['level_3_id']}/online")
+    assert online_resp.status_code == 200
+    return online_resp.json()["data"]
 
 
 def make_rule_payload(project_id: int, level_3_id: int, name: str, *, publish: bool = False) -> dict:
@@ -319,6 +325,17 @@ def test_rule_create_detail_edit_publish_offline_republish_and_delete() -> None:
     assert updated["status"] == "unpublished"
     assert len(updated["versions"]) == 2
     assert "且" in updated["logic_expression"]
+    with SessionLocal() as db:
+        update_audit_count_before = len(
+            list(
+                db.scalars(
+                    select(AuditOperationLog.id).where(
+                        AuditOperationLog.operation_code == "rule.update",
+                        AuditOperationLog.target_id == str(created["id"]),
+                    )
+                ).all()
+            )
+        )
 
     noop_update_resp = client.patch(f"/api/v1/rules/{created['id']}", json=update_payload)
     assert noop_update_resp.status_code == 200
@@ -326,6 +343,18 @@ def test_rule_create_detail_edit_publish_offline_republish_and_delete() -> None:
     assert noop_updated["current_version_label"] == "V1.1"
     assert noop_updated["version_count"] == 2
     assert len(noop_updated["versions"]) == 2
+    with SessionLocal() as db:
+        update_audit_count_after = len(
+            list(
+                db.scalars(
+                    select(AuditOperationLog.id).where(
+                        AuditOperationLog.operation_code == "rule.update",
+                        AuditOperationLog.target_id == str(created["id"]),
+                    )
+                ).all()
+            )
+        )
+    assert update_audit_count_after == update_audit_count_before
 
     publish_resp = client.post(f"/api/v1/rules/{created['id']}/publish")
     assert publish_resp.status_code == 200
@@ -367,6 +396,32 @@ def test_rule_create_detail_edit_publish_offline_republish_and_delete() -> None:
 
     list_resp = client.get("/api/v1/rules", params={"project_id": project["id"]})
     assert list_resp.json()["data"]["total"] == 0
+
+
+def test_rule_create_requires_online_scene_category() -> None:
+    client = logged_in_client()
+    project = create_project(client)
+    scene = create_scene_category(client, project["id"], online=False)
+
+    create_resp = client.post(
+        "/api/v1/rules",
+        json=make_rule_payload(project["id"], scene["level_3_id"], f"草稿场景规则-{uuid4().hex[:6]}"),
+    )
+    assert create_resp.status_code == 400
+    assert create_resp.json()["code"] == "INVALID_STATE"
+    assert create_resp.json()["message"] == "场景信息未上线，不允许新引用"
+
+    category_paths_resp = client.get("/api/v1/rules/category-paths", params={"project_id": project["id"]})
+    assert category_paths_resp.status_code == 200
+    assert category_paths_resp.json()["data"] == []
+
+    online_resp = client.post(f"/api/v1/scene-categories/level-3/{scene['level_3_id']}/online")
+    assert online_resp.status_code == 200
+    create_after_online = client.post(
+        "/api/v1/rules",
+        json=make_rule_payload(project["id"], scene["level_3_id"], f"上线场景规则-{uuid4().hex[:6]}"),
+    )
+    assert create_after_online.status_code == 200
 
 
 def test_rule_save_and_publish_list_filters_and_hard_delete_unpublished() -> None:
@@ -413,6 +468,74 @@ def test_rule_save_and_publish_list_filters_and_hard_delete_unpublished() -> Non
     assert delete_resp.status_code == 200
     assert delete_resp.json()["data"]["delete_mode"] == "hard"
     assert client.get(f"/api/v1/rules/{draft['id']}").status_code == 404
+
+
+def test_rule_filter_options_are_lightweight_and_rule_scoped() -> None:
+    client = logged_in_client()
+    project = create_project(client)
+    scene_with_rule = create_scene_category(
+        client,
+        project["id"],
+        level_3_name="筛选项已有规则三级",
+        level_1_name="筛选项已有规则一级",
+    )
+    create_scene_category(
+        client,
+        project["id"],
+        level_3_name="筛选项无规则三级",
+        level_1_name="筛选项无规则一级",
+    )
+    rule_name = f"筛选项规则-{uuid4().hex[:6]}"
+    create_resp = client.post(
+        "/api/v1/rules",
+        json=make_rule_payload(project["id"], scene_with_rule["level_3_id"], rule_name),
+    )
+    assert create_resp.status_code == 200
+
+    options_resp = client.get(
+        "/api/v1/rules/filter-options",
+        params={"project_id": project["id"]},
+    )
+
+    assert options_resp.status_code == 200
+    options = options_resp.json()["data"]
+    assert options["rule_names"] == [rule_name]
+    assert options["created_by"] == ["管理员用户"]
+    assert options["statuses"] == [{"status": "unpublished", "status_label": "未发布"}]
+    assert [item["level_3_name"] for item in options["category_paths"]] == [
+        "筛选项已有规则三级"
+    ]
+
+
+def test_rule_filter_options_keep_historical_category_after_scene_offline() -> None:
+    client = logged_in_client()
+    project = create_project(client)
+    scene = create_scene_category(client, project["id"])
+    rule_name = f"历史分类筛选规则-{uuid4().hex[:6]}"
+    create_resp = client.post(
+        "/api/v1/rules",
+        json=make_rule_payload(project["id"], scene["level_3_id"], rule_name),
+    )
+    assert create_resp.status_code == 200
+
+    offline_resp = client.post(f"/api/v1/scene-categories/level-3/{scene['level_3_id']}/offline")
+    assert offline_resp.status_code == 200
+
+    category_paths_resp = client.get("/api/v1/rules/category-paths", params={"project_id": project["id"]})
+    assert category_paths_resp.status_code == 200
+    assert category_paths_resp.json()["data"] == []
+
+    options_resp = client.get("/api/v1/rules/filter-options", params={"project_id": project["id"]})
+    assert options_resp.status_code == 200
+    options = options_resp.json()["data"]
+    assert [item["level_3_name"] for item in options["category_paths"]] == [scene["level_3_name"]]
+
+    list_resp = client.get(
+        "/api/v1/rules",
+        params={"project_id": project["id"], "level_3_id": scene["level_3_id"]},
+    )
+    assert list_resp.status_code == 200
+    assert list_resp.json()["data"]["total"] == 1
 
 
 def test_rule_list_order_is_stable_after_status_changes() -> None:
@@ -659,6 +782,41 @@ def test_rule_import_template_validate_commit_and_anchor_row_semantics() -> None
     assert anchor_list[0]["level_3_id"] == scene["level_3_id"]
     assert anchor_list[0]["rule_type"] == "deterministic"
     assert anchor_list[0]["reference_text"] == "只读取第一条规则项的备注"
+
+
+def test_rule_import_rejects_draft_scene_category() -> None:
+    client = logged_in_client()
+    project = create_project(client)
+    scene = create_scene_category(client, project["id"], online=False)
+    validate_resp = client.post(
+        "/api/v1/import-jobs/standard_rule/validate",
+        params={"project_id": project["id"]},
+        json={
+            "rows": [
+                {
+                    "project_id": project["id"],
+                    "level_1_name": scene["level_1_name"],
+                    "level_2_name": scene["level_2_name"],
+                    "level_3_name": scene["level_3_name"],
+                    "rule_name": f"草稿场景导入规则-{uuid4().hex[:6]}",
+                    "rule_type": "确定性",
+                    "item_order": 1,
+                    "source_field_name": "print_content",
+                    "operator": "包含",
+                    "compare_value": "物流",
+                    "weight": 100,
+                    "logic_relation": "",
+                    "reference_text": "",
+                }
+            ]
+        },
+    )
+
+    assert validate_resp.status_code == 200
+    body = validate_resp.json()["data"]
+    assert body["summary"] == {"total": 1, "valid": 0}
+    assert body["errors"][0]["field"] == "所属规则三级分类"
+    assert body["errors"][0]["message"] == "场景分类路径不存在或未上线"
 
 
 def test_rule_import_reuses_project_field_metadata_during_commit(monkeypatch) -> None:

@@ -91,7 +91,7 @@ function coverageConditionCount(detail: ProjectDetail) {
             </div>
             <div class="project-detail-summary-item">
               <span>依赖数据源</span>
-              <strong>{{ detail.data_source.source_table }}</strong>
+              <strong>{{ detail.data_source.source_identifier }}</strong>
             </div>
             <div class="project-detail-summary-item">
               <span>准确结果定义</span>

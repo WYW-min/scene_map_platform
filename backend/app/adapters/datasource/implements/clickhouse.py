@@ -16,6 +16,7 @@ from app.adapters.datasource.base import (
     DataSourceProvider,
     DataSourceSample,
 )
+from app.adapters.interfaces import ExternalDependencyProvider
 from app.adapters.datasource.normalizer import (
     metadata_text,
     normalize_clickhouse_type,
@@ -68,33 +69,42 @@ class ClickHouseClient(Protocol):
         ...
 
 
-class ClickHouseProvider(DataSourceProvider):
+class ClickHouseProvider(DataSourceProvider, ExternalDependencyProvider):
     provider_name = "clickhouse"
 
     def __init__(
         self,
         *,
+        connection_code: str = "ck_local",
+        display_name: str = "",
         scheme: str | None = None,
-        host: str | None = None,
-        port: int | None = None,
-        database: str | None = None,
+        host: str,
+        port: int = 8123,
+        database: str,
         username: str | None = None,
         password: str | None = None,
         timeout: float | None = None,
         client: ClickHouseClient | None = None,
     ) -> None:
+        if not str(host or "").strip():
+            raise SceneMapError("CONFIG_ERROR", "ClickHouse 连接缺少 host", status_code=500)
+        if not str(database or "").strip():
+            raise SceneMapError("CONFIG_ERROR", "ClickHouse 连接缺少 root/database", status_code=500)
+        self.connection_code = connection_code
+        self.display_name = display_name or connection_code
         self.scheme, self.host, self.port = normalize_connection_parts(
-            host or settings.clickhouse_host,
-            scheme or settings.clickhouse_scheme,
-            port or settings.clickhouse_port,
+            host,
+            scheme or "http",
+            port,
         )
-        self.database = database or settings.clickhouse_database
-        self.username = username if username is not None else settings.scene_map_clickhouse_user
-        self.password = password if password is not None else settings.scene_map_clickhouse_password
-        self.timeout = timeout or settings.clickhouse_request_timeout_seconds
+        self.database = database
+        self.username = username or ""
+        self.password = password or ""
+        self.timeout = timeout or 5.0
         self.client = client
         self.log = logger.bind(
             component="clickhouse",
+            connection_code=self.connection_code,
             host=self.host,
             port=self.port,
             database=self.database,
@@ -113,9 +123,9 @@ class ClickHouseProvider(DataSourceProvider):
         )
         return [
             {
-                "source_type": "clickhouse",
+                "connection_code": self.connection_code,
                 "source_name": row["name"],
-                "source_table": row["name"],
+                "source_identifier": row["name"],
                 "description": metadata_text(row.get("comment")),
             }
             for row in rows
@@ -229,16 +239,26 @@ class ClickHouseProvider(DataSourceProvider):
             healthy = client.ping()
             message = "ClickHouse ping succeeded." if healthy else "ClickHouse ping returned false."
             status = "healthy" if healthy else "unhealthy"
-            details: dict[str, str | int | float | bool] = {"database": self.database}
+            details: dict[str, str | int | float | bool] = {
+                "connection_code": self.connection_code,
+                "display_name": self.display_name,
+                "database": self.database,
+            }
         except (ClickHouseError, OSError, TimeoutError) as exc:
             status = "unhealthy"
             message = "ClickHouse ping failed."
-            details = {"database": self.database, "error_type": type(exc).__name__}
+            details = {
+                "connection_code": self.connection_code,
+                "display_name": self.display_name,
+                "database": self.database,
+                "error_type": type(exc).__name__,
+            }
         finally:
             if owns_client and client is not None:
                 client.close()
 
         return DataSourceHealthStatus(
+            name=f"{self.adapter_type}.{self.connection_code}",
             provider=self.provider_name,
             status=status,
             latency_ms=round((time.perf_counter() - start) * 1000, 2),

@@ -6,8 +6,11 @@ import {
   type ProjectOption,
   type SceneArea,
   type SceneCategoryItem,
+  type SceneCategoryUpdatePayload,
 } from '../../api/sceneCategories'
+import type { SceneImageDraft } from '../../api/files'
 import ValidatedFormItem from '../../components/form/ValidatedFormItem.vue'
+import SceneImagePicker from './SceneImagePicker.vue'
 import { feedback } from '../../utils/feedback'
 import {
   clearFieldError,
@@ -40,26 +43,50 @@ const editForm = reactive({
 })
 
 const editSubmitting = ref(false)
+const editImages = ref<SceneImageDraft[]>([])
+const initialEditSnapshot = ref('')
 const { runOnce } = useActionGuard()
 const fieldErrors = createFieldErrors()
 const NAME_MAX_LENGTH = 80
 const TEXT_MAX_LENGTH = 500
 
 watch(
-  () => props.record,
-  (record) => {
-    if (!record) return
-    clearFieldErrors(fieldErrors)
-    Object.assign(editForm, {
-      level3Name: record.level_3_name,
-      level3Definition: record.level_3_definition,
-      keywordsText: record.keywords.join(';'),
-      area: record.area,
-      remark: record.remark,
-    })
+  () => [props.open, props.record] as const,
+  ([open, record]) => {
+    if (!open || !record) return
+    resetEditForm(record)
   },
   { immediate: true },
 )
+
+function resetEditForm(record: SceneCategoryItem) {
+  clearFieldErrors(fieldErrors)
+  Object.assign(editForm, {
+    level3Name: record.level_3_name,
+    level3Definition: record.level_3_definition,
+    keywordsText: record.keywords.join(';'),
+    area: record.area,
+    remark: record.remark,
+  })
+  editImages.value = [...(record.images || [])]
+  initialEditSnapshot.value = serializeScenePayload(sceneRecordToPayload(record))
+}
+
+function handleEditImagesChange(nextImages: SceneImageDraft[]) {
+  editImages.value = nextImages
+}
+
+function closeEditModal() {
+  emit('update:open', false)
+}
+
+function handleEditOpenChange(open: boolean) {
+  if (!open) {
+    closeEditModal()
+    return
+  }
+  emit('update:open', open)
+}
 
 async function submitEdit() {
   await runOnce('scene-edit-submit', async () => {
@@ -80,25 +107,62 @@ async function submitEdit() {
       return
     }
     clearFieldErrors(fieldErrors)
+    const payload = buildSceneUpdatePayload()
+    const imageFiles = localImageFiles(editImages.value)
+    if (imageFiles.length === 0 && initialEditSnapshot.value === serializeScenePayload(payload)) {
+      feedback.info('未检测到变更', { scope: 'scene-edit-submit' })
+      return
+    }
     editSubmitting.value = true
     try {
-      const resp = await updateSceneCategory(props.record.level_3_id, {
-        level_3_name: editForm.level3Name,
-        level_3_definition: editForm.level3Definition,
-        keywords: splitKeywords(editForm.keywordsText),
-        area: editForm.area,
-        remark: editForm.remark,
-      })
+      const resp = await updateSceneCategory(
+        props.record.level_3_id,
+        payload,
+        imageFiles,
+      )
       if (resp.code !== 'OK') {
         feedback.error(resp.message, { scope: 'scene-edit-submit' })
         return
       }
       feedback.success('三级分类已更新', { scope: 'scene-edit-submit' })
-      emit('update:open', false)
+      closeEditModal()
       emit('updated')
     } finally {
       editSubmitting.value = false
     }
+  })
+}
+
+function buildSceneUpdatePayload(): SceneCategoryUpdatePayload {
+  return {
+    level_3_name: editForm.level3Name.trim(),
+    level_3_definition: editForm.level3Definition.trim(),
+    keywords: splitKeywords(editForm.keywordsText),
+    area: editForm.area,
+    remark: editForm.remark.trim(),
+    image_file_codes: savedImageCodes(editImages.value),
+  }
+}
+
+function sceneRecordToPayload(record: SceneCategoryItem): SceneCategoryUpdatePayload {
+  return {
+    level_3_name: record.level_3_name,
+    level_3_definition: record.level_3_definition,
+    keywords: record.keywords,
+    area: record.area,
+    remark: record.remark,
+    image_file_codes: (record.images || []).map((item) => item.file_code),
+  }
+}
+
+function serializeScenePayload(payload: SceneCategoryUpdatePayload) {
+  return JSON.stringify({
+    level_3_name: payload.level_3_name.trim(),
+    level_3_definition: payload.level_3_definition.trim(),
+    keywords: payload.keywords.map((item) => item.trim()).filter(Boolean),
+    area: payload.area,
+    remark: payload.remark.trim(),
+    image_file_codes: payload.image_file_codes || [],
   })
 }
 
@@ -109,6 +173,16 @@ function splitKeywords(value: string): string[] {
     .split(';')
     .map((item) => item.trim())
     .filter(Boolean)
+}
+
+function savedImageCodes(images: SceneImageDraft[]) {
+  return images.filter((item) => !item.is_local).map((item) => item.file_code)
+}
+
+function localImageFiles(images: SceneImageDraft[]) {
+  return images
+    .map((item) => item.local_file)
+    .filter((file): file is File => file instanceof File)
 }
 </script>
 
@@ -122,7 +196,7 @@ function splitKeywords(value: string): string[] {
     :closable="!editSubmitting"
     :footer="null"
     :mask-closable="!editSubmitting"
-    @update:open="emit('update:open', $event)"
+    @update:open="handleEditOpenChange"
   >
     <template v-if="record">
       <div class="scene-modal-scope">
@@ -181,12 +255,30 @@ function splitKeywords(value: string): string[] {
           <a-form-item class="scene-modal-wide-field" label="备注">
             <a-textarea v-model:value="editForm.remark" :rows="3" show-count :maxlength="TEXT_MAX_LENGTH" />
           </a-form-item>
+          <a-form-item class="scene-modal-wide-field" label="场景图片">
+            <SceneImagePicker
+              :images="editImages"
+              :disabled="editSubmitting"
+              @update:images="handleEditImagesChange"
+            />
+          </a-form-item>
         </div>
       </a-form>
     </template>
     <div class="modal-footer-row">
-      <a-button :disabled="editSubmitting" @click="emit('update:open', false)">取消</a-button>
-      <a-button type="primary" :loading="editSubmitting" @click="submitEdit">保存</a-button>
+      <a-button
+        :disabled="editSubmitting"
+        @click="closeEditModal"
+      >
+        取消
+      </a-button>
+      <a-button
+        type="primary"
+        :loading="editSubmitting"
+        @click="submitEdit"
+      >
+        保存
+      </a-button>
     </div>
   </a-modal>
 </template>

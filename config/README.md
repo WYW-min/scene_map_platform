@@ -42,13 +42,19 @@ bootstrap env -> ConfigProvider(local|nacos) -> ConfigParser(toml|json|yaml) -> 
 
 后端容器内部监听端口固定为 `8000`，frontend 容器内部监听端口固定为 `8080`，二者属于镜像启动契约，不进入 `runtime.*`、`backend.<format>` 或 Nacos 配置。`local.hot_reload.backend_port` 和 `local.hot_reload.frontend_port` 只用于本地热更新模式下 backend/frontend 进程监听端口，以及本地 gateway 转发到这些进程的端口。
 
-`runtime.datasource.provider` 用于选择数据源适配实现，当前支持 `static` 和 `clickhouse`。本地会写入 `backend.<format>`；测试/生产应写入 Nacos 后端配置。
+`runtime.datasource` 使用连接注册表配置。`runtime.datasource.default` 指定默认连接编码，`runtime.datasource.connections.<connection_code>` 配置具体连接；每个连接通过 `provider` 选择数据源适配实现，当前支持 `static` 和 `clickhouse`。ClickHouse 连接使用 `root` 表示数据库名，并通过 `host`、`port`、`username_env`、`password_env` 和 `request_timeout_seconds` 配置连接。本地会写入 `backend.<format>`；测试/生产应写入 Nacos 后端配置。项目数据源表只保存 `connection_code` 和 `source_identifier`，不保存连接密钥。
+
+`runtime.database.provider` 用于选择业务数据库适配实现，当前默认 `mysql`，本地可选 `sqlite`。`runtime.database.mysql` 用于配置 MySQL 连接；`runtime.database.sqlite.path` 用于配置 SQLite 本地落盘路径。
+
+`runtime.file_storage.provider` 用于选择当前环境唯一启用的文件/对象存储适配实现，当前支持 `local` 和 `oss`。文件读、写、删和后台清理都使用当前全局 provider；`scm_file_asset.storage_provider` 仅记录文件创建时的存储来源，用于排查和迁移筛选，不参与读取路由。`runtime.file_storage.max_size` 用于控制单文件上传大小，支持 `10M`、`10MB`、`1024K`、`1G` 这类容量字符串；当前场景图片类型固定为 jpg/jpeg/png，不开放配置。`runtime.file_storage.local.root` 用于配置本地对象存储根目录。`runtime.file_storage.oss.root` 用于配置 OSS 的 `bucket/key-prefix`，例如非生产桶下的 `scene-map-nonprod/fat`；`runtime.file_storage.oss.endpoint`、`access_key_id_env`、`access_key_secret_env` 和 `connect_timeout_seconds` 用于配置 OSS 连接。测试/生产接入 OSS 后，应在 Nacos 后端配置中切换为 `file_storage.provider = "oss"` 并补齐 `file_storage.oss` 配置。
+
+`runtime.file_asset_cleanup` 用于配置通用文件资产后台清理。`scan_interval` 表示多久执行一轮扫描，`unreferenced_retain` 表示文件断开业务引用后至少保留多久才允许物理删除，二者使用时间字符串，支持 `S/M/H/D/W/m/Y`，分别表示秒、分钟、小时、天、周、月、年。第一版仅清理已经没有场景图片绑定关系的 `scm_file_asset` 对象；后台清理不暴露用户操作入口，不需要额外按钮或接口权限。
 
 `runtime.annotation_sampling` 用于控制数据标注样本抽取。`max_sample_count` 是单次新建标注批次允许抽取的最大样本数；`candidate_multiplier` 是 ClickHouse 保存抽样时的候选池倍率，即先取 `limit_count * candidate_multiplier` 条候选，再在候选池内随机抽取 `limit_count` 条。
 
-`runtime.auth.provider` 用于选择身份权限适配实现，当前支持 `mock` 和 `unified`。本地会写入 `backend.<format>`；测试/生产应写入 Nacos 后端配置。
+`runtime.auth.provider` 用于选择身份权限适配实现，当前支持 `mock` 和 `unified`。`runtime.auth.unified` 用于配置统一认证中心地址、超时和客户端密钥来源。本地会写入 `backend.<format>`；测试/生产应写入 Nacos 后端配置。
 
-`runtime.dependency_health` 用于配置运行期外部依赖定时健康检查。检查范围和启动期一致：MySQL 必查；config 只检查 `nacos`，auth 只检查 `unified`，datasource 只检查 `clickhouse`。`local`、`mock`、`static` 属于本地/模拟实现，不参与外部依赖健康检查。`interval_seconds` 控制实际检查频率；`success_log_interval_seconds` 和 `failure_log_interval_seconds` 控制持续健康/持续失败日志的最小记录间隔，不要求是检查间隔的整数倍，实际日志会落在达到最小间隔后的下一轮检查完成时。状态从失败恢复健康时立即记录 `success`，从健康变为失败时立即记录 `warning`。
+`runtime.dependency_health` 用于配置运行期外部依赖定时健康检查。检查范围和启动期一致：当前启用适配器中继承 `ExternalDependencyProvider` 的实现会进入健康检查，例如 `database(mysql)`、`config(nacos)`、`auth(unified)`、`datasource(clickhouse)`，后续 OSS 接入后还会包含 `file_storage(oss)`。`local`、`mock`、`static`、`sqlite` 属于本地/模拟实现，不参与外部依赖健康检查。`interval_seconds` 控制实际检查频率；`success_log_interval_seconds` 和 `failure_log_interval_seconds` 控制持续健康/持续失败日志的最小记录间隔，不要求是检查间隔的整数倍，实际日志会落在达到最小间隔后的下一轮检查完成时。状态从失败恢复健康时立即记录 `success`，从健康变为失败时立即记录 `warning`。
 
 本地需要模拟生产 Nacos 时，将 `config.provider` 改为 `nacos`，按 Nacos 实际支持能力设置 `config.backend.format` 为 `json` 或 `yaml`，并填写 `[config.nacos]` 的地址、命名空间、Group、Data ID；敏感鉴权值仍放在 `backend/.env`。鉴权方式三选一且不能混用：不鉴权、`NACOS_USERNAME/NACOS_PASSWORD`、`NACOS_ACCESS_KEY/NACOS_SECRET_KEY`。如生产只使用阿里云 AK/SK 鉴权，则在基础 Nacos 地址、命名空间、Group、Data ID 外额外注入 `NACOS_ACCESS_KEY` 和 `NACOS_SECRET_KEY` 即可。
 

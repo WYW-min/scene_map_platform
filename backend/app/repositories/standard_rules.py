@@ -5,6 +5,7 @@ from dataclasses import dataclass
 from sqlalchemy import Select, func, select
 from sqlalchemy.orm import Session, aliased
 
+from app.domains.enums import SceneCategoryStatus
 from app.models.logs import AuditOperationLog
 from app.models.projects import (
     Project,
@@ -21,6 +22,13 @@ class RuleCategoryPathRecord:
     primary: SceneCategoryPrimary
     secondary: SceneCategorySecondary
     tertiary: SceneCategoryTertiary
+
+
+@dataclass(frozen=True)
+class RuleFilterValuesRecord:
+    rule_names: list[str]
+    created_by: list[str]
+    statuses: list[str]
 
 
 @dataclass(frozen=True)
@@ -60,7 +68,21 @@ class StandardRuleRepository:
             .order_by(Project.id.desc())
         )
 
-    def list_category_paths(self, project_id: int) -> list[RuleCategoryPathRecord]:
+    def list_category_paths(
+        self,
+        project_id: int,
+        *,
+        official_only: bool = False,
+    ) -> list[RuleCategoryPathRecord]:
+        conditions = [
+            Project.id == project_id,
+            Project.is_deleted.is_(False),
+            SceneCategoryPrimary.is_deleted.is_(False),
+            SceneCategorySecondary.is_deleted.is_(False),
+            SceneCategoryTertiary.is_deleted.is_(False),
+        ]
+        if official_only:
+            conditions.append(SceneCategoryTertiary.status == SceneCategoryStatus.OFFICIAL.value)
         stmt = (
             select(Project, SceneCategoryPrimary, SceneCategorySecondary, SceneCategoryTertiary)
             .join(SceneCategoryPrimary, SceneCategoryPrimary.project_id == Project.id)
@@ -72,13 +94,7 @@ class StandardRuleRepository:
                 SceneCategoryTertiary,
                 SceneCategoryTertiary.secondary_category_id == SceneCategorySecondary.id,
             )
-            .where(
-                Project.id == project_id,
-                Project.is_deleted.is_(False),
-                SceneCategoryPrimary.is_deleted.is_(False),
-                SceneCategorySecondary.is_deleted.is_(False),
-                SceneCategoryTertiary.is_deleted.is_(False),
-            )
+            .where(*conditions)
             .order_by(
                 SceneCategoryPrimary.sort_order.asc(),
                 SceneCategorySecondary.sort_order.asc(),
@@ -87,6 +103,75 @@ class StandardRuleRepository:
             )
         )
         return [RuleCategoryPathRecord(*row) for row in self.db.execute(stmt).all()]
+
+    def list_rule_filter_category_paths(self, project_id: int) -> list[RuleCategoryPathRecord]:
+        stmt = (
+            select(Project, SceneCategoryPrimary, SceneCategorySecondary, SceneCategoryTertiary)
+            .join(StandardRule, StandardRule.project_id == Project.id)
+            .join(SceneCategoryTertiary, StandardRule.tertiary_category_id == SceneCategoryTertiary.id)
+            .join(
+                SceneCategorySecondary,
+                SceneCategoryTertiary.secondary_category_id == SceneCategorySecondary.id,
+            )
+            .join(
+                SceneCategoryPrimary,
+                SceneCategorySecondary.primary_category_id == SceneCategoryPrimary.id,
+            )
+            .where(
+                Project.id == project_id,
+                Project.is_deleted.is_(False),
+                StandardRule.is_deleted.is_(False),
+                SceneCategoryPrimary.is_deleted.is_(False),
+                SceneCategorySecondary.is_deleted.is_(False),
+                SceneCategoryTertiary.is_deleted.is_(False),
+            )
+            .distinct()
+            .order_by(
+                SceneCategoryPrimary.sort_order.asc(),
+                SceneCategorySecondary.sort_order.asc(),
+                SceneCategoryTertiary.sort_order.asc(),
+                SceneCategoryTertiary.id.asc(),
+            )
+        )
+        return [RuleCategoryPathRecord(*row) for row in self.db.execute(stmt).all()]
+
+    def list_rule_filter_values(self, project_id: int) -> RuleFilterValuesRecord:
+        base_conditions = (
+            StandardRule.project_id == project_id,
+            StandardRule.is_deleted.is_(False),
+        )
+        rule_names = [
+            value
+            for value in self.db.scalars(
+                select(StandardRule.rule_name)
+                .where(*base_conditions, StandardRule.rule_name != "")
+                .group_by(StandardRule.rule_name)
+                .order_by(func.max(StandardRule.updated_at).desc(), StandardRule.rule_name.asc())
+            ).all()
+        ]
+        created_by = [
+            value
+            for value in self.db.scalars(
+                select(StandardRule.created_by)
+                .where(*base_conditions, StandardRule.created_by != "")
+                .group_by(StandardRule.created_by)
+                .order_by(StandardRule.created_by.asc())
+            ).all()
+        ]
+        statuses = [
+            value
+            for value in self.db.scalars(
+                select(StandardRule.status)
+                .where(*base_conditions, StandardRule.status != "")
+                .group_by(StandardRule.status)
+                .order_by(StandardRule.status.asc())
+            ).all()
+        ]
+        return RuleFilterValuesRecord(
+            rule_names=rule_names,
+            created_by=created_by,
+            statuses=statuses,
+        )
 
     def get_category_path(self, tertiary_category_id: int) -> RuleCategoryPathRecord | None:
         stmt = (

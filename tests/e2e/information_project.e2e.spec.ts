@@ -21,9 +21,9 @@ type OwnerOption = {
 }
 
 type DataSourceOption = {
-  source_type: string
+  connection_code: string
   source_name: string
-  source_table: string
+  source_identifier: string
   description: string
 }
 
@@ -42,9 +42,9 @@ type ProjectDetail = {
   description: string
   status: string
   data_source: {
-    source_type: string
+    connection_code: string
     source_name: string
-    source_table: string
+    source_identifier: string
     description: string
   }
 }
@@ -62,9 +62,9 @@ type ProjectPayload = {
   end_date: string
   description: string
   data_source: {
-    source_type: string
+    connection_code: string
     source_name: string
-    source_table: string
+    source_identifier: string
     description: string
   }
   display_fields: Array<{
@@ -81,8 +81,14 @@ type ProjectPayload = {
   }>
   result_options: Array<{
     result_name: string
+    result_code: string
     sort_order: number
   }>
+  data_display_config: {
+    display_modules: string[]
+    positive_result_codes: string[]
+    coverage_conditions: unknown[]
+  }
 }
 
 type RolePage = {
@@ -147,7 +153,7 @@ async function pickDataSourceWithFields(
 ): Promise<{ dataSource: DataSourceOption; fields: DataSourceField[] }> {
   const dataSources = await getJson<DataSourceOption[]>(request, '/api/v1/projects/data-sources')
   expect(dataSources.length, '至少需要一个 ClickHouse 数据源').toBeGreaterThan(0)
-  const preferred = dataSources.find((item) => item.source_table === 'ODS_print_records')
+  const preferred = dataSources.find((item) => item.source_identifier === 'ODS_print_records')
   const candidates = preferred
     ? [preferred, ...dataSources.filter((item) => item !== preferred)]
     : dataSources
@@ -156,8 +162,8 @@ async function pickDataSourceWithFields(
     const fields = await getJson<DataSourceField[]>(
       request,
       `/api/v1/projects/data-source-fields?source_identifier=${encodeURIComponent(
-        dataSource.source_table,
-      )}`,
+        dataSource.source_identifier,
+      )}&connection_code=${encodeURIComponent(dataSource.connection_code)}`,
     )
     if (fields.length >= 3) {
       return { dataSource, fields }
@@ -188,9 +194,9 @@ async function buildProjectPayload(
     end_date: '2026-12-31',
     description,
     data_source: {
-      source_type: dataSource.source_type,
+      connection_code: dataSource.connection_code,
       source_name: dataSource.source_name,
-      source_table: dataSource.source_table,
+      source_identifier: dataSource.source_identifier,
       description: dataSource.description,
     },
     display_fields: displayFields.map((field, index) => ({
@@ -208,10 +214,20 @@ async function buildProjectPayload(
       },
     ],
     result_options: [
-      { result_name: '通过', sort_order: 1 },
-      { result_name: '待定', sort_order: 2 },
-      { result_name: '不通过', sort_order: 3 },
+      { result_name: '通过', result_code: 'pass', sort_order: 1 },
+      { result_name: '待定', result_code: 'pending', sort_order: 2 },
+      { result_name: '不通过', result_code: 'reject', sort_order: 3 },
     ],
+    data_display_config: {
+      display_modules: [
+        'overview_pie',
+        'batch_completion',
+        'batch_recognition_accuracy',
+        'batch_annotation_item_accuracy',
+      ],
+      positive_result_codes: ['pass'],
+      coverage_conditions: [],
+    },
   }
 }
 
@@ -278,7 +294,7 @@ async function expectProjectDetailDialog(
   await expect(detailDialog).toBeVisible()
   await expect(detailDialog.getByText(project.project_code)).toBeVisible()
   await expect(detailDialog.getByText(payload.owner_name)).toBeVisible()
-  await expect(detailDialog.getByText(payload.data_source.source_table)).toBeVisible()
+  await expect(detailDialog.getByText(payload.data_source.source_identifier)).toBeVisible()
 }
 
 test('信息配置-项目信息真实链路覆盖通用角色、运营人员和管理员', async ({ browser }) => {
@@ -304,7 +320,7 @@ test('信息配置-项目信息真实链路覆盖通用角色、运营人员和�
 
     expect(adminProject.project_name).toBe(adminProjectName)
     expect(adminProject.status).toBe('enabled')
-    expect(adminProject.data_source.source_table).toBe(adminPayload.data_source.source_table)
+    expect(adminProject.data_source.source_identifier).toBe(adminPayload.data_source.source_identifier)
 
     const duplicate = await unwrapBusinessError(
       await adminRole.page.request.post('/api/v1/projects', { data: adminPayload }),

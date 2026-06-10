@@ -1,24 +1,31 @@
 from __future__ import annotations
 
 import asyncio
-import os
-import socket
-from collections.abc import Awaitable, Callable, Iterator
-from contextlib import AbstractContextManager, contextmanager, suppress
+from collections.abc import Awaitable, Callable
+from contextlib import AbstractContextManager
 from dataclasses import dataclass
 from datetime import datetime, timedelta
-from uuid import uuid4
 
-from sqlalchemy import and_, delete, exists, func, or_, select, text
-from sqlalchemy.exc import SQLAlchemyError
+from sqlalchemy import and_, delete, exists, func, or_, select
 from sqlalchemy.orm import Session
 
 from app.core.config import settings
 from app.core.logging import logger
-from app.db import SessionLocal, engine
 from app.domains.enums import ImportJobStatus
 from app.models.imports import ImportJob, ImportJobItem
 from app.models.time import utc_now
+from app.services.cleanup import (
+    PeriodicCleanupTaskConfig,
+    acquire_cleanup_lock,
+    cleanup_lock_strategy,
+    cleanup_session_scope,
+    new_cleanup_run_id,
+    owner_instance,
+    release_cleanup_lock,
+    run_periodic_cleanup_loop,
+    start_periodic_cleanup_task,
+    stop_periodic_cleanup_task,
+)
 
 
 LOCK_NAME = "scene_map_import_job_item_cleanup"
@@ -103,32 +110,31 @@ def cleanup_config_from_settings() -> ImportJobItemCleanupConfig:
 
 async def start_import_job_item_cleanup_task() -> asyncio.Task | None:
     config = cleanup_config_from_settings()
-    if not config.enabled:
-        logger.bind(component="import_job_item_cleanup").info(
-            "import job item cleanup disabled"
-        )
-        return None
-    task = asyncio.create_task(
-        run_import_job_item_cleanup_loop(),
-        name="import-job-item-cleanup",
+    return await start_periodic_cleanup_task(
+        config=PeriodicCleanupTaskConfig(
+            enabled=config.enabled,
+            interval_seconds=config.interval_seconds,
+            component="import_job_item_cleanup",
+            task_name="import-job-item-cleanup",
+            disabled_message="import job item cleanup disabled",
+            scheduled_message="import job item cleanup scheduled",
+            stopped_message="import job item cleanup stopped",
+            scheduled_log_extra={
+                "retain_days": config.retain_days,
+                "batch_job_limit": config.batch_job_limit,
+                "item_count_threshold": config.item_count_threshold,
+            },
+        ),
+        loop_factory=run_import_job_item_cleanup_loop,
     )
-    logger.bind(
-        component="import_job_item_cleanup",
-        interval_seconds=config.interval_seconds,
-        retain_days=config.retain_days,
-        batch_job_limit=config.batch_job_limit,
-        item_count_threshold=config.item_count_threshold,
-    ).info("import job item cleanup scheduled")
-    return task
 
 
 async def stop_import_job_item_cleanup_task(task: asyncio.Task | None) -> None:
-    if task is None:
-        return
-    task.cancel()
-    with suppress(asyncio.CancelledError):
-        await task
-    logger.bind(component="import_job_item_cleanup").info("import job item cleanup stopped")
+    await stop_periodic_cleanup_task(
+        task,
+        component="import_job_item_cleanup",
+        stopped_message="import job item cleanup stopped",
+    )
 
 
 async def run_import_job_item_cleanup_loop(
@@ -137,16 +143,14 @@ async def run_import_job_item_cleanup_loop(
     sleep_func: SleepFunc = asyncio.sleep,
     to_thread_func: ToThreadFunc = asyncio.to_thread,
 ) -> None:
-    while True:
-        interval_seconds = cleanup_config_from_settings().interval_seconds
-        await sleep_func(interval_seconds)
-        try:
-            await to_thread_func(cleanup_func or cleanup_import_job_items_once)
-        except Exception as exc:
-            logger.bind(
-                component="import_job_item_cleanup",
-                exception_type=type(exc).__name__,
-            ).exception("import job item cleanup loop iteration failed; will retry")
+    await run_periodic_cleanup_loop(
+        interval_seconds_provider=lambda: cleanup_config_from_settings().interval_seconds,
+        cleanup_func=cleanup_func or cleanup_import_job_items_once,
+        component="import_job_item_cleanup",
+        failure_message="import job item cleanup loop iteration failed; will retry",
+        sleep_func=sleep_func,
+        to_thread_func=to_thread_func,
+    )
 
 
 def cleanup_import_job_items_once(
@@ -157,14 +161,14 @@ def cleanup_import_job_items_once(
     now_func: Callable[[], datetime] = utc_now,
 ) -> ImportJobItemCleanupResult:
     cleanup_config = config or cleanup_config_from_settings()
-    cleanup_run_id = _new_cleanup_run_id()
-    owner_instance = _owner_instance()
-    session_scope = session_scope_factory or _cleanup_session_scope
+    cleanup_run_id = new_cleanup_run_id()
+    cleanup_owner_instance = owner_instance()
+    session_scope = session_scope_factory or cleanup_session_scope
     if not cleanup_config.enabled:
         result = _build_result(
             cleanup_config,
             cleanup_run_id=cleanup_run_id,
-            owner_instance=owner_instance,
+            owner_instance=cleanup_owner_instance,
             status="skipped",
             skipped_reason="disabled",
             lock_enabled=lock_enabled,
@@ -183,7 +187,7 @@ def cleanup_import_job_items_once(
                     result = _build_result(
                         cleanup_config,
                         cleanup_run_id=cleanup_run_id,
-                        owner_instance=owner_instance,
+                        owner_instance=cleanup_owner_instance,
                         status="skipped",
                         skipped_reason="lock_not_acquired",
                         lock_enabled=lock_enabled,
@@ -214,7 +218,7 @@ def cleanup_import_job_items_once(
                 result = _build_result(
                     cleanup_config,
                     cleanup_run_id=cleanup_run_id,
-                    owner_instance=owner_instance,
+                    owner_instance=cleanup_owner_instance,
                     status="noop",
                     skipped_reason="no_candidate_jobs",
                     lock_enabled=lock_enabled,
@@ -233,7 +237,7 @@ def cleanup_import_job_items_once(
             result = _build_result(
                 cleanup_config,
                 cleanup_run_id=cleanup_run_id,
-                owner_instance=owner_instance,
+                owner_instance=cleanup_owner_instance,
                 status="success",
                 skipped_reason="",
                 lock_enabled=lock_enabled,
@@ -253,7 +257,7 @@ def cleanup_import_job_items_once(
             logger.bind(
                 component="import_job_item_cleanup",
                 cleanup_run_id=cleanup_run_id,
-                owner_instance=owner_instance,
+                owner_instance=cleanup_owner_instance,
             ).exception("import job item cleanup failed")
             raise
         finally:
@@ -261,54 +265,21 @@ def cleanup_import_job_items_once(
                 _release_cleanup_lock(db, cleanup_config.lock_name, cleanup_run_id)
 
 
-@contextmanager
-def _cleanup_session_scope() -> Iterator[Session]:
-    with engine.connect() as connection:
-        db = SessionLocal(bind=connection)
-        try:
-            yield db
-        finally:
-            db.close()
-
-
-def _new_cleanup_run_id() -> str:
-    return f"cleanup-{uuid4().hex}"
-
-
-def _owner_instance() -> str:
-    return f"{socket.gethostname()}:{os.getpid()}"
-
-
 def _lock_strategy(db: Session) -> str:
-    bind = db.get_bind()
-    if bind.dialect.name == "mysql":
-        return "mysql_get_lock"
-    return "local_noop"
+    return cleanup_lock_strategy(db)
 
 
 def _acquire_cleanup_lock(db: Session, lock_name: str) -> bool:
-    if _lock_strategy(db) != "mysql_get_lock":
-        return True
-    value = db.execute(
-        text("SELECT GET_LOCK(:lock_name, 0)"),
-        {"lock_name": lock_name},
-    ).scalar()
-    return value == 1
+    return acquire_cleanup_lock(db, lock_name)
 
 
 def _release_cleanup_lock(db: Session, lock_name: str, cleanup_run_id: str) -> None:
-    if _lock_strategy(db) != "mysql_get_lock":
-        return
-    try:
-        db.execute(
-            text("SELECT RELEASE_LOCK(:lock_name)"),
-            {"lock_name": lock_name},
-        ).scalar()
-    except SQLAlchemyError:
-        logger.bind(
-            component="import_job_item_cleanup",
-            cleanup_run_id=cleanup_run_id,
-        ).exception("import job item cleanup lock release failed")
+    release_cleanup_lock(
+        db,
+        lock_name,
+        cleanup_run_id=cleanup_run_id,
+        component="import_job_item_cleanup",
+    )
 
 
 def _count_items(db: Session) -> int:

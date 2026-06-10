@@ -1,4 +1,4 @@
-import { apiGet, apiPatch, apiPost } from './client'
+import { ApiClientError, apiGet, apiPatch, apiPatchForm, apiPost, apiPostForm } from './client'
 import {
   downloadImportTemplate,
   runImportValidationJob,
@@ -8,10 +8,17 @@ import {
   fetchProjectOptions as fetchSharedProjectOptions,
   type ProjectOption,
 } from './projects'
-import { sceneAreas, type SceneArea } from '../constants/enums'
+import type { FileAssetItem } from './files'
+import {
+  sceneAreas,
+  sceneCategoryStatusOptions,
+  type SceneArea,
+  type SceneCategoryStatus,
+} from '../constants/enums'
 
 export { sceneAreas }
-export type { SceneArea }
+export { sceneCategoryStatusOptions }
+export type { SceneArea, SceneCategoryStatus }
 
 export type { ProjectOption }
 
@@ -19,6 +26,10 @@ export type CategoryCandidate = {
   id: number
   name: string
   definition: string
+}
+
+export type SceneCategoryImageItem = FileAssetItem & {
+  sort_order: number
 }
 
 export type SceneCategoryItem = {
@@ -40,6 +51,8 @@ export type SceneCategoryItem = {
   level_3_definition: string
   keywords: string[]
   area: SceneArea
+  status: SceneCategoryStatus
+  status_label: string
   remark: string
   created_by_id: string
   created_by: string
@@ -47,6 +60,7 @@ export type SceneCategoryItem = {
   updated_by_id: string
   updated_by: string
   updated_at: string
+  images?: SceneCategoryImageItem[]
 }
 
 export type SceneCategoryList = {
@@ -61,6 +75,7 @@ export type SceneCategoryFilters = {
   level3Name?: string
   createdBy?: string
   area?: SceneArea
+  status?: SceneCategoryStatus
   page?: number
   pageSize?: number
 }
@@ -78,6 +93,7 @@ export type SceneCategoryCreatePayload = {
   keywords: string[]
   area: SceneArea
   remark: string
+  image_file_codes?: string[]
 }
 
 export type SceneCategoryUpdatePayload = {
@@ -86,6 +102,7 @@ export type SceneCategoryUpdatePayload = {
   keywords: string[]
   area: SceneArea
   remark: string
+  image_file_codes?: string[]
 }
 
 export type ImportRow = {
@@ -136,6 +153,7 @@ export async function fetchSceneCategories(
   if (filters.level3Name) params.set('level_3_name', filters.level3Name)
   if (filters.createdBy) params.set('created_by', filters.createdBy)
   if (filters.area) params.set('area', filters.area)
+  if (filters.status) params.set('status', filters.status)
   if (filters.page) params.set('page', String(filters.page))
   if (filters.pageSize) params.set('page_size', String(filters.pageSize))
   const query = params.toString()
@@ -157,16 +175,55 @@ export async function fetchLevel2Candidates(level1Id: number): Promise<CategoryC
   return resp.data
 }
 
-export async function createSceneCategory(payload: SceneCategoryCreatePayload) {
-  return apiPost<SceneCategoryItem>('/api/v1/scene-categories', payload)
+export async function createSceneCategory(
+  payload: SceneCategoryCreatePayload,
+  imageFiles: File[] = [],
+) {
+  if (imageFiles.length === 0) {
+    return apiPost<SceneCategoryItem>('/api/v1/scene-categories', payload)
+  }
+  const endpoint = '/api/v1/scene-categories'
+  try {
+    return await apiPostForm<SceneCategoryItem>(
+      endpoint,
+      buildSceneCategoryFormData(payload, imageFiles),
+    )
+  } catch (error) {
+    await reportSceneCategoryImagePayloadFailure(imageFiles, error, endpoint)
+    throw error
+  }
 }
 
-export async function updateSceneCategory(level3Id: number, payload: SceneCategoryUpdatePayload) {
-  return apiPatch<SceneCategoryItem>(`/api/v1/scene-categories/level-3/${level3Id}`, payload)
+export async function updateSceneCategory(
+  level3Id: number,
+  payload: SceneCategoryUpdatePayload,
+  imageFiles: File[] = [],
+) {
+  const endpoint = `/api/v1/scene-categories/level-3/${level3Id}`
+  if (imageFiles.length === 0) {
+    return apiPatch<SceneCategoryItem>(endpoint, payload)
+  }
+  try {
+    return await apiPatchForm<SceneCategoryItem>(
+      endpoint,
+      buildSceneCategoryFormData(payload, imageFiles),
+    )
+  } catch (error) {
+    await reportSceneCategoryImagePayloadFailure(imageFiles, error, endpoint)
+    throw error
+  }
 }
 
 export async function deleteSceneCategory(level3Id: number) {
   return apiPost<{ deleted: boolean }>(`/api/v1/scene-categories/level-3/${level3Id}/delete`)
+}
+
+export async function onlineSceneCategory(level3Id: number) {
+  return apiPost<SceneCategoryItem>(`/api/v1/scene-categories/level-3/${level3Id}/online`)
+}
+
+export async function offlineSceneCategory(level3Id: number) {
+  return apiPost<SceneCategoryItem>(`/api/v1/scene-categories/level-3/${level3Id}/offline`)
 }
 
 export async function downloadSceneCategoryImportTemplate(): Promise<Blob> {
@@ -195,5 +252,45 @@ export async function commitSceneCategoryImport(importBatchId: string) {
       import_batch_id: importBatchId,
     },
     request_id: '',
+  }
+}
+
+function buildSceneCategoryFormData(
+  payload: SceneCategoryCreatePayload | SceneCategoryUpdatePayload,
+  imageFiles: File[],
+) {
+  const form = new FormData()
+  form.append('payload', JSON.stringify(payload))
+  imageFiles.forEach((file) => form.append('images', file, file.name))
+  return form
+}
+
+async function reportSceneCategoryImagePayloadFailure(
+  imageFiles: File[],
+  error: unknown,
+  endpoint: string,
+) {
+  if (!(error instanceof ApiClientError) || error.status !== 413 || imageFiles.length === 0) return
+  const totalSize = imageFiles.reduce((sum, file) => sum + file.size, 0)
+  const firstFile = imageFiles[0]
+  try {
+    await apiPost('/api/v1/files/upload-failures', {
+      action: 'save_scene_category_images',
+      endpoint,
+      status_code: error.status,
+      message: error.message,
+      filename:
+        imageFiles.length === 1
+          ? firstFile.name
+          : `${firstFile.name} 等 ${imageFiles.length} 张`,
+      content_type:
+        imageFiles.length === 1
+          ? firstFile.type
+          : Array.from(new Set(imageFiles.map((file) => file.type))).join(','),
+      file_size_bytes: totalSize,
+      failure_stage: 'gateway',
+    })
+  } catch {
+    // 上报失败不能覆盖用户真正需要看到的保存失败原因。
   }
 }

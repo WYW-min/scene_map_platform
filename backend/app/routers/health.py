@@ -2,7 +2,10 @@ from __future__ import annotations
 
 from fastapi import APIRouter
 
-from app.core.health import build_dependency_health_registry, log_runtime_dependency_health_results
+from app.core.health.dependencies import (
+    build_dependency_health_registry,
+    log_runtime_dependency_health_results,
+)
 from app.core.responses import api_response
 
 router = APIRouter(tags=["health"])

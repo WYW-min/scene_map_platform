@@ -6,6 +6,7 @@ import httpx
 import pytest
 
 from app.adapters.auth.implements.unified import UnifiedAuthProvider
+from app.adapters.auth.normalizer import normalize_api_resource
 from app.core.config import settings
 from app.core.exceptions import SceneMapError
 from app.core.session_store import SessionSnapshot
@@ -185,6 +186,23 @@ def test_unified_auth_complete_login_builds_normalized_session(
     ]
     assert protected_requests
     assert all(item.headers["authorization"] == "Bearer access-token-001" for item in protected_requests)
+
+
+def test_unified_auth_normalizes_import_validate_route_aliases() -> None:
+    assert normalize_api_resource(
+        {
+            "uid": "I-import-validate",
+            "method": "POST",
+            "route": "/api/v1/import-jobs/{import_type}/validate",
+        }
+    )["code"] == "api.import_job.validate"
+    assert normalize_api_resource(
+        {
+            "uid": "I-import-validate-job",
+            "method": "POST",
+            "route": "/api/v1/import-jobs/{import_type}/validate-job",
+        }
+    )["code"] == "api.import_job.validate"
 
 
 def test_unified_auth_refresh_and_logout(monkeypatch: pytest.MonkeyPatch) -> None:

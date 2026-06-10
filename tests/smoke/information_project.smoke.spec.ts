@@ -8,9 +8,9 @@ type ApiEnvelope<T> = {
 }
 
 type DataSourceOption = {
-  source_type: string
+  connection_code: string
   source_name: string
-  source_table: string
+  source_identifier: string
   description: string
 }
 
@@ -31,7 +31,7 @@ test('信息配置-项目信息真实链路最小冒烟', async ({ page }) => {
   expect(dataSourceResponse.ok()).toBe(true)
   expect(dataSourceBody.code).toBe('OK')
   expect(dataSourceBody.data.length).toBeGreaterThan(0)
-  expect(dataSourceBody.data[0].source_type).toBe('clickhouse')
+  expect(dataSourceBody.data[0].connection_code).toBeTruthy()
 
   await createButton.click()
 

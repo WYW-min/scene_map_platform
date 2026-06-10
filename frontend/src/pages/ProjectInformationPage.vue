@@ -94,6 +94,7 @@ const projectModalMode = ref<'create' | 'edit'>('create')
 const projectSubmitting = ref(false)
 const { runOnce: runActionOnce } = useActionGuard()
 const editingProjectId = ref<number | null>(null)
+const initialProjectPayloadSnapshot = ref('')
 const rowSeed = ref(20)
 const draggedDisplayFieldName = ref<string | null>(null)
 const displayFieldDropTargetName = ref<string | null>(null)
@@ -105,9 +106,9 @@ const projectForm = reactive<ProjectFormState>({
   ownerName: '',
   dateRange: null,
   description: '',
-  sourceType: 'clickhouse',
+  sourceConnectionCode: '',
   sourceName: '',
-  sourceTable: undefined,
+  sourceIdentifier: undefined,
   sourceDescription: '',
   dataDisplayModules: defaultDataDisplayModules(),
   positiveResultCodes: [],
@@ -125,7 +126,7 @@ const statusActionLockedProjectIds = ref<Set<number>>(new Set())
 const dataSourceSelectOptions = computed(() =>
   dataSources.value.map((item) => ({
     label: item.source_name,
-    value: item.source_table,
+    value: item.source_identifier,
   })),
 )
 
@@ -244,6 +245,7 @@ function handlePageChange(page: number, pageSize: number) {
 
 function resetProjectForm() {
   editingProjectId.value = null
+  initialProjectPayloadSnapshot.value = ''
   sourceFields.value = []
   clearFieldErrors(projectFormErrors)
   Object.assign(projectForm, {
@@ -252,9 +254,9 @@ function resetProjectForm() {
     ownerName: '',
     dateRange: null,
     description: '',
-    sourceType: 'clickhouse',
+    sourceConnectionCode: '',
     sourceName: '',
-    sourceTable: undefined,
+    sourceIdentifier: undefined,
     sourceDescription: '',
     dataDisplayModules: defaultDataDisplayModules(),
     positiveResultCodes: [],
@@ -301,9 +303,9 @@ async function openEditProject(record: ProjectListItem) {
       ownerName: item.owner_name,
       dateRange: [dayjs(item.start_date), dayjs(item.end_date)],
       description: item.description,
-      sourceType: item.data_source.source_type,
+      sourceConnectionCode: item.data_source.connection_code,
       sourceName: item.data_source.source_name,
-      sourceTable: item.data_source.source_table,
+      sourceIdentifier: item.data_source.source_identifier,
       sourceDescription: item.data_source.description,
       dataDisplayModules: item.data_display_config?.display_modules?.length
         ? item.data_display_config.display_modules
@@ -330,10 +332,11 @@ async function openEditProject(record: ProjectListItem) {
       })),
     })
     await loadFieldsForSource(
-      item.data_source.source_table,
+      item.data_source.source_identifier,
       item.display_fields,
       () => fetchProjectDataSourceFields(item.id),
     )
+    initialProjectPayloadSnapshot.value = serializeProjectPayload(projectDetailToSavePayload(item))
     projectModalOpen.value = true
   } finally {
     projectSubmitting.value = false
@@ -350,16 +353,18 @@ async function viewProject(record: ProjectListItem) {
   }
 }
 
-async function handleSourceChange(sourceTable: string | undefined) {
-  clearFieldErrors(projectFormErrors, ['sourceTable', 'displayFields', 'annotationRows', 'resultRows', 'dataDisplayConfig'])
-  const source = dataSources.value.find((item) => item.source_table === sourceTable)
-  projectForm.sourceType = source?.source_type ?? 'clickhouse'
+async function handleSourceChange(sourceIdentifier: string | undefined) {
+  clearFieldErrors(projectFormErrors, ['sourceIdentifier', 'displayFields', 'annotationRows', 'resultRows', 'dataDisplayConfig'])
+  const source = dataSources.value.find((item) => item.source_identifier === sourceIdentifier)
+  projectForm.sourceConnectionCode = source?.connection_code ?? ''
   projectForm.sourceName = source?.source_name ?? ''
-  projectForm.sourceTable = sourceTable
+  projectForm.sourceIdentifier = sourceIdentifier
   projectForm.sourceDescription = source?.description ?? ''
   projectForm.coverageConditions = []
   projectForm.annotationRows = [{ row_id: nextRowId(), source_field_name: undefined, item_alias: '' }]
-  await loadFieldsForSource(sourceTable)
+  await loadFieldsForSource(sourceIdentifier, [], (identifier) =>
+    fetchDataSourceFields(identifier, source?.connection_code),
+  )
 }
 
 function handleOwnerChange(ownerId: string | undefined) {
@@ -376,16 +381,16 @@ function handleOwnerChange(ownerId: string | undefined) {
 }
 
 async function loadFieldsForSource(
-  sourceTable: string | undefined,
+  sourceIdentifier: string | undefined,
   selectedRows: ProjectDisplayField[] = [],
-  loadFields: (sourceTable: string) => Promise<DataSourceField[]> = fetchDataSourceFields,
+  loadFields: (sourceIdentifier: string) => Promise<DataSourceField[]> = fetchDataSourceFields,
 ) {
   sourceFields.value = []
   projectForm.displayFieldRows = []
-  if (!sourceTable) return
+  if (!sourceIdentifier) return
   fieldsLoading.value = true
   try {
-    sourceFields.value = await loadFields(sourceTable)
+    sourceFields.value = await loadFields(sourceIdentifier)
     const selectedMap = new Map(selectedRows.map((item) => [item.source_field_name, item]))
     const nextRows = sourceFields.value.map((item) => {
       const selected = selectedMap.get(item.source_field_name)
@@ -515,6 +520,13 @@ async function submitProject() {
     if (projectSubmitting.value) return
     const payload = buildSavePayload()
     if (!payload) return
+    if (
+      projectModalMode.value === 'edit' &&
+      initialProjectPayloadSnapshot.value === serializeProjectPayload(payload)
+    ) {
+      feedback.info('未检测到变更', { scope: 'project-submit' })
+      return
+    }
     projectSubmitting.value = true
     try {
       const resp =
@@ -529,11 +541,123 @@ async function submitProject() {
         scope: 'project-submit',
       })
       projectModalOpen.value = false
-      await Promise.all([loadRows(), loadFilterOptions()])
+      await Promise.all([loadRows(), loadFilterOptions(), refreshProjectContext()])
     } finally {
       projectSubmitting.value = false
     }
   })
+}
+
+function projectDetailToSavePayload(item: ProjectDetail): ProjectSavePayload {
+  return {
+    project_name: item.project_name,
+    owner_id: item.owner_id,
+    owner_name: item.owner_name,
+    start_date: item.start_date,
+    end_date: item.end_date,
+    description: item.description,
+    data_display_config: {
+      display_modules: item.data_display_config?.display_modules?.length
+        ? item.data_display_config.display_modules
+        : defaultDataDisplayModules(),
+      positive_result_codes: item.data_display_config?.positive_result_codes ?? [],
+      coverage_conditions: (item.data_display_config?.coverage_conditions ?? []).map((condition) => ({
+        source_field_name: condition.source_field_name,
+        field_type: condition.field_type,
+        operator: condition.operator,
+        filter_value: condition.filter_value,
+        filter_value_end: condition.filter_value_end,
+        logic_relation: condition.logic_relation,
+        sort_order: condition.sort_order,
+      })),
+    },
+    data_source: {
+      connection_code: item.data_source.connection_code,
+      source_name: item.data_source.source_name,
+      source_identifier: item.data_source.source_identifier,
+      description: item.data_source.description,
+    },
+    display_fields: [...item.display_fields]
+      .sort((left, right) => left.sort_order - right.sort_order)
+      .map((field, index) => ({
+        source_field_name: field.source_field_name,
+        field_type: field.field_type,
+        display_alias: field.display_alias,
+        sort_order: index + 1,
+      })),
+    annotation_items: [...item.annotation_items]
+      .sort((left, right) => left.sort_order - right.sort_order)
+      .map((field, index) => ({
+        source_field_name: field.source_field_name,
+        field_type: field.field_type,
+        item_alias: field.item_alias,
+        sort_order: index + 1,
+      })),
+    result_options: [...item.result_options]
+      .sort((left, right) => left.sort_order - right.sort_order)
+      .map((option, index) => ({
+        result_name: option.result_name,
+        result_code: option.result_code,
+        sort_order: index + 1,
+      })),
+  }
+}
+
+function serializeProjectPayload(payload: ProjectSavePayload) {
+  const coverageConditions = payload.data_display_config.coverage_conditions.map((condition, index, rows) => ({
+    source_field_name: condition.source_field_name.trim(),
+    field_type: condition.field_type.trim(),
+    operator: condition.operator.trim(),
+    filter_value: String(condition.filter_value ?? '').trim(),
+    filter_value_end: String(condition.filter_value_end ?? '').trim(),
+    logic_relation: index < rows.length - 1 ? String(condition.logic_relation ?? '').trim() || 'and' : '',
+    sort_order: index + 1,
+  }))
+  return JSON.stringify({
+    project_name: payload.project_name.trim(),
+    owner_id: payload.owner_id.trim(),
+    owner_name: payload.owner_name.trim(),
+    start_date: payload.start_date,
+    end_date: payload.end_date,
+    description: payload.description.trim(),
+    data_display_config: {
+      display_modules: normalizeStringList(payload.data_display_config.display_modules),
+      positive_result_codes: normalizeStringList(payload.data_display_config.positive_result_codes),
+      coverage_conditions: coverageConditions,
+    },
+    data_source: {
+      connection_code: payload.data_source.connection_code.trim(),
+      source_name: payload.data_source.source_name.trim(),
+      source_identifier: payload.data_source.source_identifier.trim(),
+      description: payload.data_source.description.trim(),
+    },
+    display_fields: payload.display_fields.map((field, index) => ({
+      source_field_name: field.source_field_name.trim(),
+      field_type: field.field_type.trim(),
+      display_alias: cleanFieldDisplayName(field.display_alias, field.source_field_name),
+      sort_order: index + 1,
+    })),
+    annotation_items: payload.annotation_items.map((field, index) => ({
+      source_field_name: field.source_field_name.trim(),
+      field_type: field.field_type.trim(),
+      item_alias: cleanFieldDisplayName(field.item_alias, field.source_field_name),
+      sort_order: index + 1,
+    })),
+    result_options: payload.result_options.map((option, index) => ({
+      result_name: option.result_name.trim(),
+      result_code: String(option.result_code ?? '').trim(),
+      sort_order: index + 1,
+    })),
+  })
+}
+
+function normalizeStringList(values: string[]) {
+  const normalized: string[] = []
+  values.forEach((value) => {
+    const clean = String(value ?? '').trim()
+    if (clean && !normalized.includes(clean)) normalized.push(clean)
+  })
+  return normalized
 }
 
 function buildSavePayload(): ProjectSavePayload | null {
@@ -551,15 +675,15 @@ function buildSavePayload(): ProjectSavePayload | null {
   if (!projectForm.dateRange?.[0] || !projectForm.dateRange?.[1]) {
     errors.dateRange = '请选择项目时间范围'
   }
-  if (!projectForm.sourceTable) {
-    errors.sourceTable = '请选择依赖数据源'
+  if (!projectForm.sourceIdentifier) {
+    errors.sourceIdentifier = '请选择依赖数据源'
   }
   const displayFields = projectForm.displayFieldRows.filter((item) => item.checked)
-  if (projectForm.sourceTable && displayFields.length === 0) {
+  if (projectForm.sourceIdentifier && displayFields.length === 0) {
     errors.displayFields = '请至少勾选一个任务列表展示字段'
   }
   const annotationRows = projectForm.annotationRows.filter((item) => item.source_field_name)
-  if (projectForm.sourceTable && annotationRows.length === 0) {
+  if (projectForm.sourceIdentifier && annotationRows.length === 0) {
     errors.annotationRows = '请至少配置一个标注项'
   } else if (hasDuplicates(annotationRows.map((item) => item.source_field_name as string))) {
     errors.annotationRows = '标注项不能选择重复字段'
@@ -571,17 +695,17 @@ function buildSavePayload(): ProjectSavePayload | null {
       result_code: ensureResultCode(item),
     }))
     .filter((item) => item.result_name)
-  if (projectForm.sourceTable && resultRows.length === 0) {
+  if (projectForm.sourceIdentifier && resultRows.length === 0) {
     errors.resultRows = '请至少配置一个标注结果'
   } else if (hasDuplicates(resultRows.map((item) => item.result_name))) {
     errors.resultRows = '标注结果不能重复'
   }
   const resultCodes = new Set(resultRows.map((item) => item.result_code as string))
   let positiveResultCodes = projectForm.positiveResultCodes.filter((item) => resultCodes.has(item))
-  if (projectForm.sourceTable && positiveResultCodes.length === 0) {
+  if (projectForm.sourceIdentifier && positiveResultCodes.length === 0) {
     positiveResultCodes = inferPositiveResultCodes(resultRows)
   }
-  if (projectForm.sourceTable && positiveResultCodes.length === 0) {
+  if (projectForm.sourceIdentifier && positiveResultCodes.length === 0) {
     errors.dataDisplayConfig = '请至少选择一个准确结果定义'
   }
   const normalizedCoverageConditions = normalizeCoverageConditions(
@@ -602,8 +726,8 @@ function buildSavePayload(): ProjectSavePayload | null {
   }
   clearFieldErrors(projectFormErrors)
   const dateRange = projectForm.dateRange
-  const sourceTable = projectForm.sourceTable
-  if (!dateRange || !sourceTable) return null
+  const sourceIdentifier = projectForm.sourceIdentifier
+  if (!dateRange || !sourceIdentifier) return null
 
   const fieldMap = new Map(sourceFields.value.map((item) => [item.source_field_name, item]))
   const resultOptions: AnnotationResultOptionPayload[] = resultRows.map((item, index) => ({
@@ -627,9 +751,9 @@ function buildSavePayload(): ProjectSavePayload | null {
       coverage_conditions: normalizedCoverageConditions,
     },
     data_source: {
-      source_type: projectForm.sourceType,
-      source_name: projectForm.sourceName || sourceTable,
-      source_table: sourceTable,
+      connection_code: projectForm.sourceConnectionCode,
+      source_name: projectForm.sourceName || sourceIdentifier,
+      source_identifier: sourceIdentifier,
       description: projectForm.sourceDescription.trim(),
     },
     display_fields: displayFields.map((item, index) => ({

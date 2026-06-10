@@ -5,9 +5,9 @@ import type { ProjectStatus } from '../constants/enums'
 export type { ProjectStatus }
 
 export type DataSourceOption = {
-  source_type: string
+  connection_code: string
   source_name: string
-  source_table: string
+  source_identifier: string
   description: string
 }
 
@@ -33,9 +33,9 @@ export type ApplicationUserOption = {
 }
 
 export type ProjectDataSourcePayload = {
-  source_type: string
+  connection_code: string
   source_name: string
-  source_table: string
+  source_identifier: string
   description: string
 }
 
@@ -92,7 +92,7 @@ export type ProjectListItem = {
   status: ProjectStatus
   status_label: string
   data_source_name: string | null
-  data_source_table: string | null
+  data_source_identifier: string | null
   display_field_count: number
   annotation_item_count: number
   result_option_count: number
@@ -106,9 +106,9 @@ export type ProjectListItem = {
 
 export type ProjectDataSource = {
   id: number
-  source_type: string
+  connection_code: string
   source_name: string
-  source_table: string
+  source_identifier: string
   description: string
 }
 
@@ -213,9 +213,15 @@ export async function fetchProjectOptions(): Promise<ProjectOption[]> {
   return resp.data
 }
 
-export async function fetchDataSourceFields(sourceIdentifier: string): Promise<DataSourceField[]> {
+export async function fetchDataSourceFields(
+  sourceIdentifier: string,
+  connectionCode?: string,
+): Promise<DataSourceField[]> {
+  const params = new URLSearchParams()
+  appendParam(params, 'source_identifier', sourceIdentifier)
+  appendParam(params, 'connection_code', connectionCode)
   const resp = await apiGet<DataSourceField[]>(
-    `/api/v1/projects/data-source-fields?source_identifier=${encodeURIComponent(sourceIdentifier)}`,
+    `/api/v1/projects/data-source-fields?${params.toString()}`,
   )
   return resp.data
 }

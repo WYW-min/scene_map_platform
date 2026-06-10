@@ -5,6 +5,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Any
 
+from app.adapters.base import AdapterProvider
 from app.adapters.auth.normalizer import build_session_snapshot
 from app.core.session_store import SessionSnapshot
 
@@ -22,8 +23,8 @@ class AuthLoginResult:
     session: SessionSnapshot | None = None
 
 
-class AuthProvider(ABC):
-    provider_name: str
+class AuthProvider(AdapterProvider, ABC):
+    adapter_type = "auth"
 
     def build_session(
         self,

@@ -64,8 +64,8 @@ class AnnotationBatchService:
         self._ensure_sample_limit(payload.limit_count)
         _, data_source = self.ctx.require_enabled_project_with_data_source(payload.project_id)
         conditions = self.ctx.normalize_sample_conditions(payload.project_id, payload.conditions)
-        count = self.ctx.samples.matching_sample_count(
-            data_source.source_table,
+        count = self.ctx.sample_provider(data_source.connection_code).matching_sample_count(
+            data_source.source_identifier,
             conditions,
             limit=payload.limit_count,
         )
@@ -81,8 +81,8 @@ class AnnotationBatchService:
         self._ensure_sample_limit(payload.limit_count)
         project, data_source = self.ctx.require_enabled_project_with_data_source(payload.project_id)
         conditions = self.ctx.normalize_sample_conditions(project.id, payload.conditions)
-        samples = self.ctx.samples.matching_samples(
-            data_source.source_table,
+        samples = self.ctx.sample_provider(data_source.connection_code).matching_samples(
+            data_source.source_identifier,
             conditions,
             limit=payload.limit_count,
             fields=self.ctx.sample_snapshot_fields(project.id),
@@ -110,9 +110,9 @@ class AnnotationBatchService:
                 AnnotationTask(
                     batch_id=batch.id,
                     task_code=self.ctx.code_service.next_annotation_task_code(batch.batch_code),
-                    source_type=data_source.source_type,
+                    source_type=data_source.connection_code,
                     source_name=data_source.source_name,
-                    source_table=data_source.source_table,
+                    source_table=data_source.source_identifier,
                     source_sample_id=sample.source_sample_id,
                     sample_snapshot=sample.values,
                     prediction_result=sample.prediction_result,

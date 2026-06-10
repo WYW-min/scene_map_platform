@@ -1,23 +1,16 @@
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
-from dataclasses import dataclass, field
-from datetime import UTC, datetime
-from typing import Literal
+
+from app.adapters.base import AdapterProvider
+from app.core.health.result import DependencyHealthResult
 
 
-@dataclass(frozen=True)
-class ConfigHealthStatus:
-    provider: str
-    status: Literal["healthy", "unhealthy"]
-    latency_ms: float
-    checked_at: datetime = field(default_factory=lambda: datetime.now(UTC))
-    message: str = ""
-    details: dict[str, str | int | float | bool] = field(default_factory=dict)
+ConfigHealthStatus = DependencyHealthResult
 
 
-class ConfigProvider(ABC):
-    provider_name: str
+class ConfigProvider(AdapterProvider, ABC):
+    adapter_type = "config"
 
     @abstractmethod
     def load(self) -> dict:

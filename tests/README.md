@@ -26,7 +26,7 @@ just test smoke
 just test e2e
 ```
 
-根级 Playwright 用例只支持本地 `dev` manager 模式，并强制使用真实外部依赖。强制方式不是进程环境变量覆盖，而是测试启动前由 manager 渲染测试专用 `backend/.generated/backend.toml`，其中 `runtime.auth.provider=unified`、`runtime.datasource.provider=clickhouse`。
+根级 Playwright 用例只支持本地 `dev` manager 模式，并强制使用真实外部依赖。强制方式不是进程环境变量覆盖，而是测试启动前由 manager 渲染测试专用 `backend/.generated/backend.toml`，其中 `runtime.auth.provider=unified`、`runtime.datasource.default=ck_local`。
 
 Playwright 默认会启动专用本地测试端口。`smoke` 以只读验证为主；`e2e` 会写入项目信息、场景信息、标准规则库和数据标注测试数据，只允许作为提测前本地验证使用。
 

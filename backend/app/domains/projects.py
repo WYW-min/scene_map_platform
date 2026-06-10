@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import re
-from enum import StrEnum
 from uuid import uuid4
 
 from app.domains.enums import ProjectStatus
@@ -15,11 +14,6 @@ FIELD_TYPE_SUFFIX_PATTERN = re.compile(
 )
 
 
-class DataSourceType(StrEnum):
-    CLICKHOUSE = "clickhouse"
-    STATIC = "static"
-
-
 def make_result_code() -> str:
     return f"result_{uuid4().hex}"
 
@@ -29,4 +23,4 @@ def clean_field_display_name(value: str | None, fallback: str = "") -> str:
     return clean or fallback.strip()
 
 
-__all__ = ["DataSourceType", "ProjectStatus", "clean_field_display_name", "make_result_code"]
+__all__ = ["ProjectStatus", "clean_field_display_name", "make_result_code"]

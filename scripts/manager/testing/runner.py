@@ -1012,7 +1012,7 @@ def test(target: str, suite: str, selector: str, extra_args: list[str] | None = 
         _append_log(
             run_log,
             f"[scene-map] running {target} tests: mode={mode}, runtime_overrides="
-            "auth.provider=unified,datasource.provider=clickhouse\n",
+            "auth.provider=unified,datasource.default=ck_local\n",
         )
         try:
             _run_single_test_category(

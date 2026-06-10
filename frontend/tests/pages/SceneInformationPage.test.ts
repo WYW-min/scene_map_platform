@@ -7,8 +7,31 @@ import type { SceneCategoryItem } from '../../src/api/sceneCategories'
 import { clearProjectContextForTest } from '../../src/session/projectContext'
 import { setSessionSnapshotForTest } from '../../src/session/sessionState'
 
+const messageMock = vi.hoisted(() => ({
+  error: vi.fn(),
+  info: vi.fn(),
+  open: vi.fn(),
+  success: vi.fn(),
+  warning: vi.fn(),
+}))
+
+vi.mock('ant-design-vue', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('ant-design-vue')>()
+  return {
+    ...actual,
+    message: messageMock,
+    Modal: {
+      confirm: vi.fn((options) => options.onOk?.()),
+    },
+  }
+})
+
 vi.mock('../../src/api/sceneCategories', () => ({
   sceneAreas: ['中国大陆', '中国非大陆', '海外'],
+  sceneCategoryStatusOptions: [
+    { value: 'draft', label: '草稿' },
+    { value: 'official', label: '正式' },
+  ],
   fetchProjectOptions: vi.fn(),
   fetchSceneCategories: vi.fn(),
   fetchLevel1Candidates: vi.fn(),
@@ -16,6 +39,8 @@ vi.mock('../../src/api/sceneCategories', () => ({
   createSceneCategory: vi.fn(),
   updateSceneCategory: vi.fn(),
   deleteSceneCategory: vi.fn(),
+  onlineSceneCategory: vi.fn(),
+  offlineSceneCategory: vi.fn(),
   downloadSceneCategoryImportTemplate: vi.fn(),
   validateSceneCategoryImportFile: vi.fn(),
   commitSceneCategoryImport: vi.fn(),
@@ -44,6 +69,8 @@ const sampleRow: SceneCategoryItem = {
   level_3_definition: '识别用户查询物流节点、派送状态和预计送达时间的表达',
   keywords: ['物流', '派送'],
   area: '中国大陆',
+  status: 'draft',
+  status_label: '草稿',
   remark: '自测样例',
   created_by_id: 'mock-user-admin',
   created_by: '管理员用户',
@@ -91,6 +118,7 @@ const stubs = {
   'a-textarea': { props: ['value'], template: '<textarea :value="value"></textarea>' },
   'a-tooltip': { template: '<span><slot /></span>' },
   'a-upload': { template: '<div><slot /></div>' },
+  SceneImagePicker: { template: '<div />' },
   PlusOutlined: { template: '<span />' },
   UploadOutlined: { template: '<span />' },
 }
@@ -109,6 +137,7 @@ describe('SceneInformationPage', () => {
           { code: 'button.information.scene.create' },
           { code: 'button.information.scene.import' },
           { code: 'button.information.scene.edit' },
+          { code: 'button.information.scene.status' },
           { code: 'button.information.scene.delete' },
         ],
         apis: [],
@@ -153,11 +182,13 @@ describe('SceneInformationPage', () => {
       level3Name: undefined,
       createdBy: undefined,
       area: undefined,
+      status: undefined,
       page: 1,
       pageSize: 10,
     })
     expect(wrapper.text()).toContain('场景分类列表')
     expect(wrapper.text()).toContain('物流进度查询')
+    expect(wrapper.text()).toContain('草稿')
     expect(wrapper.text()).toContain('2026-05-18 18:00')
     expect(wrapper.find('td.scene-actions-column').exists()).toBe(true)
   })
@@ -175,5 +206,26 @@ describe('SceneInformationPage', () => {
     expect(sceneApi.fetchLevel1Candidates).toHaveBeenCalledWith(1)
     expect(sceneApi.fetchLevel2Candidates).toHaveBeenCalledWith(1)
     expect(wrapper.text()).toContain('交易链路')
+  })
+
+  it('does not call update API when edit payload is unchanged', async () => {
+    const wrapper = mount(SceneInformationPage, { global: { stubs } })
+    await flushPromises()
+
+    const editButton = wrapper.findAll('button').find((button) => button.text().includes('编辑'))
+    await editButton?.trigger('click')
+    await flushPromises()
+
+    const saveButton = wrapper.findAll('button').find((button) => button.text().trim() === '保存')
+    await saveButton?.trigger('click')
+    await flushPromises()
+
+    expect(sceneApi.updateSceneCategory).not.toHaveBeenCalled()
+    expect(messageMock.open).toHaveBeenCalledWith({
+      type: 'info',
+      content: '未检测到变更',
+      key: 'scene-map-feedback-scene-edit-submit',
+      duration: undefined,
+    })
   })
 })

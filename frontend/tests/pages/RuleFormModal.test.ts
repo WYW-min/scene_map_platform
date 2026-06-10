@@ -1,6 +1,7 @@
 import { flushPromises, mount } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import RuleFormModal from '../../src/pages/standard-rules/RuleFormModal.vue'
+import * as standardRuleApi from '../../src/api/standardRules'
 import type {
   RuleCategoryPath,
   RuleFieldCandidate,
@@ -212,6 +213,26 @@ async function mountOpenCreateModal() {
   return wrapper
 }
 
+async function mountOpenModalWithCategoryPaths(
+  detail: StandardRuleDetail,
+  paths: RuleCategoryPath[],
+) {
+  const wrapper = mount(RuleFormModal, {
+    props: {
+      open: false,
+      mode: 'edit',
+      projectId: 1,
+      categoryPaths: paths,
+      fieldCandidates,
+      detail,
+    },
+    global: { stubs },
+  })
+  await wrapper.setProps({ open: true })
+  await flushPromises()
+  return wrapper
+}
+
 function validateButton(wrapper: ReturnType<typeof mount>) {
   const button = wrapper.findAll('button').find((item) => item.text().trim() === '校验')
   expect(button).toBeTruthy()
@@ -248,6 +269,14 @@ describe('RuleFormModal rule item validation', () => {
     expect(wrapper.text()).not.toContain('第 2 条规则项：比较值不能为空')
     expect(wrapper.findAll('.rule-item-group-valid')).toHaveLength(1)
     expect(wrapper.findAll('.rule-item-group-invalid')).toHaveLength(1)
+  })
+
+  it('keeps current historical category visible when it is not in online candidates', async () => {
+    const wrapper = await mountOpenModalWithCategoryPaths(makeDetail([makeItem()]), [])
+
+    expect(wrapper.text()).toContain('交易服务')
+    expect(wrapper.text()).toContain('订单咨询')
+    expect(wrapper.text()).toContain('物流进度查询')
   })
 
   it('marks all rule items as valid after successful validation', async () => {
@@ -301,5 +330,23 @@ describe('RuleFormModal rule item validation', () => {
       duration: undefined,
     })
     expect(wrapper.text()).toContain('请选择一级分类')
+  })
+
+  it('does not call update API when edit payload is unchanged', async () => {
+    const updateSpy = vi.spyOn(standardRuleApi, 'updateStandardRule')
+    const wrapper = await mountOpenModal(makeDetail([makeItem()]))
+
+    const submitButton = wrapper.findAll('button').find((item) => item.text().trim() === '确认')
+    expect(submitButton).toBeTruthy()
+    await submitButton!.trigger('click')
+    await flushPromises()
+
+    expect(updateSpy).not.toHaveBeenCalled()
+    expect(messageMock.open).toHaveBeenCalledWith({
+      type: 'info',
+      content: '未检测到变更',
+      key: 'scene-map-feedback-rule-form-submit',
+      duration: undefined,
+    })
   })
 })

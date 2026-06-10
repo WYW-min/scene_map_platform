@@ -97,9 +97,9 @@ class ProjectRepository:
     def replace_data_source(self, project_id: int, data_source: DataSource) -> DataSource:
         existing = self.get_data_source(project_id)
         if existing:
-            existing.source_type = data_source.source_type
+            existing.connection_code = data_source.connection_code
             existing.source_name = data_source.source_name
-            existing.source_table = data_source.source_table
+            existing.source_identifier = data_source.source_identifier
             existing.description = data_source.description
             self.db.flush()
             return existing

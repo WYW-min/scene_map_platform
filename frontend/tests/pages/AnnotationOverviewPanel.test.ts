@@ -222,6 +222,25 @@ describe('AnnotationOverviewPanel', () => {
     expect(wrapper.text()).toContain('20260602-0006')
   })
 
+  it('shows an empty state instead of rendering the pie chart when task total is zero', async () => {
+    const wrapper = mountPanel({
+      ...overview,
+      metrics: {
+        ...overview.metrics,
+        total_tasks: 0,
+        annotated_tasks: 0,
+        annotation_completion_rate: 0,
+      },
+      annotated_distribution: { annotated: 0, unannotated: 0 },
+    })
+    await flushPromises()
+
+    expect(wrapper.text()).toContain('暂无标注任务数据')
+    expect(wrapper.find('.annotation-pie-chart').exists()).toBe(false)
+    expect(wrapper.text()).toContain('总任务')
+    expect(wrapper.text()).toContain('0条')
+  })
+
   it('renders placeholder while overview data is unavailable', () => {
     const wrapper = mountPanel(null, true)
 

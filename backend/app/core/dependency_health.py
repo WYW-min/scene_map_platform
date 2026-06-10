@@ -6,7 +6,8 @@ from contextlib import suppress
 from dataclasses import dataclass
 
 from app.core.config import settings
-from app.core.health import DependencyHealthResult, build_dependency_health_registry
+from app.core.health.dependencies import build_dependency_health_registry
+from app.core.health.result import DependencyHealthResult
 from app.core.logging import logger
 
 

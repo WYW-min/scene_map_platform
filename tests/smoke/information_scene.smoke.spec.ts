@@ -31,9 +31,11 @@ test('信息配置-场景信息真实链路最小冒烟', async ({ page }) => {
   await expect(page.getByText('请选择一级分类')).toBeVisible()
   await expect(page.getByText('请选择二级分类')).toBeVisible()
   await expect(page.getByText('请选择三级分类')).toBeVisible()
+  await expect(page.getByText('请选择状态')).toBeVisible()
   await expect(page.getByRole('columnheader', { name: '一级分类', exact: true })).toBeVisible()
   await expect(page.getByRole('columnheader', { name: '二级分类', exact: true })).toBeVisible()
   await expect(page.getByRole('columnheader', { name: '三级分类', exact: true })).toBeVisible()
+  await expect(page.getByRole('columnheader', { name: '状态', exact: true })).toBeVisible()
 
   const listResponse = await page.request.get('/api/v1/scene-categories')
   const listBody = (await listResponse.json()) as ApiEnvelope<SceneCategoryList>
@@ -72,7 +74,9 @@ test('信息配置-场景信息批量导入上传校验冒烟', async ({ page },
   await expect(importDialog.getByText('待校验')).toBeVisible()
 
   await importDialog.getByRole('button', { name: '校验数据', exact: true }).click()
-  await expect(importDialog.getByText('校验失败')).toBeVisible()
+  await expect(importDialog.getByText('校验未通过')).toBeVisible()
   await expect(importDialog.getByText('校验提示信息')).toBeVisible()
-  await expect(importDialog.getByText(/Excel 文件解析失败|File is not a zip file/)).toBeVisible()
+  await expect(
+    importDialog.getByText(/导入校验异常|Excel 文件解析失败|File is not a zip file/).first(),
+  ).toBeVisible()
 })

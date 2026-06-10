@@ -1,6 +1,7 @@
 server {
   listen ${GATEWAY_PORT};
   server_name _;
+  client_max_body_size ${GATEWAY_CLIENT_MAX_BODY_SIZE};
 
   location = /api {
     proxy_pass http://${BACKEND_UPSTREAM}/api;

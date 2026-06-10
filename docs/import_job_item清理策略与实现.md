@@ -53,6 +53,17 @@ failed_retryable
 
 第一版使用 FastAPI `lifespan + asyncio.create_task` 启动内置后台循环，不引入 APScheduler、Celery 或独立 scheduler 服务。
 
+后台循环、数据库锁、清理 session、运行实例标识和 duration 解析已抽到公共清理基础设施：
+
+```text
+app/services/cleanup/periodic.py
+app/services/cleanup/locks.py
+app/services/cleanup/runtime.py
+app/services/cleanup/durations.py
+```
+
+`import_job_item` 清理只保留自身业务语义：终态任务筛选、按整 job 删除 item、item 总行数兜底和导入任务相关日志字段。
+
 执行节奏为：
 
 ```text

@@ -91,9 +91,9 @@ def test_clickhouse_provider_lists_tables_and_fields() -> None:
 
     assert sources == [
         {
-            "source_type": "clickhouse",
+            "connection_code": "ck_local",
             "source_name": "ods_print_records",
-            "source_table": "ods_print_records",
+            "source_identifier": "ods_print_records",
             "description": "ODS 打印记录明细",
         }
     ]
@@ -156,7 +156,9 @@ def test_clickhouse_provider_health_check_reports_ping_result() -> None:
     result = provider.health_check(timeout_seconds=1)
 
     assert result.healthy
+    assert result.name == "datasource.ck_local"
     assert result.provider == "clickhouse"
+    assert result.details["connection_code"] == "ck_local"
     assert result.details["database"] == "scene_map_source"
 
 
