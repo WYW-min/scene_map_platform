@@ -138,4 +138,3 @@ def downgrade() -> None:
         table_name="scm_scene_category_tertiary",
     )
     op.drop_column("scm_scene_category_tertiary", "status")
-

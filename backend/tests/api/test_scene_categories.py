@@ -59,11 +59,17 @@ def cleanup_scene_projects() -> None:
     with SessionLocal() as db:
         file_asset_ids: set[int] = set()
         project_ids = list(
-            db.scalars(select(Project.id).where(Project.project_name.like(f"{PROJECT_PREFIX}%"))).all()
+            db.scalars(
+                select(Project.id).where(Project.project_name.like(f"{PROJECT_PREFIX}%"))
+            ).all()
         )
         if project_ids:
             primary_ids = list(
-                db.scalars(select(SceneCategoryPrimary.id).where(SceneCategoryPrimary.project_id.in_(project_ids))).all()
+                db.scalars(
+                    select(SceneCategoryPrimary.id).where(
+                        SceneCategoryPrimary.project_id.in_(project_ids)
+                    )
+                ).all()
             )
             secondary_ids: list[int] = []
             if primary_ids:
@@ -106,18 +112,32 @@ def cleanup_scene_projects() -> None:
                         SceneCategorySecondary.primary_category_id.in_(primary_ids)
                     )
                 )
-                db.execute(delete(SceneCategoryPrimary).where(SceneCategoryPrimary.id.in_(primary_ids)))
-            db.execute(delete(AuditOperationLog).where(AuditOperationLog.project_id.in_(project_ids)))
+                db.execute(
+                    delete(SceneCategoryPrimary).where(SceneCategoryPrimary.id.in_(primary_ids))
+                )
+            db.execute(
+                delete(AuditOperationLog).where(AuditOperationLog.project_id.in_(project_ids))
+            )
             db.execute(
                 delete(AuditOperationLog).where(
                     AuditOperationLog.module_code == "information.scene",
                     AuditOperationLog.actor_id.like("mock-user-%"),
                 )
             )
-            db.execute(delete(DataSourceFieldSnapshot).where(DataSourceFieldSnapshot.project_id.in_(project_ids)))
-            db.execute(delete(ProjectDisplayField).where(ProjectDisplayField.project_id.in_(project_ids)))
+            db.execute(
+                delete(DataSourceFieldSnapshot).where(
+                    DataSourceFieldSnapshot.project_id.in_(project_ids)
+                )
+            )
+            db.execute(
+                delete(ProjectDisplayField).where(ProjectDisplayField.project_id.in_(project_ids))
+            )
             db.execute(delete(AnnotationItem).where(AnnotationItem.project_id.in_(project_ids)))
-            db.execute(delete(AnnotationResultOption).where(AnnotationResultOption.project_id.in_(project_ids)))
+            db.execute(
+                delete(AnnotationResultOption).where(
+                    AnnotationResultOption.project_id.in_(project_ids)
+                )
+            )
             db.execute(delete(DataSource).where(DataSource.project_id.in_(project_ids)))
             db.execute(delete(Project).where(Project.id.in_(project_ids)))
         if UPLOADED_TEST_FILE_CODES:
@@ -290,7 +310,9 @@ def test_scene_category_list_candidates_and_filters() -> None:
     project = create_project(client)
     first = create_scene_category(client, project["id"])
 
-    level_1_resp = client.get("/api/v1/scene-categories/level-1", params={"project_id": project["id"]})
+    level_1_resp = client.get(
+        "/api/v1/scene-categories/level-1", params={"project_id": project["id"]}
+    )
     assert level_1_resp.status_code == 200
     level_1_items = level_1_resp.json()["data"]
     assert level_1_items == [
@@ -649,8 +671,7 @@ def test_scene_category_images_reject_more_than_five() -> None:
     client = logged_in_client()
     project = create_project(client)
     file_codes = [
-        upload_scene_image(client, filename=f"scene-{index}.png")["file_code"]
-        for index in range(6)
+        upload_scene_image(client, filename=f"scene-{index}.png")["file_code"] for index in range(6)
     ]
 
     resp = client.post(
@@ -965,11 +986,17 @@ def test_import_template_downloads_excel_with_business_headers() -> None:
     resp = client.get("/api/v1/import-jobs/scene_category/template")
 
     assert resp.status_code == 200
-    assert resp.headers["content-type"] == "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+    assert (
+        resp.headers["content-type"]
+        == "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+    )
     assert "scene_category_import_template.xlsx" in resp.headers["content-disposition"]
     workbook = load_workbook(BytesIO(resp.content), read_only=True)
     sheet = workbook["场景分类导入"]
-    headers = [sheet.cell(row=1, column=index).value for index in range(1, len(IMPORT_TEMPLATE_HEADERS) + 1)]
+    headers = [
+        sheet.cell(row=1, column=index).value
+        for index in range(1, len(IMPORT_TEMPLATE_HEADERS) + 1)
+    ]
     assert headers == IMPORT_TEMPLATE_HEADERS
     assert "填写说明" in workbook.sheetnames
 

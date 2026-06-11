@@ -22,7 +22,17 @@ DATA_DISPLAY_MODULE_LABELS = {
     "batch_annotation_item_accuracy": "各批次标注项准确率",
 }
 
-POSITIVE_RESULT_CODE_HINTS = {"pass", "passed", "success", "true", "1", "通过", "合格", "正确", "命中"}
+POSITIVE_RESULT_CODE_HINTS = {
+    "pass",
+    "passed",
+    "success",
+    "true",
+    "1",
+    "通过",
+    "合格",
+    "正确",
+    "命中",
+}
 POSITIVE_RESULT_NAME_HINTS = {"通过", "合格", "正确", "命中", "是", "准确", "正样本"}
 
 

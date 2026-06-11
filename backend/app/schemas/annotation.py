@@ -307,7 +307,13 @@ class AnnotationOverview(BaseModel):
     my_metrics: AnnotationOverviewMyMetric
     display_config: AnnotationOverviewDisplayConfig
     annotated_distribution: AnnotationOverviewAnnotatedDistribution
-    batch_completion_rankings: list[AnnotationOverviewBatchCompletionRanking] = Field(default_factory=list)
-    batch_recognition_accuracy: list[AnnotationOverviewBatchRecognitionAccuracy] = Field(default_factory=list)
-    annotation_item_accuracy_by_batch: list[AnnotationOverviewAnnotationItemAccuracyByBatch] = Field(default_factory=list)
+    batch_completion_rankings: list[AnnotationOverviewBatchCompletionRanking] = Field(
+        default_factory=list
+    )
+    batch_recognition_accuracy: list[AnnotationOverviewBatchRecognitionAccuracy] = Field(
+        default_factory=list
+    )
+    annotation_item_accuracy_by_batch: list[AnnotationOverviewAnnotationItemAccuracyByBatch] = (
+        Field(default_factory=list)
+    )
     my_task_batches: list[AnnotationOverviewMyTaskBatch] = Field(default_factory=list)

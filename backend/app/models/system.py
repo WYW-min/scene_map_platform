@@ -20,7 +20,9 @@ class SysDictType(Base):
     dict_code: Mapped[str] = mapped_column(String(64), nullable=False, comment="字典编码")
     dict_name: Mapped[str] = mapped_column(String(120), nullable=False, comment="字典名称")
     description: Mapped[str] = mapped_column(Text, default="", nullable=False, comment="字典说明")
-    is_enabled: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False, comment="是否启用")
+    is_enabled: Mapped[bool] = mapped_column(
+        Boolean, default=True, nullable=False, comment="是否启用"
+    )
     created_at: Mapped[datetime] = mapped_column(
         DateTime, default=utc_now, nullable=False, comment="创建时间"
     )
@@ -46,9 +48,15 @@ class SysDictItem(Base):
     item_value: Mapped[str] = mapped_column(String(64), nullable=False, comment="字典项值")
     item_label: Mapped[str] = mapped_column(String(120), nullable=False, comment="字典项展示名称")
     sort_order: Mapped[int] = mapped_column(Integer, default=1, nullable=False, comment="排序号")
-    description: Mapped[str] = mapped_column(String(500), default="", nullable=False, comment="字典项说明")
-    is_enabled: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False, comment="是否启用")
-    is_deleted: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False, comment="软删除标识")
+    description: Mapped[str] = mapped_column(
+        String(500), default="", nullable=False, comment="字典项说明"
+    )
+    is_enabled: Mapped[bool] = mapped_column(
+        Boolean, default=True, nullable=False, comment="是否启用"
+    )
+    is_deleted: Mapped[bool] = mapped_column(
+        Boolean, default=False, nullable=False, comment="软删除标识"
+    )
     created_at: Mapped[datetime] = mapped_column(
         DateTime, default=utc_now, nullable=False, comment="创建时间"
     )
@@ -72,7 +80,9 @@ class BusinessCodeSequence(Base):
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True, comment="主键ID")
     scope_type: Mapped[str] = mapped_column(String(64), nullable=False, comment="编号作用域类型")
-    scope_date: Mapped[str] = mapped_column(String(8), nullable=False, comment="编号日期，格式YYYYMMDD")
+    scope_date: Mapped[str] = mapped_column(
+        String(8), nullable=False, comment="编号日期，格式YYYYMMDD"
+    )
     parent_code: Mapped[str] = mapped_column(
         String(128),
         default="",

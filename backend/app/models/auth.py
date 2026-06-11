@@ -19,8 +19,12 @@ class AuthUserSnapshot(Base):
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True, comment="主键ID")
     provider: Mapped[str] = mapped_column(String(32), nullable=False, comment="认证适配器")
-    external_uid: Mapped[str] = mapped_column(String(128), nullable=False, comment="外部用户唯一标识")
-    username: Mapped[str] = mapped_column(String(128), default="", nullable=False, comment="外部登录名")
+    external_uid: Mapped[str] = mapped_column(
+        String(128), nullable=False, comment="外部用户唯一标识"
+    )
+    username: Mapped[str] = mapped_column(
+        String(128), default="", nullable=False, comment="外部登录名"
+    )
     display_name: Mapped[str] = mapped_column(String(120), nullable=False, comment="用户展示名称")
     title: Mapped[str] = mapped_column(String(120), default="", nullable=False, comment="岗位名称")
     department_name: Mapped[str] = mapped_column(
@@ -32,16 +36,24 @@ class AuthUserSnapshot(Base):
     avatar: Mapped[str] = mapped_column(String(500), default="", nullable=False, comment="头像地址")
     email: Mapped[str] = mapped_column(String(160), default="", nullable=False, comment="邮箱")
     phone: Mapped[str] = mapped_column(String(64), default="", nullable=False, comment="手机号")
-    dingtalk_id: Mapped[str] = mapped_column(String(128), default="", nullable=False, comment="钉钉ID")
-    beisen_user_id: Mapped[str] = mapped_column(String(128), default="", nullable=False, comment="北森用户ID")
+    dingtalk_id: Mapped[str] = mapped_column(
+        String(128), default="", nullable=False, comment="钉钉ID"
+    )
+    beisen_user_id: Mapped[str] = mapped_column(
+        String(128), default="", nullable=False, comment="北森用户ID"
+    )
     beisen_job_number: Mapped[str] = mapped_column(
         String(128),
         default="",
         nullable=False,
         comment="北森工号",
     )
-    is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False, comment="快照是否有效")
-    last_synced_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, comment="最近同步时间")
+    is_active: Mapped[bool] = mapped_column(
+        Boolean, default=True, nullable=False, comment="快照是否有效"
+    )
+    last_synced_at: Mapped[datetime] = mapped_column(
+        DateTime, nullable=False, comment="最近同步时间"
+    )
     created_at: Mapped[datetime] = mapped_column(
         DateTime,
         default=utc_now,

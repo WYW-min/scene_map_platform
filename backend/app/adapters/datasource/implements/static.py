@@ -46,9 +46,7 @@ class StaticSampleProvider(DataSourceProvider):
         del fields
         samples = self._build_static_samples(data_source)
         matched = [
-            sample
-            for sample in samples
-            if matches_condition_values(sample.values, conditions)
+            sample for sample in samples if matches_condition_values(sample.values, conditions)
         ]
         if len(matched) <= limit:
             return matched

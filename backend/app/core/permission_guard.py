@@ -22,7 +22,10 @@ def require_current_session(request: Request) -> SessionSnapshot:
 
 
 def has_api_permission(snapshot: SessionSnapshot, resource_code: str) -> bool:
-    return any(item.get("code") == resource_code or item.get("uid") == resource_code for item in snapshot.apis)
+    return any(
+        item.get("code") == resource_code or item.get("uid") == resource_code
+        for item in snapshot.apis
+    )
 
 
 def has_any_api_permission(snapshot: SessionSnapshot, resource_codes: Sequence[str]) -> bool:

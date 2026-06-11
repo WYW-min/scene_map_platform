@@ -38,7 +38,11 @@ COLUMN_COMMENTS: dict[str, list[tuple[str, sa.TypeEngine, str]]] = {
         ("start_date", sa.Date(), "项目开始日期"),
         ("end_date", sa.Date(), "项目结束日期"),
         ("description", sa.Text(), "项目描述"),
-        ("status", sa.String(length=32), "项目业务状态：enabled=启用，disabled=停用；删除由 is_deleted 表示"),
+        (
+            "status",
+            sa.String(length=32),
+            "项目业务状态：enabled=启用，disabled=停用；删除由 is_deleted 表示",
+        ),
         ("is_deleted", sa.Boolean(), "软删除标识"),
         ("created_by", sa.String(length=80), "创建人"),
         ("created_at", sa.DateTime(), "创建时间"),

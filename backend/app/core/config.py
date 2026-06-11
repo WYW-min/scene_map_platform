@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import re
 from functools import cached_property
 from pathlib import Path
 from typing import Any, ClassVar
@@ -8,6 +9,18 @@ from urllib.parse import quote_plus
 from pydantic import BaseModel, Field, ConfigDict
 
 from app.adapters.config import get_config_provider
+
+
+_DURATION_PATTERN = re.compile(r"^(?P<number>[1-9]\d*)(?P<unit>S|M|H|D|W|m|Y)$")
+_DURATION_UNIT_SECONDS = {
+    "S": 1,
+    "M": 60,
+    "H": 60 * 60,
+    "D": 24 * 60 * 60,
+    "W": 7 * 24 * 60 * 60,
+    "m": 30 * 24 * 60 * 60,
+    "Y": 365 * 24 * 60 * 60,
+}
 
 
 class Settings(BaseModel):
@@ -20,9 +33,7 @@ class Settings(BaseModel):
     public_base_url: str = Field(
         default="http://127.0.0.1:8081", validation_alias="APP_PUBLIC_BASE_URL"
     )
-    scene_map_log_level: str = Field(
-        default="INFO", validation_alias="SCENE_MAP_LOG_LEVEL"
-    )
+    scene_map_log_level: str = Field(default="INFO", validation_alias="SCENE_MAP_LOG_LEVEL")
     datasource_default: str = Field(
         default="static_local",
         validation_alias="DATASOURCE_DEFAULT",
@@ -40,6 +51,9 @@ class Settings(BaseModel):
     )
     dependency_health_check_initial_delay_seconds: int = Field(
         default=5, validation_alias="DEPENDENCY_HEALTH_CHECK_INITIAL_DELAY_SECONDS"
+    )
+    dependency_health_check_timeout_seconds: float = Field(
+        default=3.0, validation_alias="DEPENDENCY_HEALTH_CHECK_TIMEOUT_SECONDS"
     )
     dependency_health_success_log_interval_seconds: int = Field(
         default=1800, validation_alias="DEPENDENCY_HEALTH_SUCCESS_LOG_INTERVAL_SECONDS"
@@ -59,30 +73,21 @@ class Settings(BaseModel):
     import_job_item_cleanup_enabled: bool = Field(
         default=True, validation_alias="IMPORT_JOB_ITEM_CLEANUP_ENABLED"
     )
-    import_job_item_cleanup_interval_seconds: int = Field(
-        default=3600, ge=1, validation_alias="IMPORT_JOB_ITEM_CLEANUP_INTERVAL_SECONDS"
+    import_job_item_cleanup_scan_interval: str = Field(
+        default="1H", validation_alias="IMPORT_JOB_ITEM_CLEANUP_SCAN_INTERVAL"
     )
-    import_job_item_cleanup_retain_days: int = Field(
-        default=7, ge=0, validation_alias="IMPORT_JOB_ITEM_CLEANUP_RETAIN_DAYS"
+    import_job_item_cleanup_finished_item_retention: str = Field(
+        default="7D", validation_alias="IMPORT_JOB_ITEM_CLEANUP_FINISHED_ITEM_RETENTION"
     )
-    import_job_item_cleanup_batch_job_limit: int = Field(
-        default=50, ge=1, validation_alias="IMPORT_JOB_ITEM_CLEANUP_BATCH_JOB_LIMIT"
-    )
-    import_job_item_cleanup_item_count_threshold: int = Field(
-        default=1_000_000, ge=0, validation_alias="IMPORT_JOB_ITEM_CLEANUP_ITEM_COUNT_THRESHOLD"
+    import_job_item_cleanup_job_batch_limit: int = Field(
+        default=50, ge=1, validation_alias="IMPORT_JOB_ITEM_CLEANUP_JOB_BATCH_LIMIT"
     )
 
     mysql_host: str = Field(default="127.0.0.1", validation_alias="MYSQL_HOST")
     mysql_port: int = Field(default=3306, validation_alias="MYSQL_PORT")
-    mysql_database: str = Field(
-        default="scene_map_dev", validation_alias="MYSQL_DATABASE"
-    )
-    scene_map_mysql_user: str = Field(
-        default="", validation_alias="SCENE_MAP_MYSQL_USER"
-    )
-    scene_map_mysql_password: str = Field(
-        default="", validation_alias="SCENE_MAP_MYSQL_PASSWORD"
-    )
+    mysql_database: str = Field(default="scene_map_dev", validation_alias="MYSQL_DATABASE")
+    scene_map_mysql_user: str = Field(default="", validation_alias="SCENE_MAP_MYSQL_USER")
+    scene_map_mysql_password: str = Field(default="", validation_alias="SCENE_MAP_MYSQL_PASSWORD")
     database_provider: str = Field(default="mysql", validation_alias="DATABASE_PROVIDER")
     sqlite_database_path: str = Field(
         default="local_storage/database/scene_map.db",
@@ -95,9 +100,7 @@ class Settings(BaseModel):
         validation_alias="FILE_STORAGE_LOCAL_ROOT",
     )
     file_storage_oss_root: str = Field(default="", validation_alias="FILE_STORAGE_OSS_ROOT")
-    file_storage_oss_endpoint: str = Field(
-        default="", validation_alias="FILE_STORAGE_OSS_ENDPOINT"
-    )
+    file_storage_oss_endpoint: str = Field(default="", validation_alias="FILE_STORAGE_OSS_ENDPOINT")
     file_storage_oss_access_key_id: str = Field(
         default="", validation_alias="FILE_STORAGE_OSS_ACCESS_KEY_ID"
     )
@@ -114,8 +117,8 @@ class Settings(BaseModel):
     file_asset_cleanup_scan_interval: str = Field(
         default="1H", validation_alias="FILE_ASSET_CLEANUP_SCAN_INTERVAL"
     )
-    file_asset_cleanup_unreferenced_retain: str = Field(
-        default="1W", validation_alias="FILE_ASSET_CLEANUP_UNREFERENCED_RETAIN"
+    file_asset_cleanup_unreferenced_retention: str = Field(
+        default="1W", validation_alias="FILE_ASSET_CLEANUP_UNREFERENCED_RETENTION"
     )
     file_asset_cleanup_batch_limit: int = Field(
         default=100, ge=1, validation_alias="FILE_ASSET_CLEANUP_BATCH_LIMIT"
@@ -139,32 +142,9 @@ class Settings(BaseModel):
         validation_alias="SCENE_MAP_AUTH_PROVIDER",
         min_length=1,
     )
-    scene_map_auth_client_id: str = Field(
-        default="", validation_alias="SCENE_MAP_AUTH_CLIENT_ID"
-    )
+    scene_map_auth_client_id: str = Field(default="", validation_alias="SCENE_MAP_AUTH_CLIENT_ID")
     scene_map_auth_client_secret: str = Field(
         default="", validation_alias="SCENE_MAP_AUTH_CLIENT_SECRET"
-    )
-    scene_map_auth_test_redirect_uri: str = Field(
-        default="", validation_alias="SCENE_MAP_AUTH_TEST_REDIRECT_URI"
-    )
-    scene_map_auth_test_general_username: str = Field(
-        default="", validation_alias="SCENE_MAP_AUTH_TEST_GENERAL_USERNAME"
-    )
-    scene_map_auth_test_general_password: str = Field(
-        default="", validation_alias="SCENE_MAP_AUTH_TEST_GENERAL_PASSWORD"
-    )
-    scene_map_auth_test_operator_username: str = Field(
-        default="", validation_alias="SCENE_MAP_AUTH_TEST_OPERATOR_USERNAME"
-    )
-    scene_map_auth_test_operator_password: str = Field(
-        default="", validation_alias="SCENE_MAP_AUTH_TEST_OPERATOR_PASSWORD"
-    )
-    scene_map_auth_test_admin_username: str = Field(
-        default="", validation_alias="SCENE_MAP_AUTH_TEST_ADMIN_USERNAME"
-    )
-    scene_map_auth_test_admin_password: str = Field(
-        default="", validation_alias="SCENE_MAP_AUTH_TEST_ADMIN_PASSWORD"
     )
     session_cookie_max_age_seconds: int = Field(
         default=10 * 60 * 60, validation_alias="SESSION_COOKIE_MAX_AGE_SECONDS"
@@ -215,46 +195,69 @@ def _nested_get(payload: dict, path: str, default: object = "") -> object:
     return current
 
 
+def _parse_duration_seconds(value: object, *, field_name: str) -> int:
+    if isinstance(value, bool):
+        raise ValueError(f"{field_name} 格式不正确：{value}")
+    if isinstance(value, int | float):
+        if value <= 0:
+            raise ValueError(f"{field_name} 必须大于 0")
+        return int(value)
+    raw = str(value or "").strip()
+    matched = _DURATION_PATTERN.match(raw)
+    if matched is None:
+        raise ValueError(f"{field_name} 格式不正确：{value}，请使用 30S、10M、1H、7D、2W、1m 或 1Y")
+    return int(matched.group("number")) * _DURATION_UNIT_SECONDS[matched.group("unit")]
+
+
 def _settings_input_from_provider_config(payload: dict) -> dict[str, object]:
     return {
         "APP_PUBLIC_BASE_URL": _nested_get(payload, "app.public_base_url", "http://127.0.0.1:8081"),
         "SCENE_MAP_LOG_LEVEL": _nested_get(payload, "app.log_level", "INFO"),
-        "DATASOURCE_DEFAULT": _nested_get(payload, "datasource.default", "static_local"),
+        "DATASOURCE_DEFAULT": _nested_get(payload, "datasource.default_connection", "static_local"),
         "DATASOURCE_CONNECTIONS": _nested_get(payload, "datasource.connections", {}),
         "DEPENDENCY_HEALTH_CHECK_ENABLED": _nested_get(payload, "dependency_health.enabled", True),
-        "DEPENDENCY_HEALTH_CHECK_INTERVAL_SECONDS": _nested_get(
-            payload, "dependency_health.interval_seconds", 60
+        "DEPENDENCY_HEALTH_CHECK_INTERVAL_SECONDS": _parse_duration_seconds(
+            _nested_get(payload, "dependency_health.check_interval", "1M"),
+            field_name="dependency_health.check_interval",
         ),
-        "DEPENDENCY_HEALTH_CHECK_INITIAL_DELAY_SECONDS": _nested_get(
-            payload, "dependency_health.initial_delay_seconds", 5
+        "DEPENDENCY_HEALTH_CHECK_INITIAL_DELAY_SECONDS": _parse_duration_seconds(
+            _nested_get(payload, "dependency_health.initial_delay", "5S"),
+            field_name="dependency_health.initial_delay",
         ),
-        "DEPENDENCY_HEALTH_SUCCESS_LOG_INTERVAL_SECONDS": _nested_get(
-            payload, "dependency_health.success_log_interval_seconds", 1800
+        "DEPENDENCY_HEALTH_CHECK_TIMEOUT_SECONDS": _parse_duration_seconds(
+            _nested_get(payload, "dependency_health.check_timeout", "3S"),
+            field_name="dependency_health.check_timeout",
         ),
-        "DEPENDENCY_HEALTH_FAILURE_LOG_INTERVAL_SECONDS": _nested_get(
-            payload, "dependency_health.failure_log_interval_seconds", 300
+        "DEPENDENCY_HEALTH_SUCCESS_LOG_INTERVAL_SECONDS": _parse_duration_seconds(
+            _nested_get(payload, "dependency_health.success_log_interval", "30M"),
+            field_name="dependency_health.success_log_interval",
         ),
-        "RUNTIME_INSTANCE_RECORD_ENABLED": _nested_get(payload, "runtime_instance.record_enabled", False),
-        "RUNTIME_INSTANCE_HEARTBEAT_INTERVAL_SECONDS": _nested_get(
-            payload, "runtime_instance.heartbeat_interval_seconds", 30
+        "DEPENDENCY_HEALTH_FAILURE_LOG_INTERVAL_SECONDS": _parse_duration_seconds(
+            _nested_get(payload, "dependency_health.failure_log_interval", "5M"),
+            field_name="dependency_health.failure_log_interval",
         ),
-        "RUNTIME_INSTANCE_STALE_AFTER_SECONDS": _nested_get(
-            payload, "runtime_instance.stale_after_seconds", 90
+        "RUNTIME_INSTANCE_RECORD_ENABLED": _nested_get(
+            payload, "runtime_instance.db_log_enabled", False
+        ),
+        "RUNTIME_INSTANCE_HEARTBEAT_INTERVAL_SECONDS": _parse_duration_seconds(
+            _nested_get(payload, "runtime_instance.heartbeat_interval", "30S"),
+            field_name="runtime_instance.heartbeat_interval",
+        ),
+        "RUNTIME_INSTANCE_STALE_AFTER_SECONDS": _parse_duration_seconds(
+            _nested_get(payload, "runtime_instance.stale_after", "90S"),
+            field_name="runtime_instance.stale_after",
         ),
         "IMPORT_JOB_ITEM_CLEANUP_ENABLED": _nested_get(
             payload, "import_job_item_cleanup.enabled", True
         ),
-        "IMPORT_JOB_ITEM_CLEANUP_INTERVAL_SECONDS": _nested_get(
-            payload, "import_job_item_cleanup.interval_seconds", 3600
+        "IMPORT_JOB_ITEM_CLEANUP_SCAN_INTERVAL": _nested_get(
+            payload, "import_job_item_cleanup.scan_interval", "1H"
         ),
-        "IMPORT_JOB_ITEM_CLEANUP_RETAIN_DAYS": _nested_get(
-            payload, "import_job_item_cleanup.retain_days", 7
+        "IMPORT_JOB_ITEM_CLEANUP_FINISHED_ITEM_RETENTION": _nested_get(
+            payload, "import_job_item_cleanup.finished_item_retention", "7D"
         ),
-        "IMPORT_JOB_ITEM_CLEANUP_BATCH_JOB_LIMIT": _nested_get(
-            payload, "import_job_item_cleanup.batch_job_limit", 50
-        ),
-        "IMPORT_JOB_ITEM_CLEANUP_ITEM_COUNT_THRESHOLD": _nested_get(
-            payload, "import_job_item_cleanup.item_count_threshold", 1_000_000
+        "IMPORT_JOB_ITEM_CLEANUP_JOB_BATCH_LIMIT": _nested_get(
+            payload, "import_job_item_cleanup.job_batch_limit", 50
         ),
         "DATABASE_PROVIDER": _nested_get(payload, "database.provider", "mysql"),
         "MYSQL_HOST": _nested_get(payload, "database.mysql.host", "127.0.0.1"),
@@ -266,7 +269,7 @@ def _settings_input_from_provider_config(payload: dict) -> dict[str, object]:
             payload, "database.sqlite.path", "local_storage/database/scene_map.db"
         ),
         "FILE_STORAGE_PROVIDER": _nested_get(payload, "file_storage.provider", "local"),
-        "FILE_UPLOAD_MAX_SIZE": _nested_get(payload, "file_storage.max_size", "10M"),
+        "FILE_UPLOAD_MAX_SIZE": _nested_get(payload, "file_storage.upload_max_size", "10M"),
         "FILE_STORAGE_LOCAL_ROOT": _nested_get(
             payload, "file_storage.local.root", "local_storage/object-storage"
         ),
@@ -278,15 +281,16 @@ def _settings_input_from_provider_config(payload: dict) -> dict[str, object]:
         "FILE_STORAGE_OSS_ACCESS_KEY_SECRET": _nested_get(
             payload, "file_storage.oss.access_key_secret", ""
         ),
-        "FILE_STORAGE_OSS_CONNECT_TIMEOUT_SECONDS": _nested_get(
-            payload, "file_storage.oss.connect_timeout_seconds", 5.0
+        "FILE_STORAGE_OSS_CONNECT_TIMEOUT_SECONDS": _parse_duration_seconds(
+            _nested_get(payload, "file_storage.oss.connect_timeout", "5S"),
+            field_name="file_storage.oss.connect_timeout",
         ),
         "FILE_ASSET_CLEANUP_ENABLED": _nested_get(payload, "file_asset_cleanup.enabled", True),
         "FILE_ASSET_CLEANUP_SCAN_INTERVAL": _nested_get(
             payload, "file_asset_cleanup.scan_interval", "1H"
         ),
-        "FILE_ASSET_CLEANUP_UNREFERENCED_RETAIN": _nested_get(
-            payload, "file_asset_cleanup.unreferenced_retain", "1W"
+        "FILE_ASSET_CLEANUP_UNREFERENCED_RETENTION": _nested_get(
+            payload, "file_asset_cleanup.unreferenced_retention", "1W"
         ),
         "FILE_ASSET_CLEANUP_BATCH_LIMIT": _nested_get(
             payload, "file_asset_cleanup.batch_limit", 100
@@ -300,34 +304,17 @@ def _settings_input_from_provider_config(payload: dict) -> dict[str, object]:
         "SCENE_MAP_AUTH_BASE_URL": _nested_get(
             payload, "auth.unified.base_url", "https://passport.jc-test.cn"
         ),
-        "SCENE_MAP_AUTH_HTTP_TIMEOUT_SECONDS": _nested_get(
-            payload, "auth.unified.http_timeout_seconds", 5.0
+        "SCENE_MAP_AUTH_HTTP_TIMEOUT_SECONDS": _parse_duration_seconds(
+            _nested_get(payload, "auth.unified.timeout", "5S"),
+            field_name="auth.unified.timeout",
         ),
         "SCENE_MAP_AUTH_PROVIDER": _nested_get(payload, "auth.provider"),
         "SCENE_MAP_AUTH_CLIENT_ID": _nested_get(payload, "auth.unified.client_id"),
         "SCENE_MAP_AUTH_CLIENT_SECRET": _nested_get(payload, "auth.unified.client_secret"),
-        "SCENE_MAP_AUTH_TEST_REDIRECT_URI": _nested_get(
-            payload, "auth.unified.test.redirect_uri"
+        "SESSION_COOKIE_MAX_AGE_SECONDS": _parse_duration_seconds(
+            _nested_get(payload, "session.cookie_ttl", "10H"),
+            field_name="session.cookie_ttl",
         ),
-        "SCENE_MAP_AUTH_TEST_GENERAL_USERNAME": _nested_get(
-            payload, "auth.unified.test.general_username"
-        ),
-        "SCENE_MAP_AUTH_TEST_GENERAL_PASSWORD": _nested_get(
-            payload, "auth.unified.test.general_password"
-        ),
-        "SCENE_MAP_AUTH_TEST_OPERATOR_USERNAME": _nested_get(
-            payload, "auth.unified.test.operator_username"
-        ),
-        "SCENE_MAP_AUTH_TEST_OPERATOR_PASSWORD": _nested_get(
-            payload, "auth.unified.test.operator_password"
-        ),
-        "SCENE_MAP_AUTH_TEST_ADMIN_USERNAME": _nested_get(
-            payload, "auth.unified.test.admin_username"
-        ),
-        "SCENE_MAP_AUTH_TEST_ADMIN_PASSWORD": _nested_get(
-            payload, "auth.unified.test.admin_password"
-        ),
-        "SESSION_COOKIE_MAX_AGE_SECONDS": _nested_get(payload, "session.cookie_max_age_seconds", 36000),
     }
 
 

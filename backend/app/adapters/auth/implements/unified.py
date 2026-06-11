@@ -54,13 +54,9 @@ class UnifiedAuthProvider(AuthProvider, ExternalDependencyProvider):
                 "scope": "openid profile",
             }
         )
-        return AuthLoginResult(
-            redirect_url=f"{self.base_url}/login/oauth/authorize?{params}"
-        )
+        return AuthLoginResult(redirect_url=f"{self.base_url}/login/oauth/authorize?{params}")
 
-    def complete_login(
-        self, *, code: str, state: str | None, redirect_uri: str
-    ) -> SessionSnapshot:
+    def complete_login(self, *, code: str, state: str | None, redirect_uri: str) -> SessionSnapshot:
         token_data = self._exchange_authorization_code(code)
         return self._build_session_from_token(token_data)
 
@@ -87,18 +83,27 @@ class UnifiedAuthProvider(AuthProvider, ExternalDependencyProvider):
                 },
             )
         except SceneMapError as exc:
-            logger.warning("auth center token revoke failed: {}", exc.message)
+            logger.bind(
+                component="auth",
+                action="revoke_token",
+                provider=self.provider_name,
+                error_code=exc.code,
+            ).warning("认证中心令牌撤销失败：{}", exc.message)
 
-    def health_check(self) -> AuthHealthStatus:
+    def health_check(self, timeout_seconds: float | None = None) -> AuthHealthStatus:
         started_at = perf_counter()
         try:
-            payload = self._request("GET", "/.well-known/openid-configuration")
+            kwargs = {}
+            if timeout_seconds is not None:
+                kwargs["timeout"] = timeout_seconds
+            payload = self._request("GET", "/.well-known/openid-configuration", **kwargs)
         except SceneMapError as exc:
             return AuthHealthStatus(
                 name=self.adapter_type,
                 provider=self.provider_name,
                 status="unhealthy",
                 latency_ms=(perf_counter() - started_at) * 1000,
+                message="统一认证中心连接检查失败。",
                 details={"base_url": self.base_url, "error": exc.message},
             )
         return AuthHealthStatus(
@@ -106,6 +111,7 @@ class UnifiedAuthProvider(AuthProvider, ExternalDependencyProvider):
             provider=self.provider_name,
             status="healthy",
             latency_ms=(perf_counter() - started_at) * 1000,
+            message="统一认证中心连接检查通过。",
             details={
                 "base_url": self.base_url,
                 "authorization_endpoint": payload.get("authorization_endpoint"),
@@ -190,9 +196,7 @@ class UnifiedAuthProvider(AuthProvider, ExternalDependencyProvider):
     def _auth_get(self, path: str, token_data: dict) -> Any:
         access_token = token_data.get("access_token")
         if not access_token:
-            raise SceneMapError(
-                "AUTH_LOGIN_FAILED", "认证中心未返回 access_token", status_code=502
-            )
+            raise SceneMapError("AUTH_LOGIN_FAILED", "认证中心未返回 access_token", status_code=502)
         return self._request(
             "GET",
             path,
@@ -200,23 +204,68 @@ class UnifiedAuthProvider(AuthProvider, ExternalDependencyProvider):
         )
 
     def _request(self, method: str, path: str, **kwargs) -> Any:
+        started_at = perf_counter()
         try:
             response = self._send(method, path, **kwargs)
             response.raise_for_status()
-            return response.json()
+            payload = response.json()
+            logger.bind(
+                component="auth",
+                action="auth_center_request",
+                provider=self.provider_name,
+                method=method,
+                path=path,
+                status_code=response.status_code,
+                duration_ms=round((perf_counter() - started_at) * 1000, 2),
+                result="success",
+            ).debug("认证中心调用完成")
+            return payload
         except httpx.HTTPStatusError as exc:
+            logger.bind(
+                component="auth",
+                action="auth_center_request",
+                provider=self.provider_name,
+                method=method,
+                path=path,
+                status_code=exc.response.status_code,
+                duration_ms=round((perf_counter() - started_at) * 1000, 2),
+                result="failed",
+                error_code="AUTH_CENTER_HTTP_ERROR",
+            ).warning("认证中心 HTTP 调用失败")
             raise SceneMapError(
                 "AUTH_CENTER_HTTP_ERROR",
                 f"认证中心 HTTP 调用失败：{exc.response.status_code}",
                 status_code=502,
             ) from exc
         except httpx.RequestError as exc:
+            logger.bind(
+                component="auth",
+                action="auth_center_request",
+                provider=self.provider_name,
+                method=method,
+                path=path,
+                duration_ms=round((perf_counter() - started_at) * 1000, 2),
+                result="failed",
+                error_code="AUTH_CENTER_NETWORK_ERROR",
+                exception_type=type(exc).__name__,
+            ).warning("认证中心网络调用失败")
             raise SceneMapError(
                 "AUTH_CENTER_NETWORK_ERROR",
                 f"认证中心网络调用失败：{exc}",
                 status_code=502,
             ) from exc
         except ValueError as exc:
+            logger.bind(
+                component="auth",
+                action="auth_center_request",
+                provider=self.provider_name,
+                method=method,
+                path=path,
+                duration_ms=round((perf_counter() - started_at) * 1000, 2),
+                result="failed",
+                error_code="AUTH_CENTER_INVALID_RESPONSE",
+                exception_type=type(exc).__name__,
+            ).warning("认证中心返回格式异常")
             raise SceneMapError(
                 "AUTH_CENTER_INVALID_RESPONSE",
                 "认证中心返回了非 JSON 响应",

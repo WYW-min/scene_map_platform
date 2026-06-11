@@ -5,7 +5,11 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.domains.enums import ANNOTATION_BATCH_STATUS_LABELS, AnnotationQualityDecision, AnnotationTaskStatus
+from app.domains.enums import (
+    ANNOTATION_BATCH_STATUS_LABELS,
+    AnnotationQualityDecision,
+    AnnotationTaskStatus,
+)
 from app.models.annotation import AnnotationBatch, AnnotationQualitySnapshot, AnnotationTask
 from app.schemas.annotation import AnnotationOverviewMyMetric, AnnotationOverviewMyTaskBatch
 from app.services.annotation.overview_calculations import group_tasks_by_batch
@@ -37,10 +41,16 @@ def my_task_batches(
     tasks_by_batch = group_tasks_by_batch(tasks)
     result: list[AnnotationOverviewMyTaskBatch] = []
     for index, batch in enumerate(batches, start=1):
-        my_items = [item for item in tasks_by_batch.get(batch.id, []) if item.current_handler_id == actor_user_id]
+        my_items = [
+            item
+            for item in tasks_by_batch.get(batch.id, [])
+            if item.current_handler_id == actor_user_id
+        ]
         if not my_items:
             continue
-        annotated = sum(1 for item in my_items if item.status == AnnotationTaskStatus.ANNOTATED.value)
+        annotated = sum(
+            1 for item in my_items if item.status == AnnotationTaskStatus.ANNOTATED.value
+        )
         snapshot = snapshots_by_batch.get(batch.id)
         result.append(
             AnnotationOverviewMyTaskBatch(
@@ -61,7 +71,9 @@ def my_task_batches(
     return result
 
 
-def latest_quality_snapshots(batches: list[AnnotationBatch], db: Session) -> dict[int, AnnotationQualitySnapshot]:
+def latest_quality_snapshots(
+    batches: list[AnnotationBatch], db: Session
+) -> dict[int, AnnotationQualitySnapshot]:
     if not batches:
         return {}
     batch_ids = [item.id for item in batches]
@@ -87,10 +99,15 @@ def quality_pass_rate_for_actor(
     for snapshot in snapshots:
         for item in snapshot.items or []:
             decision = str(item.get("quality_decision") or "")
-            if decision not in {AnnotationQualityDecision.PASS.value, AnnotationQualityDecision.FAIL.value}:
+            if decision not in {
+                AnnotationQualityDecision.PASS.value,
+                AnnotationQualityDecision.FAIL.value,
+            }:
                 continue
             results = item.get("annotation_results") or []
-            if not any(str(result.get("annotated_by_id") or "") == actor_user_id for result in results):
+            if not any(
+                str(result.get("annotated_by_id") or "") == actor_user_id for result in results
+            ):
                 continue
             reviewed += 1
             if decision == AnnotationQualityDecision.PASS.value:

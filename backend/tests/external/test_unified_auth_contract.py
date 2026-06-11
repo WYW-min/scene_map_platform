@@ -55,10 +55,15 @@ def _required_setting(name: str) -> str:
     raise AssertionError("pytest.skip should stop execution")
 
 
+def _required_env(name: str) -> str:
+    value = os.getenv(name)
+    if value:
+        return value
+    pytest.skip(f"{name} is not configured")
+    raise AssertionError("pytest.skip should stop execution")
+
+
 def _redirect_uri() -> str:
-    configured = _setting_or_env("SCENE_MAP_AUTH_TEST_REDIRECT_URI")
-    if configured:
-        return configured
     return f"{settings.public_base_url.rstrip('/')}/api/auth/callback"
 
 
@@ -66,8 +71,8 @@ def _test_account(role_code: str) -> AuthTestAccount:
     env_prefix = f"SCENE_MAP_AUTH_TEST_{role_code.upper()}"
     return AuthTestAccount(
         role_code=role_code,
-        username=_required_setting(f"{env_prefix}_USERNAME"),
-        password=_required_setting(f"{env_prefix}_PASSWORD"),
+        username=_required_env(f"{env_prefix}_USERNAME"),
+        password=_required_env(f"{env_prefix}_PASSWORD"),
     )
 
 
@@ -107,10 +112,7 @@ def _unwrap_login_code(payload: Any) -> str:
 
     message = str(payload.get("error") or payload.get("msg") or "认证中心登录失败")
     if "应用禁止使用账号密码登录" in message:
-        pytest.fail(
-            "认证中心应用禁止使用账号密码登录，"
-            "请在应用配置中开启账号密码登录后重跑。"
-        )
+        pytest.fail("认证中心应用禁止使用账号密码登录，请在应用配置中开启账号密码登录后重跑。")
     pytest.fail(f"认证中心登录接口未返回授权码：{message}")
     raise AssertionError("pytest.fail should stop execution")
 
@@ -149,9 +151,7 @@ def _request_authorization_code(account: AuthTestAccount) -> tuple[str, str]:
 def _oauth_session(role_code: str) -> SessionSnapshot:
     _required_setting("SCENE_MAP_AUTH_CLIENT_SECRET")
     code, redirect_uri = _request_authorization_code(_test_account(role_code))
-    return UnifiedAuthProvider().complete_login(
-        code=code, state=None, redirect_uri=redirect_uri
-    )
+    return UnifiedAuthProvider().complete_login(code=code, state=None, redirect_uri=redirect_uri)
 
 
 def _resource_codes(items: list[dict]) -> set[str]:
@@ -171,11 +171,7 @@ def _assert_module_permissions(
     module_menu_code = MENU_RESOURCES[module_spec.menu_key]["code"]
     module_button_codes_value = module_button_codes(module_spec)
     module_api_codes_value = module_api_codes(module_spec)
-    menu_ids = {
-        item.get("id")
-        for item in snapshot.menus
-        if item.get("code") == module_menu_code
-    }
+    menu_ids = {item.get("id") for item in snapshot.menus if item.get("code") == module_menu_code}
     button_menu_ids = {
         item.get("application_menu_id")
         for item in snapshot.buttons

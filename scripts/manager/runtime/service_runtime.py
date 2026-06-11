@@ -129,6 +129,32 @@ def _ensure_generated_config(kind: str) -> None:
         )
     if kind == "docker" and not config.docker_env_path().exists():
         raise SystemExit("--no-generate docker start requires docker/.generated/env")
+    if kind == "docker":
+        _ensure_docker_generated_upstreams()
+
+
+def _expected_docker_upstreams() -> dict[str, str]:
+    return {
+        "BACKEND_UPSTREAM": f"backend:{config.BACKEND_CONTAINER_PORT}",
+        "FRONTEND_UPSTREAM": f"frontend:{config.FRONTEND_CONTAINER_PORT}",
+    }
+
+
+def _ensure_docker_generated_upstreams() -> None:
+    values = _env_file_values(config.docker_env_path())
+    mismatches = [
+        f"{key}={values.get(key) or '-'}，期望 {expected}"
+        for key, expected in _expected_docker_upstreams().items()
+        if values.get(key) != expected
+    ]
+    if not mismatches:
+        return
+    details = "；".join(mismatches)
+    raise SystemExit(
+        "--no-generate docker 不能复用本地热更新模式的 gateway upstream。"
+        f"当前 docker/.generated/env 不匹配：{details}。"
+        "请执行 `just start docker` 重新生成配置，或先执行 `just check-config` 后不要带 --no-generate 启动 docker。"
+    )
 
 
 def _ensure_local_dependencies() -> None:
@@ -314,6 +340,13 @@ def _stop_container_by_name(container_name: str, label: str) -> None:
     run(["docker", "stop", container_name], cwd=ROOT, check=False)
 
 
+def _remove_container_by_name(container_name: str, label: str) -> None:
+    if _docker_container_state(container_name) == "missing":
+        return
+    _stop_container_by_name(container_name, label)
+    run(["docker", "rm", container_name], cwd=ROOT, check=False)
+
+
 def _remove_legacy_compose_container(container_name: str, label: str) -> bool:
     inspect = _docker_container_inspect(container_name)
     if inspect is None:
@@ -327,8 +360,7 @@ def _remove_legacy_compose_container(container_name: str, label: str) -> bool:
         f"{label} found existing container outside current compose project: "
         f"{container_name} (compose_project={project_text}); recreating"
     )
-    _stop_container_by_name(container_name, label)
-    run(["docker", "rm", container_name], cwd=ROOT, check=False)
+    _remove_container_by_name(container_name, label)
     return True
 
 
@@ -392,9 +424,7 @@ def _docker_container_state(container_name: str) -> str:
 def _normalize_log_target(target: str) -> str:
     value = (target or "backend").strip().lower()
     if value not in LOG_TARGETS:
-        raise SystemExit(
-            f"Unknown log target: {target}. Available: backend, frontend, gateway"
-        )
+        raise SystemExit(f"Unknown log target: {target}. Available: backend, frontend, gateway")
     return value
 
 
@@ -449,7 +479,9 @@ def _start_gateway(cfg: dict) -> None:
         if not mismatch_keys:
             info(f"gateway already running: {container_name} (port={port})")
             return
-        info(f"gateway config changed: {container_name}; reconciling {_mismatch_text(mismatch_keys)}")
+        info(
+            f"gateway config changed: {container_name}; reconciling {_mismatch_text(mismatch_keys)}"
+        )
     if not _expected_port_available(container_name, port, "gateway"):
         return
     try:
@@ -478,8 +510,17 @@ def _start_docker_stack(cfg: dict) -> None:
         ("gateway", _gateway_container_name(cfg)),
     ):
         _remove_legacy_compose_container(container_name, label)
+    gateway_container_name = _gateway_container_name(cfg)
+    if _docker_container_running(gateway_container_name):
+        mismatch_keys = _gateway_config_mismatch_keys(gateway_container_name)
+        if mismatch_keys:
+            info(
+                f"gateway config changed: {gateway_container_name}; "
+                f"recreating {_mismatch_text(mismatch_keys)}"
+            )
+            _remove_container_by_name(gateway_container_name, "gateway")
     gateway_port = int(config.local_config(cfg)["gateway"]["port"])
-    if not _expected_port_available(_gateway_container_name(cfg), gateway_port, "gateway"):
+    if not _expected_port_available(gateway_container_name, gateway_port, "gateway"):
         return
     try:
         compose(ROOT, ["up", "-d", "--build", "backend", "frontend", "gateway"])
@@ -583,7 +624,9 @@ def _current_run_kind(
 ) -> str:
     runtime = config.read_runtime()
     runtime_kind = runtime.get("run_kind")
-    runtime_kind = runtime_kind if isinstance(runtime_kind, str) and runtime_kind in RUN_KINDS else ""
+    runtime_kind = (
+        runtime_kind if isinstance(runtime_kind, str) and runtime_kind in RUN_KINDS else ""
+    )
     cfg = _cfg_with_generated_local_overrides(
         _load_existing_run_config(
             log_missing=False,
@@ -705,10 +748,7 @@ def start(
     current_kind = _current_run_kind(fallback_config_path=resolved_config_path)
     active_config_path = config.active_config_path()
     stopped_current_run = False
-    if (
-        resolved_config_path != active_config_path
-        and _app_running_for_config(current_cfg)
-    ):
+    if resolved_config_path != active_config_path and _app_running_for_config(current_cfg):
         info(
             f"switching config: {_display_path(active_config_path)} -> "
             f"{_display_path(resolved_config_path)}"
@@ -774,7 +814,9 @@ def start(
                     f"{item} skipped: port {current.port} is already in use by an unmanaged process."
                 )
             else:
-                info(f"{item} did not reach running state; check {current.log_path.relative_to(ROOT)}")
+                info(
+                    f"{item} did not reach running state; check {current.log_path.relative_to(ROOT)}"
+                )
         elif item == "nginx":
             _start_gateway(cfg)
     status()

@@ -6,7 +6,11 @@ from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
 from app.adapters.datasource import DataSourceProvider, get_data_source_provider
-from app.domains.standard_rules import normalize_field_kind, normalize_logic_relation, validate_compare_value
+from app.domains.standard_rules import (
+    normalize_field_kind,
+    normalize_logic_relation,
+    validate_compare_value,
+)
 from app.core.exceptions import SceneMapError
 from app.domains.enums import AnnotationBatchStatus, AnnotationConditionType, ProjectStatus
 from app.models.annotation import (
@@ -17,7 +21,13 @@ from app.models.annotation import (
     AnnotationTask,
     AnnotationTaskAssignment,
 )
-from app.models.projects import AnnotationItem, AnnotationResultOption, DataSource, Project, ProjectDisplayField
+from app.models.projects import (
+    AnnotationItem,
+    AnnotationResultOption,
+    DataSource,
+    Project,
+    ProjectDisplayField,
+)
 from app.models.time import utc_now
 from app.schemas.annotation import AnnotationConditionPayload
 from app.services.annotation.read_models import AnnotationReadModels
@@ -50,17 +60,23 @@ class AnnotationContext:
         return get_data_source_provider(connection_code)
 
     def require_project(self, project_id: int) -> Project:
-        project = self.db.scalar(select(Project).where(Project.id == project_id, Project.is_deleted.is_(False)))
+        project = self.db.scalar(
+            select(Project).where(Project.id == project_id, Project.is_deleted.is_(False))
+        )
         if project is None:
             raise SceneMapError("NOT_FOUND", "项目不存在", status_code=404)
         return project
 
-    def require_enabled_project_with_data_source(self, project_id: int) -> tuple[Project, DataSource]:
+    def require_enabled_project_with_data_source(
+        self, project_id: int
+    ) -> tuple[Project, DataSource]:
         project = self.require_project(project_id)
         if project.status != ProjectStatus.ENABLED.value:
             raise SceneMapError("INVALID_STATE", "仅启用项目允许创建标注批次")
         data_source = self.db.scalar(
-            select(DataSource).where(DataSource.project_id == project.id, DataSource.is_deleted.is_(False))
+            select(DataSource).where(
+                DataSource.project_id == project.id, DataSource.is_deleted.is_(False)
+            )
         )
         if data_source is None:
             raise SceneMapError("CONFIG_MISSING", "项目依赖数据源不存在")
@@ -77,13 +93,17 @@ class AnnotationContext:
             return []
         fields = self._list_display_fields(project_id)
         if not fields:
-            raise SceneMapError("CONFIG_MISSING", f"当前项目未配置任务列表展示字段，无法设置{label}")
+            raise SceneMapError(
+                "CONFIG_MISSING", f"当前项目未配置任务列表展示字段，无法设置{label}"
+            )
         field_by_name = {item.source_field_name: item for item in fields}
         normalized: list[AnnotationConditionPayload] = []
         for index, item in enumerate(conditions, start=1):
             field = field_by_name.get(item.source_field_name)
             if field is None:
-                raise SceneMapError("INVALID_PARAM", f"第 {index} 条{label}：字段不属于当前项目展示字段")
+                raise SceneMapError(
+                    "INVALID_PARAM", f"第 {index} 条{label}：字段不属于当前项目展示字段"
+                )
             try:
                 value, value_end = validate_compare_value(
                     field_type=field.field_type,
@@ -116,7 +136,10 @@ class AnnotationContext:
         return list(
             self.db.scalars(
                 select(ProjectDisplayField)
-                .where(ProjectDisplayField.project_id == project_id, ProjectDisplayField.is_deleted.is_(False))
+                .where(
+                    ProjectDisplayField.project_id == project_id,
+                    ProjectDisplayField.is_deleted.is_(False),
+                )
                 .order_by(ProjectDisplayField.sort_order.asc(), ProjectDisplayField.id.asc())
             ).all()
         )
@@ -168,19 +191,25 @@ class AnnotationContext:
                 data={"task_id": task.id, "current_version": task.task_version},
             )
 
-    def task_visibility_condition(self, batch: AnnotationBatch, actor: ProjectActor, *, scope: str = "all"):
+    def task_visibility_condition(
+        self, batch: AnnotationBatch, actor: ProjectActor, *, scope: str = "all"
+    ):
         if scope == "mine":
             return AnnotationTask.current_handler_id == actor.user_id
         if self.is_batch_owner_or_admin(batch, actor):
             return AnnotationTask.id.is_not(None)
         return AnnotationTask.current_handler_id == actor.user_id
 
-    def require_task_visible(self, batch: AnnotationBatch, task: AnnotationTask, actor: ProjectActor) -> None:
+    def require_task_visible(
+        self, batch: AnnotationBatch, task: AnnotationTask, actor: ProjectActor
+    ) -> None:
         if self.is_batch_owner_or_admin(batch, actor) or task.current_handler_id == actor.user_id:
             return
         raise SceneMapError("FORBIDDEN", "无权查看当前标注任务", status_code=403)
 
-    def require_task_write_allowed(self, batch: AnnotationBatch, task: AnnotationTask, actor: ProjectActor) -> None:
+    def require_task_write_allowed(
+        self, batch: AnnotationBatch, task: AnnotationTask, actor: ProjectActor
+    ) -> None:
         self.require_task_visible(batch, task, actor)
         if batch.status == AnnotationBatchStatus.CLOSED.value:
             raise SceneMapError("INVALID_STATE", "已关闭批次不允许处理任务")
@@ -195,19 +224,35 @@ class AnnotationContext:
     def is_admin(self, actor: ProjectActor) -> bool:
         return "admin" in set(actor.role_codes)
 
-    def touch_batch(self, batch: AnnotationBatch, actor: ProjectActor, now: datetime | None = None) -> None:
+    def touch_batch(
+        self, batch: AnnotationBatch, actor: ProjectActor, now: datetime | None = None
+    ) -> None:
         batch.updated_by_id = actor.user_id
         batch.updated_by = actor.display_name
         batch.updated_at = now or utc_now()
 
     def hard_delete_batch(self, batch_id: int) -> None:
-        task_ids = list(self.db.scalars(select(AnnotationTask.id).where(AnnotationTask.batch_id == batch_id)).all())
+        task_ids = list(
+            self.db.scalars(
+                select(AnnotationTask.id).where(AnnotationTask.batch_id == batch_id)
+            ).all()
+        )
         if task_ids:
-            self.db.execute(delete(AnnotationTaskResult).where(AnnotationTaskResult.task_id.in_(task_ids)))
-            self.db.execute(delete(AnnotationTaskAssignment).where(AnnotationTaskAssignment.task_id.in_(task_ids)))
-        self.db.execute(delete(AnnotationQualitySnapshot).where(AnnotationQualitySnapshot.batch_id == batch_id))
+            self.db.execute(
+                delete(AnnotationTaskResult).where(AnnotationTaskResult.task_id.in_(task_ids))
+            )
+            self.db.execute(
+                delete(AnnotationTaskAssignment).where(
+                    AnnotationTaskAssignment.task_id.in_(task_ids)
+                )
+            )
+        self.db.execute(
+            delete(AnnotationQualitySnapshot).where(AnnotationQualitySnapshot.batch_id == batch_id)
+        )
         self.db.execute(delete(AnnotationTask).where(AnnotationTask.batch_id == batch_id))
-        self.db.execute(delete(AnnotationBatchCondition).where(AnnotationBatchCondition.batch_id == batch_id))
+        self.db.execute(
+            delete(AnnotationBatchCondition).where(AnnotationBatchCondition.batch_id == batch_id)
+        )
         self.db.execute(delete(AnnotationBatch).where(AnnotationBatch.id == batch_id))
 
     def add_conditions(
@@ -247,7 +292,9 @@ class AnnotationContext:
                     AnnotationBatchCondition.batch_id == batch_id,
                     AnnotationBatchCondition.condition_type == condition_type,
                 )
-                .order_by(AnnotationBatchCondition.sort_order.asc(), AnnotationBatchCondition.id.asc())
+                .order_by(
+                    AnnotationBatchCondition.sort_order.asc(), AnnotationBatchCondition.id.asc()
+                )
             ).all()
         )
 

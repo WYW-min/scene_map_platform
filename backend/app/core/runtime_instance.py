@@ -147,7 +147,7 @@ class RuntimeInstanceRecorder:
 
 async def start_runtime_instance_task() -> RuntimeInstanceHandle | None:
     if not settings.runtime_instance_record_enabled:
-        logger.bind(component="runtime_instance").info("runtime instance logging disabled")
+        logger.bind(component="runtime_instance").info("服务运行实例数据库记录未启用")
         return None
     recorder = RuntimeInstanceRecorder()
     try:
@@ -157,7 +157,7 @@ async def start_runtime_instance_task() -> RuntimeInstanceHandle | None:
             component="runtime_instance",
             run_id=recorder.run_id,
             error_type=type(exc).__name__,
-        ).warning("runtime instance start record failed")
+        ).warning("服务运行实例启动记录写入失败")
         return None
     task = asyncio.create_task(_heartbeat_loop(recorder), name="runtime-instance-heartbeat")
     logger.bind(
@@ -167,7 +167,7 @@ async def start_runtime_instance_task() -> RuntimeInstanceHandle | None:
         run_id=recorder.run_id,
         interval_seconds=settings.runtime_instance_heartbeat_interval_seconds,
         stale_after_seconds=_stale_after_seconds(),
-    ).info("runtime instance logging started")
+    ).info("服务运行实例数据库记录已启动")
     return RuntimeInstanceHandle(recorder=recorder, task=task)
 
 
@@ -185,7 +185,7 @@ async def stop_runtime_instance_task(handle: RuntimeInstanceHandle | None) -> No
             component="runtime_instance",
             run_id=handle.recorder.run_id,
             error_type=type(exc).__name__,
-        ).warning("runtime instance stop record failed")
+        ).warning("服务运行实例停止记录写入失败")
 
 
 async def _heartbeat_loop(recorder: RuntimeInstanceRecorder) -> None:
@@ -199,4 +199,4 @@ async def _heartbeat_loop(recorder: RuntimeInstanceRecorder) -> None:
                 component="runtime_instance",
                 run_id=recorder.run_id,
                 error_type=type(exc).__name__,
-            ).warning("runtime instance heartbeat failed")
+            ).warning("服务运行实例心跳写入失败")

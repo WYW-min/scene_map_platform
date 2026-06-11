@@ -21,6 +21,7 @@ from app.services.cleanup import (
     cleanup_session_scope,
     new_cleanup_run_id,
     owner_instance,
+    parse_duration_seconds,
     release_cleanup_lock,
     run_periodic_cleanup_loop,
     start_periodic_cleanup_task,
@@ -37,15 +38,27 @@ TERMINAL_IMPORT_JOB_STATUSES = {
     ImportJobStatus.VALIDATION_REJECTED.value,
     ImportJobStatus.VALIDATION_ERROR.value,
 }
+STATUS_LABELS = {
+    "success": "成功",
+    "skipped": "跳过",
+    "noop": "无候选",
+}
+SKIPPED_REASON_LABELS = {
+    "": "",
+    "disabled": "配置未启用",
+    "lock_not_acquired": "未获得清理锁",
+    "no_candidate_jobs": "没有符合条件的导入任务",
+}
 
 
 @dataclass(frozen=True)
 class ImportJobItemCleanupConfig:
     enabled: bool
-    interval_seconds: int
-    retain_days: int
-    batch_job_limit: int
-    item_count_threshold: int
+    scan_interval: str
+    scan_interval_seconds: int
+    finished_item_retention: str
+    finished_item_retention_seconds: int
+    job_batch_limit: int
     lock_name: str = LOCK_NAME
 
 
@@ -58,11 +71,9 @@ class ImportJobItemCleanupResult:
     lock_enabled: bool
     lock_acquired: bool
     lock_strategy: str
-    retain_days: int
-    batch_job_limit: int
-    item_count_threshold: int
-    item_total_count: int
-    threshold_exceeded: bool
+    scan_interval: str
+    finished_item_retention: str
+    job_batch_limit: int
     candidate_job_count: int
     cleaned_job_count: int
     deleted_item_count: int
@@ -74,15 +85,17 @@ class ImportJobItemCleanupResult:
             "cleanup_run_id": self.cleanup_run_id,
             "owner_instance": self.owner_instance,
             "status": self.status,
+            "status_label": STATUS_LABELS.get(self.status, self.status),
             "skipped_reason": self.skipped_reason,
+            "skipped_reason_label": SKIPPED_REASON_LABELS.get(
+                self.skipped_reason, self.skipped_reason
+            ),
             "lock_enabled": self.lock_enabled,
             "lock_acquired": self.lock_acquired,
             "lock_strategy": self.lock_strategy,
-            "retain_days": self.retain_days,
-            "batch_job_limit": self.batch_job_limit,
-            "item_count_threshold": self.item_count_threshold,
-            "item_total_count": self.item_total_count,
-            "threshold_exceeded": self.threshold_exceeded,
+            "scan_interval": self.scan_interval,
+            "finished_item_retention": self.finished_item_retention,
+            "job_batch_limit": self.job_batch_limit,
             "candidate_job_count": self.candidate_job_count,
             "cleaned_job_count": self.cleaned_job_count,
             "deleted_item_count": self.deleted_item_count,
@@ -101,10 +114,17 @@ ToThreadFunc = Callable[
 def cleanup_config_from_settings() -> ImportJobItemCleanupConfig:
     return ImportJobItemCleanupConfig(
         enabled=settings.import_job_item_cleanup_enabled,
-        interval_seconds=settings.import_job_item_cleanup_interval_seconds,
-        retain_days=settings.import_job_item_cleanup_retain_days,
-        batch_job_limit=settings.import_job_item_cleanup_batch_job_limit,
-        item_count_threshold=settings.import_job_item_cleanup_item_count_threshold,
+        scan_interval=settings.import_job_item_cleanup_scan_interval,
+        scan_interval_seconds=parse_duration_seconds(
+            settings.import_job_item_cleanup_scan_interval,
+            field_name="import_job_item_cleanup.scan_interval",
+        ),
+        finished_item_retention=settings.import_job_item_cleanup_finished_item_retention,
+        finished_item_retention_seconds=parse_duration_seconds(
+            settings.import_job_item_cleanup_finished_item_retention,
+            field_name="import_job_item_cleanup.finished_item_retention",
+        ),
+        job_batch_limit=settings.import_job_item_cleanup_job_batch_limit,
     )
 
 
@@ -113,16 +133,16 @@ async def start_import_job_item_cleanup_task() -> asyncio.Task | None:
     return await start_periodic_cleanup_task(
         config=PeriodicCleanupTaskConfig(
             enabled=config.enabled,
-            interval_seconds=config.interval_seconds,
+            interval_seconds=config.scan_interval_seconds,
             component="import_job_item_cleanup",
             task_name="import-job-item-cleanup",
-            disabled_message="import job item cleanup disabled",
-            scheduled_message="import job item cleanup scheduled",
-            stopped_message="import job item cleanup stopped",
+            disabled_message="导入任务明细清理未启用",
+            scheduled_message="导入任务明细清理已调度",
+            stopped_message="导入任务明细清理已停止",
             scheduled_log_extra={
-                "retain_days": config.retain_days,
-                "batch_job_limit": config.batch_job_limit,
-                "item_count_threshold": config.item_count_threshold,
+                "scan_interval": config.scan_interval,
+                "finished_item_retention": config.finished_item_retention,
+                "job_batch_limit": config.job_batch_limit,
             },
         ),
         loop_factory=run_import_job_item_cleanup_loop,
@@ -133,7 +153,7 @@ async def stop_import_job_item_cleanup_task(task: asyncio.Task | None) -> None:
     await stop_periodic_cleanup_task(
         task,
         component="import_job_item_cleanup",
-        stopped_message="import job item cleanup stopped",
+        stopped_message="导入任务明细清理已停止",
     )
 
 
@@ -144,10 +164,10 @@ async def run_import_job_item_cleanup_loop(
     to_thread_func: ToThreadFunc = asyncio.to_thread,
 ) -> None:
     await run_periodic_cleanup_loop(
-        interval_seconds_provider=lambda: cleanup_config_from_settings().interval_seconds,
+        interval_seconds_provider=lambda: cleanup_config_from_settings().scan_interval_seconds,
         cleanup_func=cleanup_func or cleanup_import_job_items_once,
         component="import_job_item_cleanup",
-        failure_message="import job item cleanup loop iteration failed; will retry",
+        failure_message="导入任务明细清理本轮执行异常，将在下一轮重试",
         sleep_func=sleep_func,
         to_thread_func=to_thread_func,
     )
@@ -197,22 +217,15 @@ def cleanup_import_job_items_once(
                     _log_cleanup_result(result)
                     return result
 
-            item_total_count = _count_items(db)
-            threshold_exceeded = (
-                cleanup_config.item_count_threshold > 0
-                and item_total_count > cleanup_config.item_count_threshold
-            )
-            cutoff = now_func() - timedelta(days=cleanup_config.retain_days)
+            cutoff = now_func() - timedelta(seconds=cleanup_config.finished_item_retention_seconds)
             candidate_job_count = _count_candidate_jobs(
                 db,
                 cutoff=cutoff,
-                threshold_exceeded=threshold_exceeded,
             )
             candidates = _list_candidate_jobs(
                 db,
                 cutoff=cutoff,
-                threshold_exceeded=threshold_exceeded,
-                limit=cleanup_config.batch_job_limit,
+                limit=cleanup_config.job_batch_limit,
             )
             if not candidates:
                 result = _build_result(
@@ -224,8 +237,6 @@ def cleanup_import_job_items_once(
                     lock_enabled=lock_enabled,
                     lock_acquired=lock_acquired,
                     lock_strategy=lock_strategy,
-                    item_total_count=item_total_count,
-                    threshold_exceeded=threshold_exceeded,
                     candidate_job_count=candidate_job_count,
                 )
                 _log_cleanup_result(result)
@@ -243,8 +254,6 @@ def cleanup_import_job_items_once(
                 lock_enabled=lock_enabled,
                 lock_acquired=lock_acquired,
                 lock_strategy=lock_strategy,
-                item_total_count=item_total_count,
-                threshold_exceeded=threshold_exceeded,
                 candidate_job_count=candidate_job_count,
                 cleaned_job_count=len(job_ids),
                 deleted_item_count=deleted_item_count,
@@ -258,7 +267,7 @@ def cleanup_import_job_items_once(
                 component="import_job_item_cleanup",
                 cleanup_run_id=cleanup_run_id,
                 owner_instance=cleanup_owner_instance,
-            ).exception("import job item cleanup failed")
+            ).exception("导入任务明细清理失败")
             raise
         finally:
             if lock_acquired:
@@ -282,18 +291,13 @@ def _release_cleanup_lock(db: Session, lock_name: str, cleanup_run_id: str) -> N
     )
 
 
-def _count_items(db: Session) -> int:
-    return int(db.scalar(select(func.count()).select_from(ImportJobItem)) or 0)
-
-
 def _count_candidate_jobs(
     db: Session,
     *,
     cutoff: datetime,
-    threshold_exceeded: bool,
 ) -> int:
-    statement = select(func.count()).select_from(ImportJob).where(
-        *_candidate_conditions(cutoff=cutoff, threshold_exceeded=threshold_exceeded)
+    statement = (
+        select(func.count()).select_from(ImportJob).where(*_candidate_conditions(cutoff=cutoff))
     )
     return int(db.scalar(statement) or 0)
 
@@ -302,12 +306,11 @@ def _list_candidate_jobs(
     db: Session,
     *,
     cutoff: datetime,
-    threshold_exceeded: bool,
     limit: int,
 ) -> list[tuple[int, str]]:
     statement = (
         select(ImportJob.id, ImportJob.job_code)
-        .where(*_candidate_conditions(cutoff=cutoff, threshold_exceeded=threshold_exceeded))
+        .where(*_candidate_conditions(cutoff=cutoff))
         .order_by(ImportJob.completed_at.asc(), ImportJob.updated_at.asc(), ImportJob.id.asc())
         .limit(limit)
     )
@@ -317,21 +320,16 @@ def _list_candidate_jobs(
 def _candidate_conditions(
     *,
     cutoff: datetime,
-    threshold_exceeded: bool,
 ) -> tuple:
     item_exists = exists().where(ImportJobItem.job_id == ImportJob.id)
-    conditions = [
+    return (
         ImportJob.status.in_(TERMINAL_IMPORT_JOB_STATUSES),
         item_exists,
-    ]
-    if not threshold_exceeded:
-        conditions.append(
-            or_(
-                ImportJob.completed_at <= cutoff,
-                and_(ImportJob.completed_at.is_(None), ImportJob.updated_at <= cutoff),
-            )
-        )
-    return tuple(conditions)
+        or_(
+            ImportJob.completed_at <= cutoff,
+            and_(ImportJob.completed_at.is_(None), ImportJob.updated_at <= cutoff),
+        ),
+    )
 
 
 def _delete_items_for_jobs(db: Session, job_ids: list[int]) -> int:
@@ -349,8 +347,6 @@ def _build_result(
     lock_enabled: bool,
     lock_acquired: bool = False,
     lock_strategy: str = "disabled",
-    item_total_count: int = 0,
-    threshold_exceeded: bool = False,
     candidate_job_count: int = 0,
     cleaned_job_count: int = 0,
     deleted_item_count: int = 0,
@@ -364,11 +360,9 @@ def _build_result(
         lock_enabled=lock_enabled,
         lock_acquired=lock_acquired,
         lock_strategy=lock_strategy,
-        retain_days=config.retain_days,
-        batch_job_limit=config.batch_job_limit,
-        item_count_threshold=config.item_count_threshold,
-        item_total_count=item_total_count,
-        threshold_exceeded=threshold_exceeded,
+        scan_interval=config.scan_interval,
+        finished_item_retention=config.finished_item_retention,
+        job_batch_limit=config.job_batch_limit,
         candidate_job_count=candidate_job_count,
         cleaned_job_count=cleaned_job_count,
         deleted_item_count=deleted_item_count,
@@ -379,12 +373,18 @@ def _build_result(
 def _log_cleanup_result(result: ImportJobItemCleanupResult) -> None:
     event = logger.bind(**result.to_log_extra())
     if result.status == "success":
-        event.success("import job item cleanup completed")
+        event.success(
+            f"导入任务明细清理完成：清理 {result.cleaned_job_count} 个任务，"
+            f"删除 {result.deleted_item_count} 条明细"
+        )
         return
     if result.status == "skipped":
-        event.info("import job item cleanup skipped")
+        event.info(
+            f"导入任务明细清理已跳过："
+            f"{SKIPPED_REASON_LABELS.get(result.skipped_reason, result.skipped_reason)}"
+        )
         return
-    event.info("import job item cleanup completed with no candidates")
+    event.debug("导入任务明细清理完成：没有符合条件的终态任务")
 
 
 __all__ = [

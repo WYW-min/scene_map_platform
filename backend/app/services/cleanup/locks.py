@@ -42,7 +42,7 @@ def release_cleanup_lock(
         logger.bind(
             component=component,
             cleanup_run_id=cleanup_run_id,
-        ).exception("cleanup lock release failed")
+        ).exception("清理任务锁释放失败")
 
 
 __all__ = ["acquire_cleanup_lock", "cleanup_lock_strategy", "release_cleanup_lock"]

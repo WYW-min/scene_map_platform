@@ -16,9 +16,14 @@ class MysqlDatabaseProvider(DatabaseProvider, ExternalDependencyProvider):
     def sqlalchemy_url(self) -> str:
         return settings.mysql_url
 
-    def health_check(self) -> DependencyHealthResult:
+    def health_check(self, timeout_seconds: float | None = None) -> DependencyHealthResult:
         start = time.perf_counter()
-        engine = create_engine(self.sqlalchemy_url(), **self.engine_kwargs())
+        engine_kwargs = self.engine_kwargs()
+        if timeout_seconds is not None:
+            connect_args = dict(engine_kwargs.get("connect_args") or {})
+            connect_args["connect_timeout"] = int(timeout_seconds)
+            engine_kwargs["connect_args"] = connect_args
+        engine = create_engine(self.sqlalchemy_url(), **engine_kwargs)
         try:
             with engine.connect() as connection:
                 connection.execute(text("SELECT 1"))

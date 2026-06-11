@@ -8,12 +8,14 @@ export type ApiResponse<T> = {
 export class ApiClientError extends Error {
   status: number
   path: string
+  requestId: string
 
-  constructor(message: string, options: { status: number; path: string }) {
+  constructor(message: string, options: { status: number; path: string; requestId?: string }) {
     super(message)
     this.name = 'ApiClientError'
     this.status = options.status
     this.path = options.path
+    this.requestId = options.requestId || ''
   }
 }
 
@@ -25,7 +27,18 @@ export async function apiGet<T>(path: string): Promise<ApiResponse<T>> {
 export async function apiDownloadBlob(path: string): Promise<Blob> {
   const resp = await fetch(path, { credentials: 'include' })
   if (!resp.ok) {
-    throw new Error(`Download failed: ${path}`)
+    const error = new ApiClientError(apiResponseFallbackMessage(resp, path), {
+      status: resp.status,
+      path,
+      requestId: responseRequestId(resp),
+    })
+    logApiDiagnostics('接口文件下载失败', {
+      path,
+      status: resp.status,
+      request_id: error.requestId,
+      message: error.message,
+    })
+    throw error
   }
   return resp.blob()
 }
@@ -70,13 +83,47 @@ export async function apiPatchForm<T>(path: string, body: FormData): Promise<Api
 
 async function parseApiResponse<T>(resp: Response, path: string): Promise<ApiResponse<T>> {
   try {
-    return await resp.json() as ApiResponse<T>
+    const payload = await resp.json() as ApiResponse<T>
+    const ok = typeof resp.ok === 'boolean' ? resp.ok : resp.status >= 200 && resp.status < 300
+    if (!ok || payload.code !== 'OK') {
+      logApiDiagnostics('接口返回非成功结果', {
+        path,
+        status: resp.status,
+        code: payload.code,
+        request_id: payload.request_id || responseRequestId(resp),
+        message: payload.message,
+      })
+    }
+    return payload
   } catch {
-    throw new ApiClientError(apiResponseFallbackMessage(resp, path), {
+    const error = new ApiClientError(apiResponseFallbackMessage(resp, path), {
       status: resp.status,
       path,
+      requestId: responseRequestId(resp),
     })
+    logApiDiagnostics('接口响应解析失败', {
+      path,
+      status: resp.status,
+      request_id: error.requestId,
+      message: error.message,
+    })
+    throw error
   }
+}
+
+function responseRequestId(resp: Response): string {
+  return resp.headers?.get('x-request-id') || ''
+}
+
+function logApiDiagnostics(title: string, detail: Record<string, unknown>) {
+  if (!shouldLogApiDiagnostics()) return
+  console.warn(`[scene-map] ${title}`, detail)
+}
+
+function shouldLogApiDiagnostics() {
+  if (typeof window === 'undefined') return false
+  const host = window.location.hostname
+  return ['localhost', '127.0.0.1', '0.0.0.0'].includes(host) || host.startsWith('10.')
 }
 
 function apiResponseFallbackMessage(resp: Response, path: string): string {

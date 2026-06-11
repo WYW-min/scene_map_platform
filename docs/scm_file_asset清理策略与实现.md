@@ -145,10 +145,10 @@ scm_scene_category_image.file_asset_id = scm_file_asset.id
 第一版只保留一个清理条件：
 
 ```text
-active + 未引用 + updated_at 早于 unreferenced_retain
+active + 未引用 + updated_at 早于 unreferenced_retention
 ```
 
-例如 `unreferenced_retain = "1W"` 表示文件解绑超过 1 周后才允许清理。
+例如 `unreferenced_retention = "1W"` 表示文件解绑超过 1 周后才允许清理。
 
 第一版不做容量兜底。原因是容量阈值会引入额外解释成本，并且容易让“为什么扫到了但没删”变得不直观。后续如果文件资产规模明显增长，再按 scope 增加独立容量策略。
 
@@ -192,7 +192,7 @@ Y = 年，按 365 天折算
 [runtime.file_asset_cleanup]
 enabled = true
 scan_interval = "1H"
-unreferenced_retain = "1W"
+unreferenced_retention = "1W"
 batch_limit = 100
 ```
 
@@ -200,7 +200,7 @@ batch_limit = 100
 
 - `enabled`：是否启用文件资产清理后台任务。
 - `scan_interval`：每轮清理完成后的等待时间，即多久扫描一次。
-- `unreferenced_retain`：文件断开业务引用后至少保留多久才允许物理删除。
+- `unreferenced_retention`：文件断开业务引用后至少保留多久才允许物理删除。
 - `batch_limit`：每轮最多清理的文件数量，避免长事务和对象存储瞬时压力。
 
 配置流向保持平台现有口径：
@@ -222,7 +222,7 @@ app/services/cleanup/runtime.py
 app/services/cleanup/durations.py
 ```
 
-`scm_file_asset` 清理只保留自身业务语义：按 scope 检查引用表、计算场景图片容量阈值、调用文件存储适配器删除对象，并将成功清理的资产标记为 `inactive`。
+`scm_file_asset` 清理只保留自身业务语义：按 scope 检查引用表、调用文件存储适配器删除对象，并将成功清理的资产标记为 `inactive`。
 
 执行节奏：
 
@@ -282,7 +282,7 @@ SELECT RELEASE_LOCK('scene_map_file_asset_cleanup');
 ```text
 1. 读取配置，判断全局清理是否启用。
 2. 获取数据库互斥锁，拿不到则跳过。
-3. 根据 unreferenced_retain 查询候选文件。
+3. 根据 unreferenced_retention 查询候选文件。
 4. 对候选文件再次确认无业务引用。
 5. 按 batch_limit 限制本轮处理数量。
 6. 逐个调用对象存储适配器删除 object_key。
@@ -309,7 +309,7 @@ lock_acquired
 lock_strategy
 scope
 scan_interval
-unreferenced_retain
+unreferenced_retention
 batch_limit
 active_asset_count
 referenced_asset_count
@@ -335,8 +335,8 @@ storage_provider
 后端测试至少覆盖：
 
 - 被业务表引用的 `active` 文件不会被清理。
-- 未引用但未超过 `unreferenced_retain` 的文件不会被清理。
-- 未引用且超过 `unreferenced_retain` 的文件会被删除对象并标记为 `inactive`。
+- 未引用但未超过 `unreferenced_retention` 的文件不会被清理。
+- 未引用且超过 `unreferenced_retention` 的文件会被删除对象并标记为 `inactive`。
 - 对象存储删除失败时，文件保持 `active`，并记录异常。
 - 对象已不存在时，删除动作幂等成功。
 - `batch_limit` 限制单轮清理数量。

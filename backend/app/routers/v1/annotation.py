@@ -70,7 +70,9 @@ def batch_list(
 @router.post("/batches/sample-count")
 def sample_count(
     payload: AnnotationSampleCountRequest,
-    snapshot: SessionSnapshot = Depends(require_api_permission("api.annotation.batch.sample_count")),
+    snapshot: SessionSnapshot = Depends(
+        require_api_permission("api.annotation.batch.sample_count")
+    ),
     db: Session = Depends(get_db),
 ) -> dict:
     del snapshot
@@ -144,7 +146,9 @@ def batch_tasks(
 @router.get("/batches/{batch_id}/assignment-summary")
 def batch_assignment_summary(
     batch_id: int,
-    snapshot: SessionSnapshot = Depends(require_api_permission("api.annotation.batch.assignment_summary")),
+    snapshot: SessionSnapshot = Depends(
+        require_api_permission("api.annotation.batch.assignment_summary")
+    ),
     db: Session = Depends(get_db),
 ) -> dict:
     data = AnnotationService(db).assignment_summary(batch_id, actor=actor_from_session(snapshot))
@@ -155,10 +159,14 @@ def batch_assignment_summary(
 def batch_assignment_preview(
     batch_id: int,
     payload: AnnotationBatchPublishRequest,
-    snapshot: SessionSnapshot = Depends(require_api_permission("api.annotation.batch.assignment_preview")),
+    snapshot: SessionSnapshot = Depends(
+        require_api_permission("api.annotation.batch.assignment_preview")
+    ),
     db: Session = Depends(get_db),
 ) -> dict:
-    data = AnnotationService(db).assignment_preview(batch_id, payload, actor=actor_from_session(snapshot))
+    data = AnnotationService(db).assignment_preview(
+        batch_id, payload, actor=actor_from_session(snapshot)
+    )
     return api_response(data.model_dump())
 
 
@@ -265,7 +273,9 @@ def transfer_tasks(
     batch_id: int,
     payload: AnnotationBatchTaskTransferRequest,
     request: Request,
-    snapshot: SessionSnapshot = Depends(require_api_permission("api.annotation.task.batch_transfer")),
+    snapshot: SessionSnapshot = Depends(
+        require_api_permission("api.annotation.task.batch_transfer")
+    ),
     db: Session = Depends(get_db),
 ) -> dict:
     actor = actor_from_session(snapshot)
@@ -330,7 +340,9 @@ def complete_annotation(
 def complete_assignment_annotation(
     batch_id: int,
     request: Request,
-    snapshot: SessionSnapshot = Depends(require_api_permission("api.annotation.assignment.complete")),
+    snapshot: SessionSnapshot = Depends(
+        require_api_permission("api.annotation.assignment.complete")
+    ),
     db: Session = Depends(get_db),
 ) -> dict:
     actor = actor_from_session(snapshot)
@@ -365,7 +377,9 @@ def quality_package(
     snapshot: SessionSnapshot = Depends(require_api_permission("api.annotation.quality.package")),
     db: Session = Depends(get_db),
 ) -> dict:
-    data = AnnotationService(db).quality_package(batch_id, payload, actor=actor_from_session(snapshot))
+    data = AnnotationService(db).quality_package(
+        batch_id, payload, actor=actor_from_session(snapshot)
+    )
     return api_response(data)
 
 
@@ -373,10 +387,14 @@ def quality_package(
 def quality_package_count(
     batch_id: int,
     payload: AnnotationQualityPackageRequest,
-    snapshot: SessionSnapshot = Depends(require_api_permission("api.annotation.quality.package_count")),
+    snapshot: SessionSnapshot = Depends(
+        require_api_permission("api.annotation.quality.package_count")
+    ),
     db: Session = Depends(get_db),
 ) -> dict:
-    data = AnnotationService(db).quality_package_count(batch_id, payload, actor=actor_from_session(snapshot))
+    data = AnnotationService(db).quality_package_count(
+        batch_id, payload, actor=actor_from_session(snapshot)
+    )
     return api_response(data)
 
 

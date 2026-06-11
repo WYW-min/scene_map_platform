@@ -18,13 +18,17 @@ class ImportJobRepository:
         self.db.flush()
         return job
 
-    def add_items(self, job: ImportJob, rows: list[dict[str, Any]], source_row_numbers: list[int]) -> None:
+    def add_items(
+        self, job: ImportJob, rows: list[dict[str, Any]], source_row_numbers: list[int]
+    ) -> None:
         for index, row in enumerate(rows, start=1):
             self.db.add(
                 ImportJobItem(
                     job_id=job.id,
                     item_order=index,
-                    source_row_number=source_row_numbers[index - 1] if index - 1 < len(source_row_numbers) else 0,
+                    source_row_number=source_row_numbers[index - 1]
+                    if index - 1 < len(source_row_numbers)
+                    else 0,
                     status="validated",
                     payload=row,
                     error_message="",
@@ -79,7 +83,9 @@ class ImportJobRepository:
         job.updated_by_id = actor_id
         job.updated_by = actor_name
 
-    def update_validation_progress(self, job: ImportJob, *, total_rows: int, processed_rows: int) -> None:
+    def update_validation_progress(
+        self, job: ImportJob, *, total_rows: int, processed_rows: int
+    ) -> None:
         job.total_rows = max(total_rows, 0)
         job.processed_rows = min(max(processed_rows, 0), job.total_rows)
         job.message = f"正在校验数据，已校验 {job.processed_rows} 行"
@@ -211,7 +217,9 @@ class ImportJobRepository:
             job.message = message
         job.updated_at = utc_now()
 
-    def mark_succeeded(self, job: ImportJob, *, result_summary: dict[str, Any], message: str) -> None:
+    def mark_succeeded(
+        self, job: ImportJob, *, result_summary: dict[str, Any], message: str
+    ) -> None:
         job.status = "succeeded"
         job.processed_rows = job.total_rows
         job.succeeded_rows = job.total_rows

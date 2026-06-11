@@ -63,7 +63,9 @@ def _set_existing_column_comments() -> None:
     _set_column_comment("scene_map_data_source", "project_id", sa.Integer(), "关联项目ID")
     _set_column_comment("scene_map_data_source", "source_type", sa.String(length=32), "数据源类型")
     _set_column_comment("scene_map_data_source", "source_name", sa.String(length=120), "数据源名称")
-    _set_column_comment("scene_map_data_source", "source_table", sa.String(length=160), "外部数据源表名")
+    _set_column_comment(
+        "scene_map_data_source", "source_table", sa.String(length=160), "外部数据源表名"
+    )
     _set_column_comment("scene_map_data_source", "description", sa.Text(), "数据源表描述")
     _set_column_comment("scene_map_data_source", "is_deleted", sa.Boolean(), "软删除标识")
     _set_column_comment("scene_map_data_source", "created_at", sa.DateTime(), "创建时间")
@@ -82,7 +84,9 @@ def _set_existing_column_comments() -> None:
         sa.String(length=120),
         "外部数据源字段名",
     )
-    _set_column_comment("scene_map_project_display_field", "field_type", sa.String(length=64), "字段类型")
+    _set_column_comment(
+        "scene_map_project_display_field", "field_type", sa.String(length=64), "字段类型"
+    )
     _set_column_comment(
         "scene_map_project_display_field",
         "display_alias",
@@ -95,7 +99,9 @@ def _set_existing_column_comments() -> None:
     _set_column_comment("scene_map_project_display_field", "updated_at", sa.DateTime(), "更新时间")
 
     _set_column_comment("scene_map_annotation_item", "project_id", sa.Integer(), "关联项目ID")
-    _set_column_comment("scene_map_annotation_item", "data_source_id", sa.Integer(), "关联数据源配置ID")
+    _set_column_comment(
+        "scene_map_annotation_item", "data_source_id", sa.Integer(), "关联数据源配置ID"
+    )
     _set_column_comment(
         "scene_map_annotation_item",
         "source_field_name",
@@ -133,9 +139,15 @@ def _set_existing_column_comments() -> None:
         "标注结果编码",
     )
     _set_column_comment("scene_map_annotation_result_option", "sort_order", sa.Integer(), "排序号")
-    _set_column_comment("scene_map_annotation_result_option", "is_deleted", sa.Boolean(), "软删除标识")
-    _set_column_comment("scene_map_annotation_result_option", "created_at", sa.DateTime(), "创建时间")
-    _set_column_comment("scene_map_annotation_result_option", "updated_at", sa.DateTime(), "更新时间")
+    _set_column_comment(
+        "scene_map_annotation_result_option", "is_deleted", sa.Boolean(), "软删除标识"
+    )
+    _set_column_comment(
+        "scene_map_annotation_result_option", "created_at", sa.DateTime(), "创建时间"
+    )
+    _set_column_comment(
+        "scene_map_annotation_result_option", "updated_at", sa.DateTime(), "更新时间"
+    )
 
 
 def upgrade() -> None:
@@ -144,10 +156,16 @@ def upgrade() -> None:
         sa.Column("id", sa.Integer(), autoincrement=True, nullable=False, comment="主键ID"),
         sa.Column("project_id", sa.Integer(), nullable=False, comment="关联项目ID"),
         sa.Column("data_source_id", sa.Integer(), nullable=False, comment="关联数据源配置ID"),
-        sa.Column("source_field_name", sa.String(length=120), nullable=False, comment="外部数据源字段名"),
+        sa.Column(
+            "source_field_name", sa.String(length=120), nullable=False, comment="外部数据源字段名"
+        ),
         sa.Column("field_type", sa.String(length=64), nullable=False, comment="字段类型"),
-        sa.Column("default_label", sa.String(length=120), nullable=False, comment="字段默认展示别名"),
-        sa.Column("source_comment", sa.String(length=500), nullable=False, comment="外部字段原始描述"),
+        sa.Column(
+            "default_label", sa.String(length=120), nullable=False, comment="字段默认展示别名"
+        ),
+        sa.Column(
+            "source_comment", sa.String(length=500), nullable=False, comment="外部字段原始描述"
+        ),
         sa.Column("sort_order", sa.Integer(), nullable=False, comment="外部字段顺序"),
         sa.Column("is_deleted", sa.Boolean(), nullable=False, comment="软删除标识"),
         sa.Column("created_at", sa.DateTime(), nullable=False, comment="创建时间"),

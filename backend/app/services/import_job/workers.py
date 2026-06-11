@@ -11,6 +11,7 @@ from app.db import SessionLocal
 from app.domains.enums import ImportJobStatus, ImportJobType
 from app.models.imports import ImportJob
 from app.repositories.import_jobs import ImportJobRepository
+from app.services.import_job.details import import_type_label
 from app.schemas.scene_categories import SceneCategoryImportRow
 from app.schemas.standard_rules import StandardRuleImportRow
 from app.services.import_job.preparation import prepare_file, prepare_rows
@@ -34,9 +35,13 @@ from app.services.import_job.types import (
 from app.services.platform.audit_logs import AuditLogService, AuditRequestContext
 from app.services.project import ProjectActor
 from app.services.scene_category import SceneCategoryService
-from app.services.scene_category.import_columns import IMPORT_HEADER_BY_FIELD as SCENE_IMPORT_HEADER_BY_FIELD
+from app.services.scene_category.import_columns import (
+    IMPORT_HEADER_BY_FIELD as SCENE_IMPORT_HEADER_BY_FIELD,
+)
 from app.services.standard_rule import StandardRuleService
-from app.services.standard_rule.import_columns import IMPORT_HEADER_BY_FIELD as RULE_IMPORT_HEADER_BY_FIELD
+from app.services.standard_rule.import_columns import (
+    IMPORT_HEADER_BY_FIELD as RULE_IMPORT_HEADER_BY_FIELD,
+)
 
 
 WRITE_CONTROL_CHECK_INTERVAL_SECONDS = 0.5
@@ -83,6 +88,18 @@ def run_import_validation_worker(
     filename: str,
     rows: list[dict] | None,
 ) -> None:
+    started_at = monotonic()
+    base_log = _import_log(
+        action="validate_import",
+        job_code=job_code,
+        import_type=import_type,
+        project_id=project_id,
+        actor=actor,
+        input_mode="rows" if rows is not None else "file",
+        filename=filename,
+        supplied_row_count=len(rows) if rows is not None else None,
+    )
+    base_log.info("导入校验任务开始")
     try:
         with SessionLocal() as db:
             try:
@@ -107,17 +124,43 @@ def run_import_validation_worker(
                     )
                 raise_if_validation_cancel_requested(job_code)
                 mark_validation_finished(job_code, actor=actor, prepared=prepared)
+                summary = prepared.result.get("summary", {})
+                valid = bool(prepared.result.get("valid"))
+                completion_log = base_log.bind(
+                    result="success" if valid else "validation_rejected",
+                    duration_ms=_duration_ms(started_at),
+                    total_rows=summary.get("total", 0),
+                    valid_rows=summary.get("valid", 0),
+                    error_count=len(prepared.result.get("errors", [])),
+                    warning_count=len(prepared.result.get("warnings", [])),
+                )
+                if valid:
+                    completion_log.success("导入校验任务完成")
+                else:
+                    completion_log.warning("导入校验未通过")
             except ImportJobValidationCancelled:
                 db.rollback()
                 mark_job_cancelled(job_code, message="导入校验已取消")
+                base_log.bind(
+                    result="cancelled",
+                    duration_ms=_duration_ms(started_at),
+                ).info("导入校验任务已取消")
             except SceneMapError as exc:
                 db.rollback()
                 mark_validation_error(job_code, exc.message)
+                base_log.bind(
+                    result="failed",
+                    duration_ms=_duration_ms(started_at),
+                    error_code=exc.code,
+                    error_message=exc.message,
+                ).warning("导入校验任务业务失败")
             except Exception as exc:
                 db.rollback()
-                logger.bind(job_code=job_code, exception_type=type(exc).__name__).exception(
-                    "import validation worker failed"
-                )
+                base_log.bind(
+                    result="exception",
+                    duration_ms=_duration_ms(started_at),
+                    exception_type=type(exc).__name__,
+                ).exception("导入校验任务系统异常")
                 mark_validation_error(job_code, "导入校验异常，请稍后重试")
     finally:
         discard_running_job(job_code)
@@ -128,13 +171,32 @@ def run_import_job_worker(
     actor: ProjectActor,
     request_context: AuditRequestContext | None,
 ) -> None:
+    started_at = monotonic()
     try:
         with SessionLocal() as db:
             repo = ImportJobRepository(db)
             job = repo.get_by_code(job_code)
             if job is None:
+                logger.bind(
+                    component="import_job",
+                    action="write_import",
+                    result="skipped",
+                    job_code=job_code,
+                    skipped_reason="job_not_found",
+                ).warning("导入写入任务跳过：任务不存在")
                 return
             rows = load_job_rows(repo, job)
+            base_log = _import_log(
+                action="write_import",
+                job_code=job_code,
+                import_type=job.import_type,
+                project_id=job.project_id,
+                actor=actor,
+                request_context=request_context,
+                total_rows=len(rows),
+                source_filename=job.source_filename,
+            )
+            base_log.info("导入写入任务开始")
             try:
                 control_checker = WriteControlChecker(job_code, total_rows=len(rows))
                 result = commit_job_rows(
@@ -148,25 +210,58 @@ def run_import_job_worker(
                 )
                 control_checker.force_check()
                 mark_job_succeeded(job_code, result)
+                base_log.bind(
+                    result="success",
+                    duration_ms=_duration_ms(started_at),
+                    processed_rows=len(rows),
+                    result_summary=result,
+                ).success("导入写入任务完成")
             except ImportJobCancelled:
                 db.rollback()
                 mark_job_cancelled(job_code)
+                base_log.bind(
+                    result="cancelled",
+                    duration_ms=_duration_ms(started_at),
+                    processed_rows=job.processed_rows,
+                ).info("导入写入任务已取消")
             except ImportJobPaused:
                 db.rollback()
                 mark_job_paused(job_code, actor)
+                base_log.bind(
+                    result="paused",
+                    duration_ms=_duration_ms(started_at),
+                    processed_rows=job.processed_rows,
+                ).info("导入写入任务已中断")
             except ImportJobResetRequested:
                 db.rollback()
                 mark_job_validated(job_code, actor)
+                base_log.bind(
+                    result="reset",
+                    duration_ms=_duration_ms(started_at),
+                    processed_rows=job.processed_rows,
+                ).info("导入写入任务已回退到待写入")
             except SceneMapError as exc:
                 db.rollback()
                 mark_job_failed_retryable(job_code, exc)
                 record_import_failure_audit(job_code, job, actor, request_context, exc)
+                base_log.bind(
+                    result="failed",
+                    duration_ms=_duration_ms(started_at),
+                    processed_rows=job.processed_rows,
+                    error_code=exc.code,
+                    error_message=exc.message,
+                ).warning("导入写入任务业务失败")
             except Exception as exc:
                 db.rollback()
-                logger.bind(job_code=job_code, exception_type=type(exc).__name__).exception(
-                    "import job worker failed"
+                base_log.bind(
+                    result="exception",
+                    duration_ms=_duration_ms(started_at),
+                    processed_rows=job.processed_rows,
+                    exception_type=type(exc).__name__,
+                ).exception("导入写入任务系统异常")
+                error = SceneMapError(
+                    "INTERNAL_ERROR", "导入任务写入失败，请稍后重试", status_code=500
                 )
-                error = SceneMapError("INTERNAL_ERROR", "导入任务写入失败，请稍后重试", status_code=500)
                 mark_job_failed_retryable(job_code, error)
                 record_import_failure_audit(job_code, job, actor, request_context, error)
     finally:
@@ -328,6 +423,34 @@ def record_import_failure_audit(
             error_message=exc.message,
         )
         db.commit()
+
+
+def _import_log(
+    *,
+    action: str,
+    job_code: str,
+    import_type: str,
+    project_id: int,
+    actor: ProjectActor,
+    request_context: AuditRequestContext | None = None,
+    **extra,
+):
+    return logger.bind(
+        component="import_job",
+        action=action,
+        job_code=job_code,
+        import_type=import_type,
+        import_type_label=import_type_label(import_type),
+        project_id=project_id,
+        actor_id=actor.user_id,
+        actor_name=actor.display_name,
+        request_id=(request_context.request_id if request_context else ""),
+        **extra,
+    )
+
+
+def _duration_ms(started_at: float) -> float:
+    return round((monotonic() - started_at) * 1000, 2)
 
 
 __all__ = [

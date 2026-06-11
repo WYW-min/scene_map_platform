@@ -45,12 +45,19 @@ def test_annotation_batch_task_lifecycle_and_overview_metrics() -> None:
     assert count_resp.status_code == 200
     assert count_resp.json()["data"]["count"] == 5
     with SessionLocal() as db:
-        assert db.scalar(
-            select(func.count()).select_from(AnnotationBatch).where(AnnotationBatch.project_id == project["id"])
-        ) == 0
+        assert (
+            db.scalar(
+                select(func.count())
+                .select_from(AnnotationBatch)
+                .where(AnnotationBatch.project_id == project["id"])
+            )
+            == 0
+        )
 
     batch = create_batch(admin, project["id"], limit_count=4)
-    assert re.fullmatch(rf"{re.escape(project['project_code'])}\.BATCH-\d{{8}}-\d{{4,}}", batch["batch_code"])
+    assert re.fullmatch(
+        rf"{re.escape(project['project_code'])}\.BATCH-\d{{8}}-\d{{4,}}", batch["batch_code"]
+    )
     assert batch["status"] == "unpublished"
     assert batch["task_total"] == 4
     assert batch["my_task_total"] == 4
@@ -77,7 +84,9 @@ def test_annotation_batch_task_lifecycle_and_overview_metrics() -> None:
         }
     ]
 
-    task_resp = admin.get(f"/api/v1/annotation/batches/{batch['id']}/tasks", params={"page_size": 50})
+    task_resp = admin.get(
+        f"/api/v1/annotation/batches/{batch['id']}/tasks", params={"page_size": 50}
+    )
     assert task_resp.status_code == 200
     task_payload = task_resp.json()["data"]
     assert [field["source_field_name"] for field in task_payload["display_fields"]] == [
@@ -91,7 +100,10 @@ def test_annotation_batch_task_lifecycle_and_overview_metrics() -> None:
         f"{batch['batch_code']}.TASK-{tasks[index]['task_code'].split('.TASK-')[1].split('-')[0]}-{str(index + 1).zfill(4)}"
         for index in range(4)
     ]
-    assert all(re.fullmatch(rf"{re.escape(batch['batch_code'])}\.TASK-\d{{8}}-\d{{4,}}", task["task_code"]) for task in tasks)
+    assert all(
+        re.fullmatch(rf"{re.escape(batch['batch_code'])}\.TASK-\d{{8}}-\d{{4,}}", task["task_code"])
+        for task in tasks
+    )
     assert {task["current_handler_id"] for task in tasks} == {"mock-user-admin"}
     assert {task["status"] for task in tasks} == {"unannotated"}
 
@@ -214,7 +226,9 @@ def test_annotation_batch_task_lifecycle_and_overview_metrics() -> None:
     assert publish_resp.json()["data"]["explicit_assigned_count"] == 2
     assert publish_resp.json()["data"]["default_assigned_count"] == 2
     assert publish_resp.json()["data"]["remaining_count"] == 0
-    operator_summary_resp = operator.get(f"/api/v1/annotation/batches/{batch['id']}/assignment-summary")
+    operator_summary_resp = operator.get(
+        f"/api/v1/annotation/batches/{batch['id']}/assignment-summary"
+    )
     assert operator_summary_resp.status_code == 200
     operator_summary = operator_summary_resp.json()["data"]
     assert operator_summary["task_total"] == 4
@@ -224,7 +238,9 @@ def test_annotation_batch_task_lifecycle_and_overview_metrics() -> None:
     assert operator_summary["items"][0]["handler_id"] == "mock-user-operator"
 
     published_tasks = list_tasks(admin, batch["id"])
-    transfer_target = next(task for task in published_tasks if task["current_handler_id"] == "mock-user-admin")
+    transfer_target = next(
+        task for task in published_tasks if task["current_handler_id"] == "mock-user-admin"
+    )
     transfer_resp = admin.post(
         f"/api/v1/annotation/tasks/{transfer_target['id']}/transfer",
         json={
@@ -246,7 +262,10 @@ def test_annotation_batch_task_lifecycle_and_overview_metrics() -> None:
             "target_user_name": "通用角色用户",
             "tasks": [
                 {"task_id": transfer_target["id"], "task_version": transfer_target["task_version"]},
-                {"task_id": published_tasks[0]["id"], "task_version": published_tasks[0]["task_version"]},
+                {
+                    "task_id": published_tasks[0]["id"],
+                    "task_version": published_tasks[0]["task_version"],
+                },
             ],
         },
     )
@@ -269,7 +288,10 @@ def test_annotation_batch_task_lifecycle_and_overview_metrics() -> None:
 
     complete_resp = admin.post(f"/api/v1/annotation/batches/{batch['id']}/complete-annotation")
     assert complete_resp.status_code == 200
-    assert complete_resp.json()["data"] == {"batch_completed": True, "status": "annotation_completed"}
+    assert complete_resp.json()["data"] == {
+        "batch_completed": True,
+        "status": "annotation_completed",
+    }
 
     overview_resp = admin.get("/api/v1/annotation/overview", params={"project_id": project["id"]})
     assert overview_resp.status_code == 200
@@ -309,7 +331,10 @@ def test_annotation_batch_task_lifecycle_and_overview_metrics() -> None:
     item_accuracy = overview_data["annotation_item_accuracy_by_batch"]
     assert len(item_accuracy) == 1
     assert item_accuracy[0]["batch_id"] == batch["id"]
-    assert {item["item_label"] for item in item_accuracy[0]["items"]} == {"场景预测结果", "用途预测结果"}
+    assert {item["item_label"] for item in item_accuracy[0]["items"]} == {
+        "场景预测结果",
+        "用途预测结果",
+    }
     assert {item["accuracy"] for item in item_accuracy[0]["items"]} == {50}
     assert overview_data["my_metrics"]["assigned_tasks"] == 1
     assert overview_data["my_metrics"]["annotated_tasks"] == 1
@@ -321,14 +346,22 @@ def test_annotation_batch_task_lifecycle_and_overview_metrics() -> None:
     assert overview_data["my_task_batches"][0]["annotated_count"] == 1
 
     with SessionLocal() as db:
-        assert db.scalar(
-            select(func.count()).select_from(AnnotationTaskResult).where(AnnotationTaskResult.batch_id == batch["id"])
-        ) == 8
-        assert db.scalar(
-            select(func.count())
-            .select_from(AnnotationTaskAssignment)
-            .where(AnnotationTaskAssignment.batch_id == batch["id"])
-        ) >= 3
+        assert (
+            db.scalar(
+                select(func.count())
+                .select_from(AnnotationTaskResult)
+                .where(AnnotationTaskResult.batch_id == batch["id"])
+            )
+            == 8
+        )
+        assert (
+            db.scalar(
+                select(func.count())
+                .select_from(AnnotationTaskAssignment)
+                .where(AnnotationTaskAssignment.batch_id == batch["id"])
+            )
+            >= 3
+        )
 
 
 def test_annotation_overview_uses_default_display_config_when_project_config_missing() -> None:
@@ -344,8 +377,16 @@ def test_annotation_overview_uses_default_display_config_when_project_config_mis
     project = create_resp.json()["data"]
 
     with SessionLocal() as db:
-        db.execute(delete(ProjectCoverageCondition).where(ProjectCoverageCondition.project_id == project["id"]))
-        db.execute(delete(ProjectDataDisplayConfig).where(ProjectDataDisplayConfig.project_id == project["id"]))
+        db.execute(
+            delete(ProjectCoverageCondition).where(
+                ProjectCoverageCondition.project_id == project["id"]
+            )
+        )
+        db.execute(
+            delete(ProjectDataDisplayConfig).where(
+                ProjectDataDisplayConfig.project_id == project["id"]
+            )
+        )
         db.commit()
 
     overview_resp = admin.get("/api/v1/annotation/overview", params={"project_id": project["id"]})
@@ -472,7 +513,9 @@ def test_annotation_publish_preview_and_multi_assignment_plan() -> None:
         ]
     }
 
-    preview_resp = admin.post(f"/api/v1/annotation/batches/{batch['id']}/assignment-preview", json=payload)
+    preview_resp = admin.post(
+        f"/api/v1/annotation/batches/{batch['id']}/assignment-preview", json=payload
+    )
 
     assert preview_resp.status_code == 200
     preview = preview_resp.json()["data"]
@@ -507,7 +550,9 @@ def test_annotation_publish_preview_and_multi_assignment_plan() -> None:
         params={"page_size": 50, "scope": "mine"},
     )
     assert admin_mine_resp.status_code == 200
-    assert {task["current_handler_id"] for task in admin_mine_resp.json()["data"]["items"]} == {"mock-user-admin"}
+    assert {task["current_handler_id"] for task in admin_mine_resp.json()["data"]["items"]} == {
+        "mock-user-admin"
+    }
     assert admin_mine_resp.json()["data"]["total"] == 3
     operator_all_resp = logged_in_client("operator").get(
         f"/api/v1/annotation/batches/{batch['id']}/tasks",

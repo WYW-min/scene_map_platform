@@ -22,9 +22,7 @@ def parse_duration_seconds(value: str | int, *, field_name: str = "duration") ->
     raw = str(value or "").strip()
     matched = _DURATION_PATTERN.match(raw)
     if matched is None:
-        raise ValueError(
-            f"{field_name} 格式不正确：{value}，请使用 30S、10M、1H、7D、2W、1m 或 1Y"
-        )
+        raise ValueError(f"{field_name} 格式不正确：{value}，请使用 30S、10M、1H、7D、2W、1m 或 1Y")
     return int(matched.group("number")) * _UNIT_SECONDS[matched.group("unit")]
 
 

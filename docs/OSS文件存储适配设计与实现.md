@@ -84,7 +84,7 @@ object_key = scene-category/2026/06/09/xxx.png
 ```yaml
 file_storage:
   provider: oss
-  max_size: "10M"
+  upload_max_size: "10M"
   local:
     root: local_storage/object-storage
   oss:
@@ -92,7 +92,7 @@ file_storage:
     endpoint: oss-cn-xxx.aliyuncs.com
     access_key_id: "***"
     access_key_secret: "***"
-    connect_timeout_seconds: 5
+    connect_timeout: "5S"
 ```
 
 本地配置链路仍然是：

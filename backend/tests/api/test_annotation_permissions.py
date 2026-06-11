@@ -18,11 +18,18 @@ def test_annotation_api_permissions() -> None:
     batch = create_batch(admin, project["id"], limit_count=1)
 
     general = logged_in_client("general")
-    assert general.get("/api/v1/annotation/batches", params={"project_id": project["id"]}).status_code == 200
-    forbidden_complete = general.post(f"/api/v1/annotation/batches/{batch['id']}/complete-annotation")
+    assert (
+        general.get("/api/v1/annotation/batches", params={"project_id": project["id"]}).status_code
+        == 200
+    )
+    forbidden_complete = general.post(
+        f"/api/v1/annotation/batches/{batch['id']}/complete-annotation"
+    )
     assert forbidden_complete.status_code == 403
     assert forbidden_complete.json()["code"] == "FORBIDDEN"
-    forbidden_assignment_complete = general.post(f"/api/v1/annotation/batches/{batch['id']}/complete-assignment")
+    forbidden_assignment_complete = general.post(
+        f"/api/v1/annotation/batches/{batch['id']}/complete-assignment"
+    )
     assert forbidden_assignment_complete.status_code == 403
     assert forbidden_assignment_complete.json()["message"] == "当前用户没有分配的标注任务"
     forbidden_create = general.post(

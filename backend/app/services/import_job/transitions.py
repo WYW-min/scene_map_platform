@@ -9,7 +9,9 @@ from app.services.import_job.types import PreparedImportRows
 from app.services.project import ProjectActor
 
 
-def mark_validation_finished(job_code: str, *, actor: ProjectActor, prepared: PreparedImportRows) -> None:
+def mark_validation_finished(
+    job_code: str, *, actor: ProjectActor, prepared: PreparedImportRows
+) -> None:
     with SessionLocal() as db:
         repo = ImportJobRepository(db)
         job = repo.get_by_code(job_code)

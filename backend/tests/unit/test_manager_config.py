@@ -9,6 +9,7 @@ ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / "scripts"))
 
 from manager import config as manager_config  # noqa: E402
+from manager.runtime import service_runtime  # noqa: E402
 
 
 def test_secret_map_uses_configured_source_without_target_fallback(
@@ -34,7 +35,7 @@ def test_secret_map_uses_configured_source_without_target_fallback(
                 },
             },
             "datasource": {
-                "default": "ck_local",
+                "default_connection": "ck_local",
                 "connections": {
                     "ck_local": {
                         "provider": "clickhouse",
@@ -83,6 +84,72 @@ def test_secret_map_defaults_to_target_name_when_source_is_missing(
     values = manager_config._secret_map(cfg)
 
     assert values["SCENE_MAP_MYSQL_USER"] == "standard-mysql-user"
+
+
+def test_local_test_auth_account_env_uses_configured_sources(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(
+        manager_config,
+        "_local_secret_env",
+        lambda: {
+            "GENERAL_USER_ENV": "general-user",
+            "GENERAL_PASS_ENV": "general-password",
+            "ADMIN_USER_ENV": "admin-user-from-env-file",
+        },
+    )
+    monkeypatch.setenv("ADMIN_USER_ENV", "admin-user-from-shell")
+    cfg = {
+        "local": {
+            "test": {
+                "auth": {
+                    "unified": {
+                        "enabled": True,
+                        "accounts": {
+                            "general": {
+                                "username_env": "GENERAL_USER_ENV",
+                                "password_env": "GENERAL_PASS_ENV",
+                            },
+                            "admin": {
+                                "username_env": "ADMIN_USER_ENV",
+                                "password_env": "ADMIN_PASS_ENV",
+                            },
+                        },
+                    }
+                }
+            }
+        }
+    }
+
+    values = manager_config.local_test_auth_account_env(cfg)
+
+    assert values == {
+        "SCENE_MAP_AUTH_TEST_GENERAL_USERNAME": "general-user",
+        "SCENE_MAP_AUTH_TEST_GENERAL_PASSWORD": "general-password",
+        "SCENE_MAP_AUTH_TEST_ADMIN_USERNAME": "admin-user-from-shell",
+    }
+
+
+def test_local_test_auth_account_env_returns_empty_when_disabled() -> None:
+    cfg = {
+        "local": {
+            "test": {
+                "auth": {
+                    "unified": {
+                        "enabled": False,
+                        "accounts": {
+                            "general": {
+                                "username_env": "GENERAL_USER_ENV",
+                                "password_env": "GENERAL_PASS_ENV",
+                            },
+                        },
+                    }
+                }
+            }
+        }
+    }
+
+    assert manager_config.local_test_auth_account_env(cfg) == {}
 
 
 def test_nacos_bootstrap_uses_configured_source_without_target_fallback(
@@ -141,23 +208,24 @@ def test_backend_config_payload_renders_import_job_item_cleanup(
             },
             "file_storage": {
                 "provider": "local",
+                "upload_max_size": "10M",
                 "local": {"root": "local_storage/object-storage-test"},
                 "oss": {
                     "root": "scene-map-nonprod/fat",
                     "endpoint": "oss-cn-test.aliyuncs.com",
                     "access_key_id_env": "OSS_AK",
                     "access_key_secret_env": "OSS_SK",
-                    "connect_timeout_seconds": 7,
+                    "connect_timeout": "7S",
                 },
             },
             "file_asset_cleanup": {
                 "enabled": False,
                 "scan_interval": "2H",
-                "unreferenced_retain": "2W",
+                "unreferenced_retention": "2W",
                 "batch_limit": 12,
             },
             "datasource": {
-                "default": "static_local",
+                "default_connection": "static_local",
                 "connections": {
                     "static_local": {
                         "display_name": "本地静态数据源",
@@ -172,18 +240,27 @@ def test_backend_config_payload_renders_import_job_item_cleanup(
                         "port": 8123,
                         "username_env": "CK_USER_ALIAS",
                         "password_env": "CK_PASS_ALIAS",
-                        "request_timeout_seconds": 5,
+                        "request_timeout": "5S",
                     },
                 },
             },
-            "dependency_health": {},
-            "runtime_instance": {},
+            "dependency_health": {
+                "check_interval": "1M",
+                "initial_delay": "5S",
+                "check_timeout": "3S",
+                "success_log_interval": "30M",
+                "failure_log_interval": "5M",
+            },
+            "runtime_instance": {
+                "db_log_enabled": True,
+                "heartbeat_interval": "30S",
+                "stale_after": "90S",
+            },
             "import_job_item_cleanup": {
                 "enabled": False,
-                "interval_seconds": 12,
-                "retain_days": 3,
-                "batch_job_limit": 4,
-                "item_count_threshold": 500,
+                "scan_interval": "12S",
+                "finished_item_retention": "3D",
+                "job_batch_limit": 4,
             },
             "annotation_sampling": {},
             "auth": {
@@ -205,13 +282,12 @@ def test_backend_config_payload_renders_import_job_item_cleanup(
 
     assert payload["import_job_item_cleanup"] == {
         "enabled": False,
-        "interval_seconds": 12,
-        "retain_days": 3,
-        "batch_job_limit": 4,
-        "item_count_threshold": 500,
+        "scan_interval": "12S",
+        "finished_item_retention": "3D",
+        "job_batch_limit": 4,
     }
     assert "[import_job_item_cleanup]" in rendered
-    assert "item_count_threshold = 500" in rendered
+    assert 'finished_item_retention = "3D"' in rendered
     assert payload["database"] == {
         "provider": "sqlite",
         "mysql": {
@@ -225,24 +301,24 @@ def test_backend_config_payload_renders_import_job_item_cleanup(
     }
     assert payload["file_storage"] == {
         "provider": "local",
-        "max_size": "10M",
+        "upload_max_size": "10M",
         "local": {"root": "local_storage/object-storage-test"},
         "oss": {
             "root": "scene-map-nonprod/fat",
             "endpoint": "oss-cn-test.aliyuncs.com",
             "access_key_id": "",
             "access_key_secret": "",
-            "connect_timeout_seconds": 7.0,
+            "connect_timeout": "7S",
         },
     }
     assert payload["file_asset_cleanup"] == {
         "enabled": False,
         "scan_interval": "2H",
-        "unreferenced_retain": "2W",
+        "unreferenced_retention": "2W",
         "batch_limit": 12,
     }
     assert payload["datasource"] == {
-        "default": "static_local",
+        "default_connection": "static_local",
         "connections": {
             "static_local": {
                 "display_name": "本地静态数据源",
@@ -257,34 +333,36 @@ def test_backend_config_payload_renders_import_job_item_cleanup(
                 "root": "scene_map_platform_adapter",
                 "host": "127.0.0.1",
                 "port": 8123,
-                "request_timeout_seconds": 5,
+                "request_timeout": "5S",
                 "user": "",
                 "password": "",
             },
         },
     }
+    assert payload["dependency_health"]["check_timeout"] == "3S"
     assert payload["auth"]["unified"]["base_url"] == "https://passport.example.com"
     assert "[database]" in rendered
-    assert "provider = \"sqlite\"" in rendered
+    assert 'provider = "sqlite"' in rendered
     assert "[database.mysql]" in rendered
     assert "[database.sqlite]" in rendered
-    assert "path = \"local_storage/database/test.db\"" in rendered
+    assert 'path = "local_storage/database/test.db"' in rendered
     assert "[file_storage]" in rendered
-    assert "provider = \"local\"" in rendered
-    assert "max_size = \"10M\"" in rendered
+    assert 'provider = "local"' in rendered
+    assert 'upload_max_size = "10M"' in rendered
     assert "[file_storage.local]" in rendered
-    assert "root = \"local_storage/object-storage-test\"" in rendered
+    assert 'root = "local_storage/object-storage-test"' in rendered
     assert "[file_storage.oss]" in rendered
-    assert "endpoint = \"oss-cn-test.aliyuncs.com\"" in rendered
-    assert "connect_timeout_seconds = 7.0" in rendered
+    assert 'endpoint = "oss-cn-test.aliyuncs.com"' in rendered
+    assert 'connect_timeout = "7S"' in rendered
     assert "[file_asset_cleanup]" in rendered
-    assert "scan_interval = \"2H\"" in rendered
-    assert "unreferenced_retain = \"2W\"" in rendered
+    assert 'scan_interval = "2H"' in rendered
+    assert 'unreferenced_retention = "2W"' in rendered
     assert "[datasource]" in rendered
-    assert "default = \"static_local\"" in rendered
+    assert 'default_connection = "static_local"' in rendered
     assert "[datasource.connections.ck_local]" in rendered
+    assert 'check_timeout = "3S"' in rendered
     assert "[auth.unified]" in rendered
-    assert "[auth.unified.test]" in rendered
+    assert "[auth.unified.test]" not in rendered
 
 
 def test_nginx_client_max_body_size_follows_file_storage_size() -> None:
@@ -292,3 +370,31 @@ def test_nginx_client_max_body_size_follows_file_storage_size() -> None:
     assert manager_config._nginx_client_max_body_size("10MB") == "10m"
     assert manager_config._nginx_client_max_body_size("1024K") == "1024k"
     assert manager_config._nginx_client_max_body_size("1048576B") == "1048576"
+
+
+def test_docker_generated_upstreams_use_compose_service_names() -> None:
+    assert service_runtime._expected_docker_upstreams() == {
+        "BACKEND_UPSTREAM": "backend:8000",
+        "FRONTEND_UPSTREAM": "frontend:8080",
+    }
+
+
+def test_no_generate_docker_rejects_hot_reload_upstreams(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    env_path = tmp_path / "docker.env"
+    env_path.write_text(
+        "\n".join(
+            [
+                "BACKEND_UPSTREAM=host.docker.internal:8000",
+                "FRONTEND_UPSTREAM=host.docker.internal:5173",
+            ]
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(manager_config, "docker_env_path", lambda: env_path)
+
+    with pytest.raises(SystemExit, match="不能复用本地热更新模式"):
+        service_runtime._ensure_docker_generated_upstreams()

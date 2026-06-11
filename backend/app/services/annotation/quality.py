@@ -193,7 +193,7 @@ class AnnotationQualityService:
             raise SceneMapError("INVALID_STATE", "仅标注完成批次可质检打回")
         batch.status = AnnotationBatchStatus.REJECTED.value
         batch.completed_at = None
-        remark = (payload.reason.strip() or payload.remark.strip())
+        remark = payload.reason.strip() or payload.remark.strip()
         self._record_quality_snapshot(
             batch,
             reviews=payload.reviews,

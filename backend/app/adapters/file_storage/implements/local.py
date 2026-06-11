@@ -67,6 +67,7 @@ class LocalFileStorageProvider(FileStorageProvider):
     def _object_path(self, object_key: str) -> Path:
         return self.root / object_key
 
+
 def _is_container_runtime() -> bool:
     if Path("/.dockerenv").exists():
         return True

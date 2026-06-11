@@ -24,7 +24,9 @@ class BusinessCodeSpec:
 
 PROJECT_CODE_SPEC = BusinessCodeSpec(BusinessCodeScope.PROJECT, "PRJ")
 SCENE_PRIMARY_CODE_SPEC = BusinessCodeSpec(BusinessCodeScope.SCENE_CATEGORY_PRIMARY, "SCN1", True)
-SCENE_SECONDARY_CODE_SPEC = BusinessCodeSpec(BusinessCodeScope.SCENE_CATEGORY_SECONDARY, "SCN2", True)
+SCENE_SECONDARY_CODE_SPEC = BusinessCodeSpec(
+    BusinessCodeScope.SCENE_CATEGORY_SECONDARY, "SCN2", True
+)
 SCENE_TERTIARY_CODE_SPEC = BusinessCodeSpec(BusinessCodeScope.SCENE_CATEGORY_TERTIARY, "SCN3", True)
 STANDARD_RULE_CODE_SPEC = BusinessCodeSpec(BusinessCodeScope.STANDARD_RULE, "RULE", True)
 ANNOTATION_BATCH_CODE_SPEC = BusinessCodeSpec(BusinessCodeScope.ANNOTATION_BATCH, "BATCH", True)

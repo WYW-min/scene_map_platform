@@ -126,13 +126,9 @@ IMPORT_COLUMNS = [
 IMPORT_TEMPLATE_HEADERS = [item.header for item in IMPORT_COLUMNS]
 IMPORT_HEADER_BY_FIELD = {item.field: item.header for item in IMPORT_COLUMNS}
 IMPORT_RULE_REQUIRED_HEADERS = [
-    item.header
-    for item in IMPORT_COLUMNS
-    if item.scope == "rule" and item.required == "anchor"
+    item.header for item in IMPORT_COLUMNS if item.scope == "rule" and item.required == "anchor"
 ]
-IMPORT_ALL_ROW_REQUIRED_HEADERS = [
-    item.header for item in IMPORT_COLUMNS if item.required == "all"
-]
+IMPORT_ALL_ROW_REQUIRED_HEADERS = [item.header for item in IMPORT_COLUMNS if item.required == "all"]
 IMPORT_EXAMPLE_ROW = [item.example for item in IMPORT_COLUMNS]
 IMPORT_COLUMN_WIDTHS = [item.width for item in IMPORT_COLUMNS]
 IMPORT_ADDITIONAL_NOTES = [

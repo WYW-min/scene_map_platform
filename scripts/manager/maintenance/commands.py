@@ -63,7 +63,9 @@ def _display_path(path: Path) -> str:
 
 def _should_skip_clear_path(path: Path) -> bool:
     resolved = path.resolve()
-    return any(resolved == item.resolve() or _is_relative_to(resolved, item) for item in SKIP_CLEAR_DIRS)
+    return any(
+        resolved == item.resolve() or _is_relative_to(resolved, item) for item in SKIP_CLEAR_DIRS
+    )
 
 
 def _remove_path(path: Path) -> None:
@@ -116,6 +118,23 @@ def install(target: str) -> None:
         raise SystemExit(f"Unknown install target: {target}")
 
 
+def fmt(target: str = "all") -> None:
+    target = target.strip() or "all"
+    if target not in {"all", "backend", "manager"}:
+        raise SystemExit(f"Unknown fmt target: {target}. Available: all/backend/manager")
+    if target in {"all", "backend"}:
+        _run_ruff_format(ROOT / "backend", ".")
+    if target in {"all", "manager"}:
+        _run_ruff_format(ROOT, "scripts")
+    info(f"fmt completed: target={target}")
+
+
+def _run_ruff_format(cwd: Path, path: str) -> None:
+    run(["uv", "run", "ruff", "check", path, "--fix"], cwd=cwd)
+    run(["uv", "run", "ruff", "format", path], cwd=cwd)
+    run(["uv", "run", "ruff", "check", path], cwd=cwd)
+
+
 def config_check(config_path: str | Path | None = None) -> None:
     resolved_config_path = config.resolve_config_path(config_path)
     cfg = config.load_config(CONFIG_MODE, config_path=resolved_config_path)
@@ -130,7 +149,7 @@ def config_check(config_path: str | Path | None = None) -> None:
         info(f"rendered {path.relative_to(ROOT)}")
     for path in result.rendered_paths:
         info(f"rendered {path.relative_to(ROOT)}")
-    max_size = config.runtime_config(cfg).get("file_storage", {}).get("max_size", "10M")
+    max_size = config.runtime_config(cfg).get("file_storage", {}).get("upload_max_size", "10M")
     info(
         f"warning: 文件上传最大大小配置为 {max_size}；请确认统一网关/Nginx/Ingress "
         "请求体大小限制不小于该值"

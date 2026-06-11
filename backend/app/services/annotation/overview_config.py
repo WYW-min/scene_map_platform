@@ -4,7 +4,11 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.domains.project_display import default_display_modules, infer_positive_result_codes
-from app.models.projects import AnnotationResultOption, ProjectCoverageCondition, ProjectDataDisplayConfig
+from app.models.projects import (
+    AnnotationResultOption,
+    ProjectCoverageCondition,
+    ProjectDataDisplayConfig,
+)
 
 
 def result_options(db: Session, project_id: int) -> list[AnnotationResultOption]:

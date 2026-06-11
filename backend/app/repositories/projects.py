@@ -47,7 +47,9 @@ class ProjectRepository:
             condition = Project.status == status
             stmt = stmt.where(condition)
             count_stmt = count_stmt.where(condition)
-        stmt = stmt.order_by(Project.updated_at.desc(), Project.id.desc()).offset(offset).limit(limit)
+        stmt = (
+            stmt.order_by(Project.updated_at.desc(), Project.id.desc()).offset(offset).limit(limit)
+        )
         return list(self.db.scalars(stmt).all()), int(self.db.scalar(count_stmt) or 0)
 
     def list_enabled_projects(self) -> list[Project]:
@@ -66,7 +68,9 @@ class ProjectRepository:
 
     def get_project_by_name(self, project_name: str) -> Project | None:
         return self.db.scalar(
-            select(Project).where(Project.project_name == project_name, Project.is_deleted.is_(False))
+            select(Project).where(
+                Project.project_name == project_name, Project.is_deleted.is_(False)
+            )
         )
 
     def get_project_by_code(self, project_code: str) -> Project | None:
@@ -91,7 +95,9 @@ class ProjectRepository:
 
     def get_data_source(self, project_id: int) -> DataSource | None:
         return self.db.scalar(
-            select(DataSource).where(DataSource.project_id == project_id, DataSource.is_deleted.is_(False))
+            select(DataSource).where(
+                DataSource.project_id == project_id, DataSource.is_deleted.is_(False)
+            )
         )
 
     def replace_data_source(self, project_id: int, data_source: DataSource) -> DataSource:
@@ -123,7 +129,9 @@ class ProjectRepository:
         return list(
             self.db.scalars(
                 select(AnnotationItem)
-                .where(AnnotationItem.project_id == project_id, AnnotationItem.is_deleted.is_(False))
+                .where(
+                    AnnotationItem.project_id == project_id, AnnotationItem.is_deleted.is_(False)
+                )
                 .order_by(AnnotationItem.sort_order.asc(), AnnotationItem.id.asc())
             ).all()
         )
@@ -196,7 +204,9 @@ class ProjectRepository:
                     DataSourceFieldSnapshot.data_source_id == data_source_id,
                     DataSourceFieldSnapshot.is_deleted.is_(False),
                 )
-                .order_by(DataSourceFieldSnapshot.sort_order.asc(), DataSourceFieldSnapshot.id.asc())
+                .order_by(
+                    DataSourceFieldSnapshot.sort_order.asc(), DataSourceFieldSnapshot.id.asc()
+                )
             ).all()
         )
 

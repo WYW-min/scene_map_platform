@@ -112,4 +112,3 @@ def downgrade() -> None:
         "scm_project_data_source",
         ["source_type", "source_name"],
     )
-

@@ -32,9 +32,6 @@ function authBaseUrl(): string {
 }
 
 function redirectUri(): string {
-  if (process.env.SCENE_MAP_AUTH_TEST_REDIRECT_URI) {
-    return process.env.SCENE_MAP_AUTH_TEST_REDIRECT_URI
-  }
   const publicBaseUrl = process.env.PW_BASE_URL || requiredEnv('APP_PUBLIC_BASE_URL')
   return `${publicBaseUrl.replace(/\/+$/, '')}/api/auth/callback`
 }

@@ -143,7 +143,9 @@ class StandardRuleService:
         base = self._to_list_item(record).model_dump()
         current_items = self._items_for_version(record.current_version)
         versions = [self._to_version_summary(item) for item in self.repo.list_versions(rule_id)]
-        history = [self._to_operation_history(item) for item in self.repo.list_operation_history(rule_id)]
+        history = [
+            self._to_operation_history(item) for item in self.repo.list_operation_history(rule_id)
+        ]
         return StandardRuleDetail(
             **base,
             current_items=current_items,
@@ -159,7 +161,9 @@ class StandardRuleService:
         request_context: AuditRequestContext | None = None,
     ) -> StandardRuleDetail:
         project = self._require_enabled_project(payload.project_id)
-        category_path = self._require_category_path(payload.tertiary_category_id, project_id=project.id)
+        category_path = self._require_category_path(
+            payload.tertiary_category_id, project_id=project.id
+        )
         self._require_category_official(category_path)
         rule_type = normalize_rule_type(payload.rule_type)
         if self.repo.find_rule_by_name(project_id=project.id, rule_name=payload.rule_name):
@@ -230,7 +234,9 @@ class StandardRuleService:
         if payload.project_id != rule.project_id:
             raise SceneMapError("INVALID_PARAM", "标准规则不允许变更所属项目")
         project = self._require_enabled_project(rule.project_id)
-        category_path = self._require_category_path(payload.tertiary_category_id, project_id=project.id)
+        category_path = self._require_category_path(
+            payload.tertiary_category_id, project_id=project.id
+        )
         if payload.tertiary_category_id != rule.tertiary_category_id:
             self._require_category_official(category_path)
         duplicate = self.repo.find_rule_by_name(project_id=project.id, rule_name=payload.rule_name)
@@ -302,7 +308,9 @@ class StandardRuleService:
         ):
             return False
         current_snapshot = current_version.rule_items_snapshot if current_version else []
-        next_snapshot = [item.to_snapshot() for item in sorted(items, key=lambda row: row.sort_order)]
+        next_snapshot = [
+            item.to_snapshot() for item in sorted(items, key=lambda row: row.sort_order)
+        ]
         return current_snapshot == next_snapshot
 
     def publish_rule(
@@ -314,7 +322,10 @@ class StandardRuleService:
     ) -> dict[str, str]:
         record = self._require_rule_flat(rule_id)
         rule = record.rule
-        if rule.status not in (StandardRuleStatus.UNPUBLISHED.value, StandardRuleStatus.OFFLINE.value):
+        if rule.status not in (
+            StandardRuleStatus.UNPUBLISHED.value,
+            StandardRuleStatus.OFFLINE.value,
+        ):
             raise SceneMapError("INVALID_STATE", "仅未发布或已下线规则允许发布")
         if rule.current_version_id is None:
             raise SceneMapError("INVALID_STATE", "标准规则缺少当前版本，不能发布")
@@ -490,7 +501,9 @@ class StandardRuleService:
                 raise SceneMapError("INVALID_PARAM", f"{item_error_prefix}请选择规则项字段")
             field = source_fields.get(source_field_name)
             if field is None:
-                raise SceneMapError("INVALID_PARAM", f"{item_error_prefix}规则项字段不属于当前项目依赖数据源")
+                raise SceneMapError(
+                    "INVALID_PARAM", f"{item_error_prefix}规则项字段不属于当前项目依赖数据源"
+                )
             try:
                 compare_value, compare_value_end = validate_compare_value(
                     field_type=field.field_type,
@@ -515,7 +528,9 @@ class StandardRuleService:
                     status_code=exc.status_code,
                 ) from exc
             if index < len(payload_items) - 1 and not logic_relation:
-                raise SceneMapError("INVALID_PARAM", f"{item_error_prefix}请选择与下一条规则项的连接关系")
+                raise SceneMapError(
+                    "INVALID_PARAM", f"{item_error_prefix}请选择与下一条规则项的连接关系"
+                )
             if index == len(payload_items) - 1:
                 logic_relation = ""
             normalized.append(
@@ -523,7 +538,9 @@ class StandardRuleService:
                     sort_order=item.sort_order,
                     source_field_name=field.source_field_name,
                     field_type=field.field_type,
-                    field_label=(item.field_label or field.default_label or field.source_field_name).strip(),
+                    field_label=(
+                        item.field_label or field.default_label or field.source_field_name
+                    ).strip(),
                     operator=item.operator.strip(),
                     compare_value=compare_value,
                     compare_value_end=compare_value_end,
@@ -580,7 +597,9 @@ class StandardRuleService:
         )
         return version
 
-    def _items_for_version(self, version: StandardRuleVersion | None) -> list[StandardRuleItemSchema]:
+    def _items_for_version(
+        self, version: StandardRuleVersion | None
+    ) -> list[StandardRuleItemSchema]:
         if version is None:
             return []
         return [self._to_item_schema(item) for item in self.repo.list_items(version.id)]
@@ -635,20 +654,28 @@ class StandardRuleService:
             area=record.tertiary.area,
             rule_name=record.rule.rule_name,
             rule_type=record.rule.rule_type,
-            rule_type_label=STANDARD_RULE_TYPE_LABELS.get(record.rule.rule_type, record.rule.rule_type),
+            rule_type_label=STANDARD_RULE_TYPE_LABELS.get(
+                record.rule.rule_type, record.rule.rule_type
+            ),
             status=record.rule.status,
             status_label=STANDARD_RULE_STATUS_LABELS.get(record.rule.status, record.rule.status),
             current_version_id=record.current_version.id if record.current_version else None,
-            current_version_label=record.current_version.version_label if record.current_version else "",
+            current_version_label=record.current_version.version_label
+            if record.current_version
+            else "",
             version_count=record.version_count,
             last_edited_by_id=record.current_version.edited_by_id
             if record.current_version
             else record.rule.updated_by_id,
             last_edited_by=(
-                record.current_version.edited_by if record.current_version else record.rule.updated_by
+                record.current_version.edited_by
+                if record.current_version
+                else record.rule.updated_by
             ),
             last_edited_at=(
-                record.current_version.edited_at if record.current_version else record.rule.updated_at
+                record.current_version.edited_at
+                if record.current_version
+                else record.rule.updated_at
             ),
             item_count=len(items),
             weight_total=sum(item.weight for item in items),
@@ -699,7 +726,9 @@ class StandardRuleService:
             raise SceneMapError("INVALID_STATE", "项目已停用，不允许维护标准规则")
         return project
 
-    def _require_category_path(self, tertiary_category_id: int, *, project_id: int) -> RuleCategoryPathRecord:
+    def _require_category_path(
+        self, tertiary_category_id: int, *, project_id: int
+    ) -> RuleCategoryPathRecord:
         path = self.repo.get_category_path(tertiary_category_id)
         if path is None:
             raise SceneMapError("NOT_FOUND", "三级分类不存在", status_code=404)

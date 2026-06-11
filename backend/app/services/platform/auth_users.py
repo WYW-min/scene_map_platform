@@ -31,9 +31,14 @@ class AuthUserService:
             fallback = self.repo.list_active_users(provider_name)
             if not fallback:
                 raise
-            logger.bind(provider=provider_name, error_code=exc.code).warning(
-                "using auth user snapshot"
-            )
+            logger.bind(
+                component="auth",
+                action="list_application_users",
+                provider=provider_name,
+                result="fallback",
+                error_code=exc.code,
+                fallback_user_count=len(fallback),
+            ).warning("认证中心应用用户列表获取失败，已使用本地用户快照")
             return [self._option_from_snapshot(item) for item in fallback]
 
     def _option_from_mapping(self, item: dict[str, Any]) -> ApplicationUserOption:

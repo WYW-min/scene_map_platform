@@ -119,13 +119,16 @@ class SceneCategoryRepository:
         if created_by:
             stmt = stmt.where(SceneCategoryTertiary.created_by.like(f"%{created_by.strip()}%"))
         total = (
-            self.db.scalar(select(func.count()).select_from(stmt.order_by(None).subquery()))
-            or 0
+            self.db.scalar(select(func.count()).select_from(stmt.order_by(None).subquery())) or 0
         )
-        stmt = stmt.order_by(
-            SceneCategoryTertiary.updated_at.desc(),
-            SceneCategoryTertiary.id.desc(),
-        ).offset(offset).limit(limit)
+        stmt = (
+            stmt.order_by(
+                SceneCategoryTertiary.updated_at.desc(),
+                SceneCategoryTertiary.id.desc(),
+            )
+            .offset(offset)
+            .limit(limit)
+        )
         return [SceneCategoryFlatRecord(*row) for row in self.db.execute(stmt).all()], total
 
     def list_level_1(self, project_id: int) -> list[SceneCategoryPrimary]:
@@ -381,9 +384,7 @@ class SceneCategoryRepository:
         }
         next_file_asset_ids = {item.id for item in file_assets}
         self.db.execute(
-            delete(SceneCategoryImage).where(
-                SceneCategoryImage.tertiary_category_id == level_3_id
-            )
+            delete(SceneCategoryImage).where(SceneCategoryImage.tertiary_category_id == level_3_id)
         )
         for index, file_asset in enumerate(file_assets, start=1):
             self.db.add(
@@ -420,34 +421,49 @@ class SceneCategoryRepository:
         return bool(count)
 
     def _next_primary_sort_order(self, project_id: int) -> int:
-        return int(
-            self.db.scalar(
-                select(func.count()).select_from(SceneCategoryPrimary).where(
-                    SceneCategoryPrimary.project_id == project_id,
-                    SceneCategoryPrimary.is_deleted.is_(False),
+        return (
+            int(
+                self.db.scalar(
+                    select(func.count())
+                    .select_from(SceneCategoryPrimary)
+                    .where(
+                        SceneCategoryPrimary.project_id == project_id,
+                        SceneCategoryPrimary.is_deleted.is_(False),
+                    )
                 )
+                or 0
             )
-            or 0
-        ) + 1
+            + 1
+        )
 
     def _next_secondary_sort_order(self, level_1_id: int) -> int:
-        return int(
-            self.db.scalar(
-                select(func.count()).select_from(SceneCategorySecondary).where(
-                    SceneCategorySecondary.primary_category_id == level_1_id,
-                    SceneCategorySecondary.is_deleted.is_(False),
+        return (
+            int(
+                self.db.scalar(
+                    select(func.count())
+                    .select_from(SceneCategorySecondary)
+                    .where(
+                        SceneCategorySecondary.primary_category_id == level_1_id,
+                        SceneCategorySecondary.is_deleted.is_(False),
+                    )
                 )
+                or 0
             )
-            or 0
-        ) + 1
+            + 1
+        )
 
     def _next_tertiary_sort_order(self, level_2_id: int) -> int:
-        return int(
-            self.db.scalar(
-                select(func.count()).select_from(SceneCategoryTertiary).where(
-                    SceneCategoryTertiary.secondary_category_id == level_2_id,
-                    SceneCategoryTertiary.is_deleted.is_(False),
+        return (
+            int(
+                self.db.scalar(
+                    select(func.count())
+                    .select_from(SceneCategoryTertiary)
+                    .where(
+                        SceneCategoryTertiary.secondary_category_id == level_2_id,
+                        SceneCategoryTertiary.is_deleted.is_(False),
+                    )
                 )
+                or 0
             )
-            or 0
-        ) + 1
+            + 1
+        )

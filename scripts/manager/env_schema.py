@@ -75,7 +75,6 @@ FRONTEND_NODE_LOCAL_ENV_NAMES = {
     "SCENE_MAP_AUTH_CLIENT_SECRET",
     "SCENE_MAP_OSS_ACCESS_KEY_ID",
     "SCENE_MAP_OSS_ACCESS_KEY_SECRET",
-    "SCENE_MAP_AUTH_TEST_REDIRECT_URI",
     "SCENE_MAP_AUTH_TEST_GENERAL_USERNAME",
     "SCENE_MAP_AUTH_TEST_GENERAL_PASSWORD",
     "SCENE_MAP_AUTH_TEST_OPERATOR_USERNAME",
@@ -109,7 +108,6 @@ BACKEND_LOCAL_ENV_EXAMPLE_NAMES = {
     "SCENE_MAP_AUTH_CLIENT_SECRET",
     "SCENE_MAP_OSS_ACCESS_KEY_ID",
     "SCENE_MAP_OSS_ACCESS_KEY_SECRET",
-    "SCENE_MAP_AUTH_TEST_REDIRECT_URI",
     "SCENE_MAP_AUTH_TEST_GENERAL_USERNAME",
     "SCENE_MAP_AUTH_TEST_GENERAL_PASSWORD",
     "SCENE_MAP_AUTH_TEST_OPERATOR_USERNAME",
@@ -219,7 +217,6 @@ def _render_backend_local_env_example(items: list[EnvVar]) -> str:
         "SCENE_MAP_AUTH_CLIENT_SECRET",
         "SCENE_MAP_OSS_ACCESS_KEY_ID",
         "SCENE_MAP_OSS_ACCESS_KEY_SECRET",
-        "SCENE_MAP_AUTH_TEST_REDIRECT_URI",
         "SCENE_MAP_AUTH_TEST_GENERAL_USERNAME",
         "SCENE_MAP_AUTH_TEST_GENERAL_PASSWORD",
         "SCENE_MAP_AUTH_TEST_OPERATOR_USERNAME",
@@ -492,7 +489,10 @@ def _literal_aliases(node: ast.expr) -> tuple[str, ...]:
 def _provider_settings_input_keys() -> tuple[set[str], list[str]]:
     tree = ast.parse(BACKEND_SETTINGS_PATH.read_text(encoding="utf-8"))
     for node in tree.body:
-        if not isinstance(node, ast.FunctionDef) or node.name != "_settings_input_from_provider_config":
+        if (
+            not isinstance(node, ast.FunctionDef)
+            or node.name != "_settings_input_from_provider_config"
+        ):
             continue
         for child in ast.walk(node):
             if not isinstance(child, ast.Return) or not isinstance(child.value, ast.Dict):
@@ -539,8 +539,7 @@ def _validate_backend_settings(items: list[EnvVar]) -> tuple[list[str], int]:
                 errors.append(f"Settings.{field_name} alias `{env_name}` is not uppercase")
     for env_name in sorted(alias_names - provider_keys):
         errors.append(
-            f"Settings alias `{env_name}` is not produced by "
-            "_settings_input_from_provider_config"
+            f"Settings alias `{env_name}` is not produced by _settings_input_from_provider_config"
         )
     for env_name in sorted(provider_keys - alias_names):
         errors.append(
@@ -577,9 +576,7 @@ def _validate_frontend_env_names(items: list[EnvVar]) -> tuple[list[str], int]:
     frontend_schema = _schema_names(items, "frontend")
 
     static_names = set(
-        TEMPLATE_ENV_PATTERN.findall(
-            FRONTEND_STATIC_SERVER_CONFIG.read_text(encoding="utf-8")
-        )
+        TEMPLATE_ENV_PATTERN.findall(FRONTEND_STATIC_SERVER_CONFIG.read_text(encoding="utf-8"))
     )
     for name in sorted(static_names - frontend_schema):
         errors.append(
@@ -614,9 +611,7 @@ def _frontend_declared_node_env_names() -> set[str]:
     for path in FRONTEND_NODE_CONFIG_DIR.glob("*.ts"):
         content = path.read_text(encoding="utf-8")
         for value in QUOTED_ENV_NAME_PATTERN.findall(content):
-            if LOCAL_ENV_NAME_PATTERN.fullmatch(value) and (
-                value.isupper() or value == "no_proxy"
-            ):
+            if LOCAL_ENV_NAME_PATTERN.fullmatch(value) and (value.isupper() or value == "no_proxy"):
                 names.add(value)
     return names
 

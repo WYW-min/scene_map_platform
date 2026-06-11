@@ -103,6 +103,7 @@ ROLES = {
     },
 }
 
+
 def _raw_iam_api_resource(api_key: str) -> dict:
     item = API_RESOURCES[api_key]
     return {
@@ -138,7 +139,9 @@ class MockAuthProvider(AuthProvider):
     ) -> AuthLoginResult:
         if not role_code:
             return AuthLoginResult(redirect_url=f"/login?next={quote(state)}")
-        return AuthLoginResult(session=self.complete_login(code=role_code, state=state, redirect_uri=redirect_uri))
+        return AuthLoginResult(
+            session=self.complete_login(code=role_code, state=state, redirect_uri=redirect_uri)
+        )
 
     def complete_login(self, *, code: str, state: str | None, redirect_uri: str) -> SessionSnapshot:
         token_data = self._exchange_authorization_code(code)
@@ -190,8 +193,7 @@ class MockAuthProvider(AuthProvider):
 
     def _fetch_user_apis(self, token_data: dict) -> list[dict]:
         raw_apis = [
-            _raw_iam_api_resource(key)
-            for key in ROLE_API_KEYS[str(token_data["role_code"])]
+            _raw_iam_api_resource(key) for key in ROLE_API_KEYS[str(token_data["role_code"])]
         ]
         return raw_apis
 

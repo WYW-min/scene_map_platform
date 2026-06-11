@@ -47,12 +47,10 @@ class DataSourceProvider(AdapterProvider, ABC):
     display_name: str
 
     @abstractmethod
-    def list_fields(self, data_source: str) -> list[dict]:
-        ...
+    def list_fields(self, data_source: str) -> list[dict]: ...
 
     @abstractmethod
-    def list_data_sources(self) -> list[dict]:
-        ...
+    def list_data_sources(self) -> list[dict]: ...
 
     @abstractmethod
     def matching_sample_count(
@@ -61,8 +59,7 @@ class DataSourceProvider(AdapterProvider, ABC):
         conditions: Sequence[AnnotationConditionPayload],
         *,
         limit: int,
-    ) -> int:
-        ...
+    ) -> int: ...
 
     @abstractmethod
     def matching_samples(
@@ -72,5 +69,4 @@ class DataSourceProvider(AdapterProvider, ABC):
         *,
         limit: int,
         fields: Sequence[str] | None = None,
-    ) -> list[DataSourceSample]:
-        ...
+    ) -> list[DataSourceSample]: ...

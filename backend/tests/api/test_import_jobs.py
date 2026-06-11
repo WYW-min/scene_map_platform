@@ -24,7 +24,9 @@ def logged_in_client(role_code: str = "operator") -> TestClient:
     return client
 
 
-def make_detail(status: str = "validated", *, import_type: str = "standard_rule") -> ImportJobDetail:
+def make_detail(
+    status: str = "validated", *, import_type: str = "standard_rule"
+) -> ImportJobDetail:
     labels = {
         "validating": "校验中",
         "validated": "校验通过",
@@ -119,7 +121,9 @@ def test_import_job_detail_route_returns_service_detail(monkeypatch: pytest.Monk
     assert resp.json()["data"]["status_label"] == "已中断"
 
 
-def test_import_job_validate_job_route_delegates_to_service(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_import_job_validate_job_route_delegates_to_service(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     calls: list[tuple[str, int, str]] = []
 
     def fake_start_validation_file(

@@ -21,12 +21,13 @@
 
 ```bash
 just test all
+just test lint
 just test connectivity
 just test smoke
 just test e2e
 ```
 
-根级 Playwright 用例只支持本地 `dev` manager 模式，并强制使用真实外部依赖。强制方式不是进程环境变量覆盖，而是测试启动前由 manager 渲染测试专用 `backend/.generated/backend.toml`，其中 `runtime.auth.provider=unified`、`runtime.datasource.default=ck_local`。
+根级 Playwright 用例只支持本地 `dev` manager 模式，并强制使用真实外部依赖。强制方式不是进程环境变量覆盖，而是测试启动前由 manager 渲染测试专用 `backend/.generated/backend.toml`，其中 `runtime.auth.provider=unified`、`runtime.datasource.default_connection=ck_local`。
 
 Playwright 默认会启动专用本地测试端口。`smoke` 以只读验证为主；`e2e` 会写入项目信息、场景信息、标准规则库和数据标注测试数据，只允许作为提测前本地验证使用。
 
@@ -46,7 +47,7 @@ tests/e2e/annotation_management.e2e.spec.ts
 `just test all` 会按类别执行并在最后输出摘要：
 
 ```text
-外部连通性测试 -> 后端测试 -> 前端测试 -> Smoke 测试 -> E2E 测试
+Lint 检查 -> 外部连通性测试 -> 后端测试 -> 前端测试 -> Smoke 测试 -> E2E 测试
 ```
 
 正式测试/生产环境不运行仓库内自动化测试；它们只消费 `backend/Dockerfile`、`frontend/Dockerfile`、运维注入的环境变量和运维统一网关。

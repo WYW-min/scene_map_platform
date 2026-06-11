@@ -86,7 +86,10 @@ class AnnotationTaskService:
             ).all()
         )
         return AnnotationTaskList(
-            items=[self.ctx.read.to_task_list_item(task, offset + index + 1) for index, task in enumerate(tasks)],
+            items=[
+                self.ctx.read.to_task_list_item(task, offset + index + 1)
+                for index, task in enumerate(tasks)
+            ],
             total=int(self.ctx.db.scalar(count_stmt) or 0),
             display_fields=self.ctx.read.display_field_dicts(batch.project_id),
         )
@@ -115,7 +118,10 @@ class AnnotationTaskService:
             **base,
             annotation_items=self.ctx.read.annotation_item_dicts(batch.project_id),
             result_options=self.ctx.read.result_option_dicts(batch.project_id),
-            current_results=[self.ctx.read.record_to_dict(item) for item in self.ctx.read.current_records(task.id)],
+            current_results=[
+                self.ctx.read.record_to_dict(item)
+                for item in self.ctx.read.current_records(task.id)
+            ],
         )
 
     def _batch_row_index(self, task: AnnotationTask) -> int:
@@ -149,7 +155,9 @@ class AnnotationTaskService:
             raise SceneMapError("INVALID_STATE", "当前批次状态不允许保存标注")
         self.ctx.db.execute(
             update(AnnotationTaskResult)
-            .where(AnnotationTaskResult.task_id == task.id, AnnotationTaskResult.is_current.is_(True))
+            .where(
+                AnnotationTaskResult.task_id == task.id, AnnotationTaskResult.is_current.is_(True)
+            )
             .values(is_current=False)
         )
         first_record_id: int | None = None
@@ -252,7 +260,9 @@ class AnnotationTaskService:
             except SceneMapError as exc:
                 conflicts.append({"task_id": item.task_id, "reason": exc.message})
         if conflicts:
-            raise SceneMapError("VERSION_CONFLICT", "批量转交存在任务冲突", data={"conflicts": conflicts})
+            raise SceneMapError(
+                "VERSION_CONFLICT", "批量转交存在任务冲突", data={"conflicts": conflicts}
+            )
         now = utc_now()
         for item in payload.tasks:
             self.ctx.assign_task(
@@ -287,7 +297,9 @@ class AnnotationTaskService:
         project = self.ctx.require_project(batch.project_id)
         self.ctx.require_batch_owner_or_admin(batch, actor)
         not_done = self.ctx.db.scalar(
-            select(func.count()).select_from(AnnotationTask).where(
+            select(func.count())
+            .select_from(AnnotationTask)
+            .where(
                 AnnotationTask.batch_id == batch.id,
                 AnnotationTask.is_deleted.is_(False),
                 AnnotationTask.status != AnnotationTaskStatus.ANNOTATED.value,
@@ -319,7 +331,9 @@ class AnnotationTaskService:
     ) -> dict[str, Any]:
         batch = self.ctx.require_batch(batch_id)
         personal_not_done = self.ctx.db.scalar(
-            select(func.count()).select_from(AnnotationTask).where(
+            select(func.count())
+            .select_from(AnnotationTask)
+            .where(
                 AnnotationTask.batch_id == batch.id,
                 AnnotationTask.current_handler_id == actor.user_id,
                 AnnotationTask.is_deleted.is_(False),
@@ -327,7 +341,9 @@ class AnnotationTaskService:
             )
         )
         personal_total = self.ctx.db.scalar(
-            select(func.count()).select_from(AnnotationTask).where(
+            select(func.count())
+            .select_from(AnnotationTask)
+            .where(
                 AnnotationTask.batch_id == batch.id,
                 AnnotationTask.current_handler_id == actor.user_id,
                 AnnotationTask.is_deleted.is_(False),

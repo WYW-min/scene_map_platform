@@ -49,16 +49,22 @@ IMPORT_TEMPLATE_HEADERS = [
 def cleanup_rule_projects() -> None:
     with SessionLocal() as db:
         project_ids = list(
-            db.scalars(select(Project.id).where(Project.project_name.like(f"{PROJECT_PREFIX}%"))).all()
+            db.scalars(
+                select(Project.id).where(Project.project_name.like(f"{PROJECT_PREFIX}%"))
+            ).all()
         )
         if project_ids:
             rule_ids = list(
-                db.scalars(select(StandardRule.id).where(StandardRule.project_id.in_(project_ids))).all()
+                db.scalars(
+                    select(StandardRule.id).where(StandardRule.project_id.in_(project_ids))
+                ).all()
             )
             if rule_ids:
                 version_ids = list(
                     db.scalars(
-                        select(StandardRuleVersion.id).where(StandardRuleVersion.rule_id.in_(rule_ids))
+                        select(StandardRuleVersion.id).where(
+                            StandardRuleVersion.rule_id.in_(rule_ids)
+                        )
                     ).all()
                 )
                 db.execute(
@@ -77,7 +83,11 @@ def cleanup_rule_projects() -> None:
                     )
                 db.execute(delete(StandardRule).where(StandardRule.id.in_(rule_ids)))
             primary_ids = list(
-                db.scalars(select(SceneCategoryPrimary.id).where(SceneCategoryPrimary.project_id.in_(project_ids))).all()
+                db.scalars(
+                    select(SceneCategoryPrimary.id).where(
+                        SceneCategoryPrimary.project_id.in_(project_ids)
+                    )
+                ).all()
             )
             secondary_ids: list[int] = []
             if primary_ids:
@@ -100,12 +110,26 @@ def cleanup_rule_projects() -> None:
                         SceneCategorySecondary.primary_category_id.in_(primary_ids)
                     )
                 )
-                db.execute(delete(SceneCategoryPrimary).where(SceneCategoryPrimary.id.in_(primary_ids)))
-            db.execute(delete(AuditOperationLog).where(AuditOperationLog.project_id.in_(project_ids)))
-            db.execute(delete(DataSourceFieldSnapshot).where(DataSourceFieldSnapshot.project_id.in_(project_ids)))
-            db.execute(delete(ProjectDisplayField).where(ProjectDisplayField.project_id.in_(project_ids)))
+                db.execute(
+                    delete(SceneCategoryPrimary).where(SceneCategoryPrimary.id.in_(primary_ids))
+                )
+            db.execute(
+                delete(AuditOperationLog).where(AuditOperationLog.project_id.in_(project_ids))
+            )
+            db.execute(
+                delete(DataSourceFieldSnapshot).where(
+                    DataSourceFieldSnapshot.project_id.in_(project_ids)
+                )
+            )
+            db.execute(
+                delete(ProjectDisplayField).where(ProjectDisplayField.project_id.in_(project_ids))
+            )
             db.execute(delete(AnnotationItem).where(AnnotationItem.project_id.in_(project_ids)))
-            db.execute(delete(AnnotationResultOption).where(AnnotationResultOption.project_id.in_(project_ids)))
+            db.execute(
+                delete(AnnotationResultOption).where(
+                    AnnotationResultOption.project_id.in_(project_ids)
+                )
+            )
             db.execute(delete(DataSource).where(DataSource.project_id.in_(project_ids)))
             db.execute(delete(Project).where(Project.id.in_(project_ids)))
         db.execute(delete(AuthUserSnapshot).where(AuthUserSnapshot.provider == "mock"))
@@ -176,7 +200,9 @@ def make_project_payload(name: str) -> dict:
 
 
 def create_project(client: TestClient) -> dict:
-    resp = client.post("/api/v1/projects", json=make_project_payload(f"{PROJECT_PREFIX}{uuid4().hex[:8]}"))
+    resp = client.post(
+        "/api/v1/projects", json=make_project_payload(f"{PROJECT_PREFIX}{uuid4().hex[:8]}")
+    )
     assert resp.status_code == 200
     return resp.json()["data"]
 
@@ -219,7 +245,9 @@ def create_scene_category(
     return online_resp.json()["data"]
 
 
-def make_rule_payload(project_id: int, level_3_id: int, name: str, *, publish: bool = False) -> dict:
+def make_rule_payload(
+    project_id: int, level_3_id: int, name: str, *, publish: bool = False
+) -> dict:
     return {
         "project_id": project_id,
         "tertiary_category_id": level_3_id,
@@ -276,7 +304,9 @@ def test_rule_create_detail_edit_publish_offline_republish_and_delete() -> None:
 
     create_resp = client.post(
         "/api/v1/rules",
-        json=make_rule_payload(project["id"], scene["level_3_id"], f"物流识别规则-{uuid4().hex[:6]}"),
+        json=make_rule_payload(
+            project["id"], scene["level_3_id"], f"物流识别规则-{uuid4().hex[:6]}"
+        ),
     )
     assert create_resp.status_code == 200
     created = create_resp.json()["data"]
@@ -405,13 +435,17 @@ def test_rule_create_requires_online_scene_category() -> None:
 
     create_resp = client.post(
         "/api/v1/rules",
-        json=make_rule_payload(project["id"], scene["level_3_id"], f"草稿场景规则-{uuid4().hex[:6]}"),
+        json=make_rule_payload(
+            project["id"], scene["level_3_id"], f"草稿场景规则-{uuid4().hex[:6]}"
+        ),
     )
     assert create_resp.status_code == 400
     assert create_resp.json()["code"] == "INVALID_STATE"
     assert create_resp.json()["message"] == "场景信息未上线，不允许新引用"
 
-    category_paths_resp = client.get("/api/v1/rules/category-paths", params={"project_id": project["id"]})
+    category_paths_resp = client.get(
+        "/api/v1/rules/category-paths", params={"project_id": project["id"]}
+    )
     assert category_paths_resp.status_code == 200
     assert category_paths_resp.json()["data"] == []
 
@@ -419,7 +453,9 @@ def test_rule_create_requires_online_scene_category() -> None:
     assert online_resp.status_code == 200
     create_after_online = client.post(
         "/api/v1/rules",
-        json=make_rule_payload(project["id"], scene["level_3_id"], f"上线场景规则-{uuid4().hex[:6]}"),
+        json=make_rule_payload(
+            project["id"], scene["level_3_id"], f"上线场景规则-{uuid4().hex[:6]}"
+        ),
     )
     assert create_after_online.status_code == 200
 
@@ -502,9 +538,7 @@ def test_rule_filter_options_are_lightweight_and_rule_scoped() -> None:
     assert options["rule_names"] == [rule_name]
     assert options["created_by"] == ["管理员用户"]
     assert options["statuses"] == [{"status": "unpublished", "status_label": "未发布"}]
-    assert [item["level_3_name"] for item in options["category_paths"]] == [
-        "筛选项已有规则三级"
-    ]
+    assert [item["level_3_name"] for item in options["category_paths"]] == ["筛选项已有规则三级"]
 
 
 def test_rule_filter_options_keep_historical_category_after_scene_offline() -> None:
@@ -521,7 +555,9 @@ def test_rule_filter_options_keep_historical_category_after_scene_offline() -> N
     offline_resp = client.post(f"/api/v1/scene-categories/level-3/{scene['level_3_id']}/offline")
     assert offline_resp.status_code == 200
 
-    category_paths_resp = client.get("/api/v1/rules/category-paths", params={"project_id": project["id"]})
+    category_paths_resp = client.get(
+        "/api/v1/rules/category-paths", params={"project_id": project["id"]}
+    )
     assert category_paths_resp.status_code == 200
     assert category_paths_resp.json()["data"] == []
 
@@ -544,20 +580,28 @@ def test_rule_list_order_is_stable_after_status_changes() -> None:
     scene = create_scene_category(client, project["id"])
     older = client.post(
         "/api/v1/rules",
-        json=make_rule_payload(project["id"], scene["level_3_id"], f"稳定排序旧规则-{uuid4().hex[:6]}"),
+        json=make_rule_payload(
+            project["id"], scene["level_3_id"], f"稳定排序旧规则-{uuid4().hex[:6]}"
+        ),
     ).json()["data"]
     newer = client.post(
         "/api/v1/rules",
-        json=make_rule_payload(project["id"], scene["level_3_id"], f"稳定排序新规则-{uuid4().hex[:6]}"),
+        json=make_rule_payload(
+            project["id"], scene["level_3_id"], f"稳定排序新规则-{uuid4().hex[:6]}"
+        ),
     ).json()["data"]
 
-    before = client.get("/api/v1/rules", params={"project_id": project["id"]}).json()["data"]["items"]
+    before = client.get("/api/v1/rules", params={"project_id": project["id"]}).json()["data"][
+        "items"
+    ]
     assert [item["id"] for item in before[:2]] == [newer["id"], older["id"]]
 
     assert client.post(f"/api/v1/rules/{older['id']}/publish").status_code == 200
     assert client.post(f"/api/v1/rules/{older['id']}/offline").status_code == 200
 
-    after = client.get("/api/v1/rules", params={"project_id": project["id"]}).json()["data"]["items"]
+    after = client.get("/api/v1/rules", params={"project_id": project["id"]}).json()["data"][
+        "items"
+    ]
     assert [item["id"] for item in after[:2]] == [newer["id"], older["id"]]
 
 
@@ -575,7 +619,9 @@ def test_rule_item_validation_blocks_invalid_operator_and_weight() -> None:
     assert invalid_operator.json()["code"] == "INVALID_PARAM"
     assert invalid_operator.json()["message"] == "第 1 条规则项：操作符与字段类型不匹配"
 
-    payload = make_rule_payload(project["id"], scene["level_3_id"], f"数值区间非法规则-{uuid4().hex[:6]}")
+    payload = make_rule_payload(
+        project["id"], scene["level_3_id"], f"数值区间非法规则-{uuid4().hex[:6]}"
+    )
     payload["items"] = [
         {
             "source_field_name": "print_count",
@@ -606,7 +652,9 @@ def test_rule_item_validation_blocks_invalid_operator_and_weight() -> None:
     assert invalid_range.status_code == 400
     assert invalid_range.json()["message"] == "第 1 条规则项：数值区间下限不能大于上限"
 
-    payload = make_rule_payload(project["id"], scene["level_3_id"], f"权重非法规则-{uuid4().hex[:6]}")
+    payload = make_rule_payload(
+        project["id"], scene["level_3_id"], f"权重非法规则-{uuid4().hex[:6]}"
+    )
     payload["items"][0]["weight"] = 70
     invalid_weight = client.post("/api/v1/rules", json=payload)
     assert invalid_weight.status_code == 400
@@ -622,7 +670,10 @@ def test_rule_import_template_validate_commit_and_anchor_row_semantics() -> None
     assert template_resp.status_code == 200
     workbook = load_workbook(BytesIO(template_resp.content), read_only=True)
     sheet = workbook["标准规则导入"]
-    headers = [sheet.cell(row=1, column=index).value for index in range(1, len(IMPORT_TEMPLATE_HEADERS) + 1)]
+    headers = [
+        sheet.cell(row=1, column=index).value
+        for index in range(1, len(IMPORT_TEMPLATE_HEADERS) + 1)
+    ]
     assert headers == IMPORT_TEMPLATE_HEADERS
 
     blank_weight_bytes = build_import_workbook(
@@ -726,7 +777,9 @@ def test_rule_import_template_validate_commit_and_anchor_row_semantics() -> None
     assert detail_resp.status_code == 200
     assert [item["remark"] for item in detail_resp.json()["data"]["current_items"]] == ["", ""]
 
-    other_scene = create_scene_category(client, project["id"], level_3_name=f"发票开具-{uuid4().hex[:4]}")
+    other_scene = create_scene_category(
+        client, project["id"], level_3_name=f"发票开具-{uuid4().hex[:4]}"
+    )
     anchor_rule_name = f"按名称分组规则-{uuid4().hex[:6]}"
     anchor_resp = client.post(
         "/api/v1/import-jobs/standard_rule/validate",
@@ -1016,7 +1069,9 @@ def test_rule_permissions_and_scene_reference_guard() -> None:
     scene = create_scene_category(admin, project["id"])
     rule = admin.post(
         "/api/v1/rules",
-        json=make_rule_payload(project["id"], scene["level_3_id"], f"引用保护规则-{uuid4().hex[:6]}"),
+        json=make_rule_payload(
+            project["id"], scene["level_3_id"], f"引用保护规则-{uuid4().hex[:6]}"
+        ),
     ).json()["data"]
 
     general = logged_in_client("general")
@@ -1026,7 +1081,9 @@ def test_rule_permissions_and_scene_reference_guard() -> None:
     assert general.get("/api/v1/rules", params={"project_id": project["id"]}).status_code == 200
     create_resp = general.post(
         "/api/v1/rules",
-        json=make_rule_payload(project["id"], scene["level_3_id"], f"通用角色越权-{uuid4().hex[:6]}"),
+        json=make_rule_payload(
+            project["id"], scene["level_3_id"], f"通用角色越权-{uuid4().hex[:6]}"
+        ),
     )
     assert create_resp.status_code == 403
 

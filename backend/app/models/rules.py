@@ -74,39 +74,57 @@ class StandardRule(Base):
         nullable=True,
         comment="当前规则版本ID",
     )
-    reference_text: Mapped[str] = mapped_column(Text, default="", nullable=False, comment="参考数据或规则说明")
-    is_deleted: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False, comment="软删除标识")
+    reference_text: Mapped[str] = mapped_column(
+        Text, default="", nullable=False, comment="参考数据或规则说明"
+    )
+    is_deleted: Mapped[bool] = mapped_column(
+        Boolean, default=False, nullable=False, comment="软删除标识"
+    )
     published_by_id: Mapped[str] = mapped_column(
         String(128),
         default="",
         nullable=False,
         comment="最近发布人外部用户唯一标识",
     )
-    published_by: Mapped[str] = mapped_column(String(80), default="", nullable=False, comment="最近发布人")
-    published_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True, comment="最近发布时间")
+    published_by: Mapped[str] = mapped_column(
+        String(80), default="", nullable=False, comment="最近发布人"
+    )
+    published_at: Mapped[datetime | None] = mapped_column(
+        DateTime, nullable=True, comment="最近发布时间"
+    )
     offline_by_id: Mapped[str] = mapped_column(
         String(128),
         default="",
         nullable=False,
         comment="最近下线人外部用户唯一标识",
     )
-    offline_by: Mapped[str] = mapped_column(String(80), default="", nullable=False, comment="最近下线人")
-    offline_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True, comment="最近下线时间")
+    offline_by: Mapped[str] = mapped_column(
+        String(80), default="", nullable=False, comment="最近下线人"
+    )
+    offline_at: Mapped[datetime | None] = mapped_column(
+        DateTime, nullable=True, comment="最近下线时间"
+    )
     created_by_id: Mapped[str] = mapped_column(
         String(128),
         default="",
         nullable=False,
         comment="创建人外部用户唯一标识",
     )
-    created_by: Mapped[str] = mapped_column(String(80), default="system", nullable=False, comment="创建人")
-    created_at: Mapped[datetime] = mapped_column(DateTime, default=utc_now, nullable=False, comment="创建时间")
+    created_by: Mapped[str] = mapped_column(
+        String(80), default="system", nullable=False, comment="创建人"
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime, default=utc_now, nullable=False, comment="创建时间"
+    )
     updated_by_id: Mapped[str] = mapped_column(
         String(128),
         default="",
         nullable=False,
         comment="更新人外部用户唯一标识",
     )
-    updated_by: Mapped[str] = mapped_column(String(80), default="system", nullable=False, comment="更新人")
+    updated_by: Mapped[str] = mapped_column(
+        String(80), default="system", nullable=False, comment="更新人"
+    )
     updated_at: Mapped[datetime] = mapped_column(
         DateTime,
         default=utc_now,
@@ -135,7 +153,9 @@ class StandardRuleVersion(Base):
         comment="关联标准规则主体ID",
     )
     version_no: Mapped[int] = mapped_column(Integer, nullable=False, comment="版本序号，从1开始")
-    version_label: Mapped[str] = mapped_column(String(32), nullable=False, comment="版本展示号，例如V1.0")
+    version_label: Mapped[str] = mapped_column(
+        String(32), nullable=False, comment="版本展示号，例如V1.0"
+    )
     rule_items_snapshot: Mapped[list[dict[str, Any]]] = mapped_column(
         JSON,
         nullable=False,
@@ -147,9 +167,15 @@ class StandardRuleVersion(Base):
         nullable=False,
         comment="编辑人外部用户唯一标识",
     )
-    edited_by: Mapped[str] = mapped_column(String(80), default="system", nullable=False, comment="编辑人")
-    edited_at: Mapped[datetime] = mapped_column(DateTime, default=utc_now, nullable=False, comment="编辑时间")
-    created_at: Mapped[datetime] = mapped_column(DateTime, default=utc_now, nullable=False, comment="创建时间")
+    edited_by: Mapped[str] = mapped_column(
+        String(80), default="system", nullable=False, comment="编辑人"
+    )
+    edited_at: Mapped[datetime] = mapped_column(
+        DateTime, default=utc_now, nullable=False, comment="编辑时间"
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime, default=utc_now, nullable=False, comment="创建时间"
+    )
 
 
 class StandardRuleItem(Base):
@@ -172,12 +198,18 @@ class StandardRuleItem(Base):
         comment="关联规则版本ID",
     )
     sort_order: Mapped[int] = mapped_column(Integer, nullable=False, comment="规则项排序，从1开始")
-    source_field_name: Mapped[str] = mapped_column(String(120), nullable=False, comment="外部数据源字段名")
+    source_field_name: Mapped[str] = mapped_column(
+        String(120), nullable=False, comment="外部数据源字段名"
+    )
     field_type: Mapped[str] = mapped_column(String(64), nullable=False, comment="字段类型")
-    field_label: Mapped[str] = mapped_column(String(120), default="", nullable=False, comment="字段展示名称")
+    field_label: Mapped[str] = mapped_column(
+        String(120), default="", nullable=False, comment="字段展示名称"
+    )
     operator: Mapped[str] = mapped_column(String(32), nullable=False, comment="规则项操作符")
     compare_value: Mapped[str] = mapped_column(Text, default="", nullable=False, comment="比较值")
-    compare_value_end: Mapped[str] = mapped_column(Text, default="", nullable=False, comment="介于类操作符结束值")
+    compare_value_end: Mapped[str] = mapped_column(
+        Text, default="", nullable=False, comment="介于类操作符结束值"
+    )
     weight: Mapped[int] = mapped_column(Integer, nullable=False, comment="规则项权重，0到100")
     logic_relation: Mapped[str] = mapped_column(
         String(16),
@@ -186,4 +218,6 @@ class StandardRuleItem(Base):
         comment="与下一条规则项的连接关系：and=且，or=或，空=无",
     )
     remark: Mapped[str] = mapped_column(Text, default="", nullable=False, comment="备注")
-    created_at: Mapped[datetime] = mapped_column(DateTime, default=utc_now, nullable=False, comment="创建时间")
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime, default=utc_now, nullable=False, comment="创建时间"
+    )

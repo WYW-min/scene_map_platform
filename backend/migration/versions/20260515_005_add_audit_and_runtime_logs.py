@@ -38,7 +38,9 @@ def upgrade() -> None:
         sa.Column("actor_id", sa.String(length=128), nullable=False, comment="操作人ID"),
         sa.Column("actor_uid", sa.String(length=128), nullable=False, comment="操作人外部UID"),
         sa.Column("actor_name", sa.String(length=120), nullable=False, comment="操作人名称"),
-        sa.Column("actor_role_codes", sa.Text(), nullable=False, comment="操作人角色编码，按逗号分隔"),
+        sa.Column(
+            "actor_role_codes", sa.Text(), nullable=False, comment="操作人角色编码，按逗号分隔"
+        ),
         sa.Column("result", sa.String(length=32), nullable=False, comment="操作结果"),
         sa.Column("error_code", sa.String(length=64), nullable=False, comment="错误编码"),
         sa.Column("error_message", sa.Text(), nullable=False, comment="错误信息"),
@@ -81,12 +83,16 @@ def upgrade() -> None:
         sa.Column("stopped_at", sa.DateTime(), nullable=True, comment="停止时间"),
         sa.Column("last_heartbeat_at", sa.DateTime(), nullable=False, comment="最近心跳时间"),
         sa.Column("heartbeat_expires_at", sa.DateTime(), nullable=False, comment="心跳过期时间"),
-        sa.Column("last_health_status", sa.String(length=32), nullable=False, comment="最近健康状态"),
+        sa.Column(
+            "last_health_status", sa.String(length=32), nullable=False, comment="最近健康状态"
+        ),
         sa.Column("last_error_message", sa.Text(), nullable=False, comment="最近错误信息"),
         sa.Column("created_at", sa.DateTime(), nullable=False, comment="创建时间"),
         sa.Column("updated_at", sa.DateTime(), nullable=False, comment="更新时间"),
         sa.PrimaryKeyConstraint("id"),
-        sa.UniqueConstraint("env", "service_name", "run_id", name="uq_sys_log_runtime_instance_run"),
+        sa.UniqueConstraint(
+            "env", "service_name", "run_id", name="uq_sys_log_runtime_instance_run"
+        ),
         mysql_charset="utf8mb4",
         mysql_collate="utf8mb4_unicode_ci",
         comment="系统运行实例表",

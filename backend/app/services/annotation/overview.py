@@ -24,7 +24,11 @@ from app.services.annotation.overview_config import (
     positive_result_codes,
     result_options,
 )
-from app.services.annotation.overview_personal import latest_quality_snapshots, my_metrics, my_task_batches
+from app.services.annotation.overview_personal import (
+    latest_quality_snapshots,
+    my_metrics,
+    my_task_batches,
+)
 from app.services.annotation.read_models import rate
 from app.services.project import ProjectActor
 
@@ -37,7 +41,9 @@ class AnnotationOverviewService:
         project = self.ctx.require_project(project_id)
         batches = self._list_batches(project.id)
         tasks = self._list_tasks([item.id for item in batches])
-        current_record_lists = self.ctx.read.current_record_lists_by_task([item.id for item in tasks])
+        current_record_lists = self.ctx.read.current_record_lists_by_task(
+            [item.id for item in tasks]
+        )
         annotation_items = self.ctx.read.annotation_item_dicts(project.id)
         annotation_item_ids = [int(item["id"]) for item in annotation_items]
         options = result_options(self.ctx.db, project.id)
@@ -105,10 +111,12 @@ class AnnotationOverviewService:
     def _list_batches(self, project_id: int) -> list[AnnotationBatch]:
         return list(
             self.ctx.db.scalars(
-                select(AnnotationBatch).where(
+                select(AnnotationBatch)
+                .where(
                     AnnotationBatch.project_id == project_id,
                     AnnotationBatch.is_deleted.is_(False),
-                ).order_by(AnnotationBatch.created_at.desc(), AnnotationBatch.id.desc())
+                )
+                .order_by(AnnotationBatch.created_at.desc(), AnnotationBatch.id.desc())
             ).all()
         )
 

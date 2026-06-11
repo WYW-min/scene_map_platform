@@ -9,5 +9,4 @@ if TYPE_CHECKING:
 
 class ExternalDependencyProvider(ABC):
     @abstractmethod
-    def health_check(self) -> DependencyHealthResult:
-        ...
+    def health_check(self, timeout_seconds: float | None = None) -> DependencyHealthResult: ...

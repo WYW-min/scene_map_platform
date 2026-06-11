@@ -2,7 +2,14 @@ from __future__ import annotations
 
 from fastapi import APIRouter
 
-from app.routers.v1 import annotation, files, import_jobs, projects, scene_categories, standard_rules
+from app.routers.v1 import (
+    annotation,
+    files,
+    import_jobs,
+    projects,
+    scene_categories,
+    standard_rules,
+)
 
 router = APIRouter()
 router.include_router(annotation.router)

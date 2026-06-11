@@ -89,7 +89,9 @@ class AnnotationReadModels:
             AnnotationQualitySnapshot.quality_result == AnnotationQualityResult.REJECTED.value,
         )
         reject_count = int(
-            self.db.scalar(select(func.count()).select_from(AnnotationQualitySnapshot).where(*filters))
+            self.db.scalar(
+                select(func.count()).select_from(AnnotationQualitySnapshot).where(*filters)
+            )
             or 0
         )
         latest_reason = (
@@ -146,11 +148,16 @@ class AnnotationReadModels:
     def condition_field_labels(self, project_id: int) -> dict[str, str]:
         fields = self.db.scalars(
             select(ProjectDisplayField)
-            .where(ProjectDisplayField.project_id == project_id, ProjectDisplayField.is_deleted.is_(False))
+            .where(
+                ProjectDisplayField.project_id == project_id,
+                ProjectDisplayField.is_deleted.is_(False),
+            )
             .order_by(ProjectDisplayField.sort_order.asc(), ProjectDisplayField.id.asc())
         ).all()
         return {
-            item.source_field_name: clean_field_display_name(item.display_alias, item.source_field_name)
+            item.source_field_name: clean_field_display_name(
+                item.display_alias, item.source_field_name
+            )
             for item in fields
         }
 
@@ -189,14 +196,13 @@ class AnnotationReadModels:
         if handler_id:
             filters.append(AnnotationTask.current_handler_id == handler_id)
         total = int(
-            self.db.scalar(
-                select(func.count()).select_from(AnnotationTask).where(*filters)
-            )
-            or 0
+            self.db.scalar(select(func.count()).select_from(AnnotationTask).where(*filters)) or 0
         )
         annotated = int(
             self.db.scalar(
-                select(func.count()).select_from(AnnotationTask).where(
+                select(func.count())
+                .select_from(AnnotationTask)
+                .where(
                     *filters,
                     AnnotationTask.status == AnnotationTaskStatus.ANNOTATED.value,
                 )
@@ -205,7 +211,9 @@ class AnnotationReadModels:
         )
         rejected = int(
             self.db.scalar(
-                select(func.count()).select_from(AnnotationTask).where(
+                select(func.count())
+                .select_from(AnnotationTask)
+                .where(
                     *filters,
                     AnnotationTask.status == AnnotationTaskStatus.REJECTED.value,
                 )
@@ -214,14 +222,21 @@ class AnnotationReadModels:
         )
         unannotated = int(
             self.db.scalar(
-                select(func.count()).select_from(AnnotationTask).where(
+                select(func.count())
+                .select_from(AnnotationTask)
+                .where(
                     *filters,
                     AnnotationTask.status == AnnotationTaskStatus.UNANNOTATED.value,
                 )
             )
             or 0
         )
-        return {"total": total, "annotated": annotated, "unannotated": unannotated, "rejected": rejected}
+        return {
+            "total": total,
+            "annotated": annotated,
+            "unannotated": unannotated,
+            "rejected": rejected,
+        }
 
     def display_field_dicts(self, project_id: int) -> list[dict[str, Any]]:
         return [
@@ -229,12 +244,17 @@ class AnnotationReadModels:
                 "id": item.id,
                 "source_field_name": item.source_field_name,
                 "field_type": item.field_type,
-                "display_alias": clean_field_display_name(item.display_alias, item.source_field_name),
+                "display_alias": clean_field_display_name(
+                    item.display_alias, item.source_field_name
+                ),
                 "sort_order": item.sort_order,
             }
             for item in self.db.scalars(
                 select(ProjectDisplayField)
-                .where(ProjectDisplayField.project_id == project_id, ProjectDisplayField.is_deleted.is_(False))
+                .where(
+                    ProjectDisplayField.project_id == project_id,
+                    ProjectDisplayField.is_deleted.is_(False),
+                )
                 .order_by(ProjectDisplayField.sort_order.asc(), ProjectDisplayField.id.asc())
             ).all()
         ]
@@ -250,7 +270,9 @@ class AnnotationReadModels:
             }
             for item in self.db.scalars(
                 select(AnnotationItem)
-                .where(AnnotationItem.project_id == project_id, AnnotationItem.is_deleted.is_(False))
+                .where(
+                    AnnotationItem.project_id == project_id, AnnotationItem.is_deleted.is_(False)
+                )
                 .order_by(AnnotationItem.sort_order.asc(), AnnotationItem.id.asc())
             ).all()
         ]
@@ -265,7 +287,10 @@ class AnnotationReadModels:
             }
             for item in self.db.scalars(
                 select(AnnotationResultOption)
-                .where(AnnotationResultOption.project_id == project_id, AnnotationResultOption.is_deleted.is_(False))
+                .where(
+                    AnnotationResultOption.project_id == project_id,
+                    AnnotationResultOption.is_deleted.is_(False),
+                )
                 .order_by(AnnotationResultOption.sort_order.asc(), AnnotationResultOption.id.asc())
             ).all()
         ]
@@ -274,7 +299,10 @@ class AnnotationReadModels:
         return list(
             self.db.scalars(
                 select(AnnotationTaskResult)
-                .where(AnnotationTaskResult.task_id == task_id, AnnotationTaskResult.is_current.is_(True))
+                .where(
+                    AnnotationTaskResult.task_id == task_id,
+                    AnnotationTaskResult.is_current.is_(True),
+                )
                 .order_by(AnnotationTaskResult.id.asc())
             ).all()
         )
@@ -285,7 +313,10 @@ class AnnotationReadModels:
         records = list(
             self.db.scalars(
                 select(AnnotationTaskResult)
-                .where(AnnotationTaskResult.task_id.in_(task_ids), AnnotationTaskResult.is_current.is_(True))
+                .where(
+                    AnnotationTaskResult.task_id.in_(task_ids),
+                    AnnotationTaskResult.is_current.is_(True),
+                )
                 .order_by(AnnotationTaskResult.id.asc())
             ).all()
         )
@@ -294,13 +325,18 @@ class AnnotationReadModels:
             result.setdefault(record.task_id, record)
         return result
 
-    def current_record_lists_by_task(self, task_ids: list[int]) -> dict[int, list[AnnotationTaskResult]]:
+    def current_record_lists_by_task(
+        self, task_ids: list[int]
+    ) -> dict[int, list[AnnotationTaskResult]]:
         if not task_ids:
             return {}
         records = list(
             self.db.scalars(
                 select(AnnotationTaskResult)
-                .where(AnnotationTaskResult.task_id.in_(task_ids), AnnotationTaskResult.is_current.is_(True))
+                .where(
+                    AnnotationTaskResult.task_id.in_(task_ids),
+                    AnnotationTaskResult.is_current.is_(True),
+                )
                 .order_by(AnnotationTaskResult.task_id.asc(), AnnotationTaskResult.id.asc())
             ).all()
         )
@@ -337,7 +373,9 @@ class AnnotationReadModels:
 def is_pass_record(record: AnnotationTaskResult | None) -> bool:
     if record is None:
         return False
-    return record.result_code.strip().casefold() in PASS_RESULT_CODES or record.result_name == "通过"
+    return (
+        record.result_code.strip().casefold() in PASS_RESULT_CODES or record.result_name == "通过"
+    )
 
 
 def rate(numerator: int, denominator: int) -> float:

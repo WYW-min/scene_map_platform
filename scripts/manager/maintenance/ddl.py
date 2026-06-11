@@ -190,20 +190,23 @@ def _sql_header(
     config_path: Path,
 ) -> str:
     generated_at = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-    return "\n".join(
-        [
-            "-- Scene Map Platform DMS SQL",
-            f"-- Generated at: {generated_at}",
-            f"-- Mode: {mode}",
-            f"-- Alembic revision spec: {revision_spec}",
-            f"-- Resolved target revision: {resolved_to_revision}",
-            f"-- Config source: {_display_path(config_path)}",
-            "-- Execute this SQL in DMS against the selected target schema.",
-            "",
-            "SET NAMES utf8mb4;",
-            "",
-        ]
-    ) + "\n"
+    return (
+        "\n".join(
+            [
+                "-- Scene Map Platform DMS SQL",
+                f"-- Generated at: {generated_at}",
+                f"-- Mode: {mode}",
+                f"-- Alembic revision spec: {revision_spec}",
+                f"-- Resolved target revision: {resolved_to_revision}",
+                f"-- Config source: {_display_path(config_path)}",
+                "-- Execute this SQL in DMS against the selected target schema.",
+                "",
+                "SET NAMES utf8mb4;",
+                "",
+            ]
+        )
+        + "\n"
+    )
 
 
 def _display_path(path: Path) -> str:

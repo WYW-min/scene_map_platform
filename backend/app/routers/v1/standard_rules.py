@@ -33,7 +33,9 @@ def rule_category_paths(project_id: int, db: Session = Depends(get_db)) -> dict:
     dependencies=[Depends(require_api_permission("api.rule.field_candidates"))],
 )
 def rule_field_candidates(project_id: int, db: Session = Depends(get_db)) -> dict:
-    items = [item.model_dump() for item in StandardRuleService(db).list_field_candidates(project_id)]
+    items = [
+        item.model_dump() for item in StandardRuleService(db).list_field_candidates(project_id)
+    ]
     return api_response(items)
 
 
@@ -138,7 +140,9 @@ def update_rule(
             operation_type="update",
             target_type="standard_rule",
         ),
-        target=AuditTarget(target_id=str(rule_id), target_name=payload.rule_name, project_id=payload.project_id),
+        target=AuditTarget(
+            target_id=str(rule_id), target_name=payload.rule_name, project_id=payload.project_id
+        ),
         actor=actor,
         request_context=request_context,
     )

@@ -28,9 +28,7 @@ from .summary import (
 ROOT = Path(__file__).resolve().parents[3]
 TEST_LOG_DIR = ROOT / "logs" / "test"
 RETIRED_MODES = {"test", "prod"}
-ANSI_ESCAPE_PATTERN = re.compile(
-    r"\x1B(?:\][^\x07]*(?:\x07|\x1B\\)|[@-Z\\-_]|\[[0-?]*[ -/]*[@-~])"
-)
+ANSI_ESCAPE_PATTERN = re.compile(r"\x1B(?:\][^\x07]*(?:\x07|\x1B\\)|[@-Z\\-_]|\[[0-?]*[ -/]*[@-~])")
 PLAYWRIGHT_RUNNING_PATTERN = re.compile(r"Running\s+(\d+)\s+tests?\s+using")
 PLAYWRIGHT_RESULT_PATTERN = re.compile(r"^\s*(?:✓|✘|×|-)\s+\d+\s+\[")
 PYTEST_COLLECTED_PATTERN = re.compile(r"collected\s+(\d+)\s+items")
@@ -186,8 +184,8 @@ def _start_test_run_log() -> TestRunLog:
     TEST_LOG_DIR.mkdir(parents=True, exist_ok=True)
     run_id = _new_run_id()
     path = TEST_LOG_DIR / f"{run_id}.log"
-    path.write_text(f"[scene-map] test run started: run_id={run_id}\n", encoding="utf-8")
-    info(f"test log: {_display_path(path)}")
+    path.write_text(f"[scene-map] 测试运行开始：run_id={run_id}\n", encoding="utf-8")
+    info(f"测试日志：{_display_path(path)}")
     return TestRunLog(run_id=run_id, path=path)
 
 
@@ -202,7 +200,7 @@ def _strip_log_control_chars(text: str) -> str:
 
 def _log_section_start(run_log: TestRunLog, name: str) -> None:
     line = "=" * 96
-    _append_log(run_log, f"\n{line}\n>>> {name} START\n{line}\n")
+    _append_log(run_log, f"\n{line}\n>>> {name} 开始\n{line}\n")
 
 
 def _log_section_end(run_log: TestRunLog, result: TestCategoryResult) -> None:
@@ -211,14 +209,15 @@ def _log_section_end(run_log: TestRunLog, result: TestCategoryResult) -> None:
     item_summary = ""
     if result.passed_items is not None and result.total_items is not None:
         item_summary = (
-            f", items={result.passed_items}/{result.total_items} passed"
-            f", failed={result.failed_items}, skipped={result.skipped_items}"
+            f", 用例={result.passed_items}/{result.total_items} 通过"
+            f", 失败={result.failed_items}, 跳过={result.skipped_items}"
         )
+    status_label = "通过" if result.status == "passed" else "失败"
     _append_log(
         run_log,
         f"{line}\n"
-        f"<<< {result.name} {result.status.upper()} "
-        f"duration={result.duration_seconds:.1f}s, exit={exit_code}{item_summary}\n"
+        f"<<< {result.name} {status_label} "
+        f"耗时={result.duration_seconds:.1f}s, 退出码={exit_code}{item_summary}\n"
         f"{line}\n",
     )
 
@@ -226,7 +225,7 @@ def _log_section_end(run_log: TestRunLog, result: TestCategoryResult) -> None:
 def _write_test_summary(run_log: TestRunLog, results: list[TestCategoryResult]) -> None:
     line = "=" * 96
     summary = "\n".join(f"[scene-map] {item}" for item in format_test_summary_lines(results))
-    _append_log(run_log, f"\n{line}\nTEST SUMMARY\n{line}\n{summary}\n{line}\n")
+    _append_log(run_log, f"\n{line}\n测试总结\n{line}\n{summary}\n{line}\n")
 
 
 def _backend_test_args(
@@ -259,6 +258,24 @@ def _backend_test_args(
         args.append(suite_path)
     args.extend(extra_args)
     return args
+
+
+def _lint_steps(target: str) -> list[tuple[list[str], Path, dict[str, str] | None]]:
+    target = target.strip() or "all"
+    if target not in {"all", "backend", "manager"}:
+        raise SystemExit(f"Unknown lint target: {target}. Available: all/backend/manager")
+    steps: list[tuple[list[str], Path, dict[str, str] | None]] = []
+    if target in {"all", "backend"}:
+        steps.append((["uv", "run", "ruff", "check", "."], ROOT / "backend", None))
+    if target in {"all", "manager"}:
+        steps.append((["uv", "run", "ruff", "check", "scripts"], ROOT, None))
+    return steps
+
+
+def _lint_target(suite: str, selector: str, passthrough_args: list[str]) -> str:
+    if selector or passthrough_args:
+        raise SystemExit("Usage: just test lint [all|backend|manager]")
+    return suite.strip() or "all"
 
 
 def _backend_mode_and_args(
@@ -340,9 +357,7 @@ def _playwright_mode_and_filters(
         filters.append(selector)
 
     if not _config_mode_exists(mode):
-        raise SystemExit(
-            f"Unknown test mode: {mode}. Available modes: {_available_config_modes()}"
-        )
+        raise SystemExit(f"Unknown test mode: {mode}. Available modes: {_available_config_modes()}")
     return mode, filters, args
 
 
@@ -366,9 +381,7 @@ def _test_all_mode(suite: str, selector: str) -> str:
     if selector and not selector.startswith("-"):
         raise SystemExit("`test all` only accepts optional passthrough args after `--`.")
     if not _config_mode_exists(mode):
-        raise SystemExit(
-            f"Unknown test mode: {mode}. Available modes: {_available_config_modes()}"
-        )
+        raise SystemExit(f"Unknown test mode: {mode}. Available modes: {_available_config_modes()}")
     return mode
 
 
@@ -382,6 +395,15 @@ def _playwright_env(mode: str) -> dict[str, str]:
     return env
 
 
+def _with_local_auth_test_accounts(mode: str, env: dict[str, str]) -> dict[str, str]:
+    next_env = dict(env)
+    cfg = config.load_config(mode)
+    for key, value in config.local_test_auth_account_env(cfg).items():
+        if value and not next_env.get(key):
+            next_env[key] = value
+    return next_env
+
+
 def _external_base_url(mode: str) -> str:
     if os.environ.get("PW_BASE_URL"):
         return os.environ["PW_BASE_URL"].rstrip("/")
@@ -393,9 +415,7 @@ def _start_managed_test_app(mode: str, run_log: TestRunLog) -> ManagedApp:
     base_url = backend_url
     backend_port = _url_port(backend_url)
     if is_port_open(backend_port):
-        raise SystemExit(
-            f"Cannot run managed connectivity check: port {backend_port} is in use"
-        )
+        raise SystemExit(f"Cannot run managed connectivity check: port {backend_port} is in use")
     config.render_env(
         mode,
         run_kind="local",
@@ -407,7 +427,7 @@ def _start_managed_test_app(mode: str, run_log: TestRunLog) -> ManagedApp:
         f"uv run uvicorn app.main:app --host 127.0.0.1 --port {backend_port}"
     )
     log_file = run_log.path.open("a", encoding="utf-8")
-    log_file.write("\n[managed-app] starting backend\n")
+    log_file.write("\n[managed-app] 启动测试托管后端\n")
     log_file.flush()
     backend_process = subprocess.Popen(
         ["bash", "-lc", backend_command],
@@ -449,7 +469,7 @@ def _stop_managed_test_app(app: ManagedApp | None) -> None:
             process.kill()
             process.wait(timeout=10)
     if app.log_file is not None and not app.log_file.closed:
-        app.log_file.write("[managed-app] stopped\n")
+        app.log_file.write("[managed-app] 测试托管服务已停止\n")
         app.log_file.close()
 
 
@@ -461,7 +481,9 @@ def _wait_for_url(url: str, timeout_seconds: float) -> None:
     raise RuntimeError(f"Timed out waiting for {url}")
 
 
-def _external_connectivity_steps(mode: str, base_url: str) -> list[tuple[list[str], Path, dict[str, str] | None]]:
+def _external_connectivity_steps(
+    mode: str, base_url: str
+) -> list[tuple[list[str], Path, dict[str, str] | None]]:
     env = _playwright_env(mode)
     env["PW_BASE_URL"] = base_url
     return [
@@ -538,9 +560,7 @@ def _run_test_command(
         sub_progress.set_label(command_label)
     _append_log(
         run_log,
-        "\n"
-        f"$ {' '.join(cmd)}\n"
-        f"[cwd] {_display_path(cwd)}\n",
+        f"\n$ {' '.join(cmd)}\n[工作目录] {_display_path(cwd)}\n",
     )
     process = subprocess.Popen(
         cmd,
@@ -576,6 +596,8 @@ def _test_command_label(cmd: list[str]) -> str:
     command_text = " ".join(cmd)
     if "playwright" in command_text:
         return "Playwright"
+    if "ruff" in cmd:
+        return "ruff"
     if "pytest" in cmd:
         return "pytest"
     if cmd[:3] == ["npm", "run", "typecheck"]:
@@ -734,9 +756,15 @@ def _run_test_steps(
 
 
 def _run_all_tests(mode: str, run_log: TestRunLog) -> None:
-    _append_log(run_log, f"[scene-map] running all tests: mode={mode}\n")
+    _append_log(run_log, f"[scene-map] 开始运行全部测试：mode={mode}\n")
     results: list[TestCategoryResult] = []
-    progress = TestProgress(total=5)
+    progress = TestProgress(total=6)
+    results.append(_run_test_steps("Lint 检查", _lint_steps("all"), run_log, progress))
+    if results[-1].status != "passed":
+        progress.close()
+        _write_test_summary(run_log, results)
+        print_test_summary(results)
+        return
     managed_app: ManagedApp | None = None
     external_base_url = _external_base_url(mode)
     if not os.environ.get("PW_BASE_URL"):
@@ -813,7 +841,7 @@ def _run_all_tests(mode: str, run_log: TestRunLog) -> None:
 
 
 def _run_connectivity_tests(mode: str, run_log: TestRunLog) -> None:
-    _append_log(run_log, f"[scene-map] running connectivity tests: mode={mode}\n")
+    _append_log(run_log, f"[scene-map] 开始运行外部连通性测试：mode={mode}\n")
     progress = TestProgress(total=1)
     managed_app: ManagedApp | None = None
     external_base_url = _external_base_url(mode)
@@ -867,7 +895,9 @@ def _load_regression_plan(path_text: str) -> RegressionPlan:
 
     mode = str(raw.get("mode") or os.environ.get("SCENE_MAP_TEST_MODE") or "dev").strip()
     if not _config_mode_exists(mode):
-        raise SystemExit(f"Unknown regression mode: {mode}. Available modes: {_available_config_modes()}")
+        raise SystemExit(
+            f"Unknown regression mode: {mode}. Available modes: {_available_config_modes()}"
+        )
 
     raw_cases = raw.get("cases")
     if not isinstance(raw_cases, list) or not raw_cases:
@@ -888,7 +918,9 @@ def _load_regression_plan(path_text: str) -> RegressionPlan:
             RegressionCase(
                 case_id=case_id,
                 title=title,
-                row=int(row) if isinstance(row, int) or (isinstance(row, str) and row.isdigit()) else None,
+                row=int(row)
+                if isinstance(row, int) or (isinstance(row, str) and row.isdigit())
+                else None,
                 commands=commands,
             )
         )
@@ -935,6 +967,7 @@ def _regression_command_steps(
         env = config.merged_env(mode)
         if command.suite == "external":
             env["SCENE_MAP_RUN_EXTERNAL_TESTS"] = "1"
+            env = _with_local_auth_test_accounts(mode, env)
         return [(args, ROOT / "backend", env)]
     if command.target == "frontend":
         args = ["npm", "run", "test"]
@@ -962,7 +995,7 @@ def _run_regression_tests(path_text: str, run_log: TestRunLog) -> None:
     plan = _load_regression_plan(path_text)
     _append_log(
         run_log,
-        f"[scene-map] running regression plan: name={plan.name}, mode={plan.mode}, "
+        f"[scene-map] 开始运行回测计划：name={plan.name}, mode={plan.mode}, "
         f"source={plan.source or '-'}\n",
     )
     results: list[TestCategoryResult] = []
@@ -979,7 +1012,9 @@ def _run_regression_tests(path_text: str, run_log: TestRunLog) -> None:
     print_test_summary(results)
 
 
-def _normalize_test_passthrough(selector: str, extra_args: list[str] | None) -> tuple[str, list[str]]:
+def _normalize_test_passthrough(
+    selector: str, extra_args: list[str] | None
+) -> tuple[str, list[str]]:
     passthrough_args = _clean_passthrough_args(extra_args)
     if selector == "--":
         return "", passthrough_args
@@ -991,6 +1026,11 @@ def _normalize_test_passthrough(selector: str, extra_args: list[str] | None) -> 
 def test(target: str, suite: str, selector: str, extra_args: list[str] | None = None) -> None:
     selector, passthrough_args = _normalize_test_passthrough(selector, extra_args)
     run_log = _start_test_run_log()
+    if target == "lint":
+        lint_target = _lint_target(suite, selector, passthrough_args)
+        _append_log(run_log, f"[scene-map] running lint: target={lint_target}\n")
+        _run_single_test_category("Lint 检查", _lint_steps(lint_target), run_log)
+        return
     if target == "regression":
         regression_path = suite or selector
         if not regression_path:
@@ -1012,7 +1052,7 @@ def test(target: str, suite: str, selector: str, extra_args: list[str] | None = 
         _append_log(
             run_log,
             f"[scene-map] running {target} tests: mode={mode}, runtime_overrides="
-            "auth.provider=unified,datasource.default=ck_local\n",
+            "auth.provider=unified,datasource.default_connection=ck_local\n",
         )
         try:
             _run_single_test_category(
@@ -1032,6 +1072,7 @@ def test(target: str, suite: str, selector: str, extra_args: list[str] | None = 
         _append_log(run_log, f"[scene-map] running backend tests: mode={mode}\n")
         if backend_suite == "external" and target != "all":
             env["SCENE_MAP_RUN_EXTERNAL_TESTS"] = "1"
+            env = _with_local_auth_test_accounts(mode, env)
         _run_single_test_category("后端测试", [(args, ROOT / "backend", env)], run_log)
     if target in ("all", "frontend"):
         args = ["npm", "run", "test"]

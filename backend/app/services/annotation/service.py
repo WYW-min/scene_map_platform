@@ -79,7 +79,9 @@ class AnnotationService:
     def get_batch_detail(self, batch_id: int, *, actor: ProjectActor) -> AnnotationBatchDetail:
         return self.batches.get_batch_detail(batch_id, actor=actor)
 
-    def assignment_summary(self, batch_id: int, *, actor: ProjectActor) -> AnnotationBatchAssignmentSummary:
+    def assignment_summary(
+        self, batch_id: int, *, actor: ProjectActor
+    ) -> AnnotationBatchAssignmentSummary:
         return self.batches.assignment_summary(batch_id, actor=actor)
 
     def assignment_preview(
@@ -123,7 +125,9 @@ class AnnotationService:
         actor: ProjectActor,
         request_context: AuditRequestContext | None = None,
     ) -> dict[str, Any]:
-        return self.batches.publish_batch(batch_id, payload, actor=actor, request_context=request_context)
+        return self.batches.publish_batch(
+            batch_id, payload, actor=actor, request_context=request_context
+        )
 
     def save_task_annotation(
         self,
@@ -133,7 +137,9 @@ class AnnotationService:
         actor: ProjectActor,
         request_context: AuditRequestContext | None = None,
     ) -> AnnotationTaskDetail:
-        return self.tasks.save_task_annotation(task_id, payload, actor=actor, request_context=request_context)
+        return self.tasks.save_task_annotation(
+            task_id, payload, actor=actor, request_context=request_context
+        )
 
     def transfer_task(
         self,
@@ -143,7 +149,9 @@ class AnnotationService:
         actor: ProjectActor,
         request_context: AuditRequestContext | None = None,
     ) -> AnnotationTaskDetail:
-        return self.tasks.transfer_task(task_id, payload, actor=actor, request_context=request_context)
+        return self.tasks.transfer_task(
+            task_id, payload, actor=actor, request_context=request_context
+        )
 
     def transfer_tasks(
         self,
@@ -153,7 +161,9 @@ class AnnotationService:
         actor: ProjectActor,
         request_context: AuditRequestContext | None = None,
     ) -> dict[str, Any]:
-        return self.tasks.transfer_tasks(batch_id, payload, actor=actor, request_context=request_context)
+        return self.tasks.transfer_tasks(
+            batch_id, payload, actor=actor, request_context=request_context
+        )
 
     def complete_batch_annotation(
         self,
@@ -162,7 +172,9 @@ class AnnotationService:
         actor: ProjectActor,
         request_context: AuditRequestContext | None = None,
     ) -> dict[str, Any]:
-        return self.tasks.complete_batch_annotation(batch_id, actor=actor, request_context=request_context)
+        return self.tasks.complete_batch_annotation(
+            batch_id, actor=actor, request_context=request_context
+        )
 
     def complete_assignment_annotation(
         self,
@@ -171,7 +183,9 @@ class AnnotationService:
         actor: ProjectActor,
         request_context: AuditRequestContext | None = None,
     ) -> dict[str, Any]:
-        return self.tasks.complete_assignment_annotation(batch_id, actor=actor, request_context=request_context)
+        return self.tasks.complete_assignment_annotation(
+            batch_id, actor=actor, request_context=request_context
+        )
 
     def close_batch(
         self,
@@ -220,7 +234,9 @@ class AnnotationService:
         actor: ProjectActor,
         request_context: AuditRequestContext | None = None,
     ) -> dict[str, str]:
-        return self.quality.quality_save(batch_id, payload, actor=actor, request_context=request_context)
+        return self.quality.quality_save(
+            batch_id, payload, actor=actor, request_context=request_context
+        )
 
     def quality_reject(
         self,
@@ -230,7 +246,9 @@ class AnnotationService:
         actor: ProjectActor,
         request_context: AuditRequestContext | None = None,
     ) -> dict[str, str]:
-        return self.quality.quality_reject(batch_id, payload, actor=actor, request_context=request_context)
+        return self.quality.quality_reject(
+            batch_id, payload, actor=actor, request_context=request_context
+        )
 
     def overview(self, project_id: int, *, actor: ProjectActor) -> AnnotationOverview:
         return self.overviews.overview(project_id, actor=actor)

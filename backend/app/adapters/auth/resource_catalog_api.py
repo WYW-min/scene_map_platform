@@ -12,8 +12,8 @@ API_RESOURCES = {
         "uid": "api.project.options",
         "code": "api.project.options",
         "method": "GET",
-        "route": "/api/v1/projects/options",
-        "name": "项目选项",
+        "route": "/api/v1/projects/options, /api/v1/projects/owners",
+        "name": "项目选项与负责人候选",
     },
     "project_detail": {
         "uid": "api.project.detail",
@@ -215,8 +215,8 @@ API_RESOURCES = {
         "uid": "api.rule.list",
         "code": "api.rule.list",
         "method": "GET",
-        "route": "/api/v1/rules",
-        "name": "标准规则列表",
+        "route": "/api/v1/rules, /api/v1/rules/filter-options",
+        "name": "标准规则列表与筛选候选",
     },
     "rule_detail": {
         "uid": "api.rule.detail",

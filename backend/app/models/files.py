@@ -23,30 +23,20 @@ class FileAsset(Base):
         {"comment": "通用文件资产表"},
     )
 
-    id: Mapped[int] = mapped_column(
-        Integer, primary_key=True, autoincrement=True, comment="主键ID"
-    )
-    file_code: Mapped[str] = mapped_column(
-        String(64), nullable=False, comment="文件业务编号"
-    )
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True, comment="主键ID")
+    file_code: Mapped[str] = mapped_column(String(64), nullable=False, comment="文件业务编号")
     storage_provider: Mapped[str] = mapped_column(
         String(32), nullable=False, comment="文件存储适配器"
     )
-    object_key: Mapped[str] = mapped_column(
-        String(512), nullable=False, comment="对象存储 key"
-    )
+    object_key: Mapped[str] = mapped_column(String(512), nullable=False, comment="对象存储 key")
     original_filename: Mapped[str] = mapped_column(
         String(255), default="", nullable=False, comment="原始文件名"
     )
-    content_type: Mapped[str] = mapped_column(
-        String(80), nullable=False, comment="文件 MIME 类型"
-    )
+    content_type: Mapped[str] = mapped_column(String(80), nullable=False, comment="文件 MIME 类型")
     file_size_bytes: Mapped[int] = mapped_column(
         Integer, nullable=False, comment="文件大小，单位字节"
     )
-    sha256: Mapped[str] = mapped_column(
-        String(64), nullable=False, comment="文件内容 SHA256"
-    )
+    sha256: Mapped[str] = mapped_column(String(64), nullable=False, comment="文件内容 SHA256")
     asset_scope: Mapped[str] = mapped_column(
         String(64),
         default="scene_category_image",
@@ -77,6 +67,4 @@ class FileAsset(Base):
     updated_at: Mapped[datetime] = mapped_column(
         DateTime, default=utc_now, onupdate=utc_now, nullable=False, comment="更新时间"
     )
-    remark: Mapped[str] = mapped_column(
-        Text, default="", nullable=False, comment="备注"
-    )
+    remark: Mapped[str] = mapped_column(Text, default="", nullable=False, comment="备注")

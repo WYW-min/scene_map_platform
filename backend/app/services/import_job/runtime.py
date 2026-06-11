@@ -14,7 +14,9 @@ def is_worker_running(job_code: str) -> bool:
         return job_code in RUNNING_JOBS
 
 
-def spawn_once(job_code: str, *, target: Callable[..., None], args: tuple[Any, ...], name: str) -> None:
+def spawn_once(
+    job_code: str, *, target: Callable[..., None], args: tuple[Any, ...], name: str
+) -> None:
     with RUNNING_JOBS_LOCK:
         if job_code in RUNNING_JOBS:
             return

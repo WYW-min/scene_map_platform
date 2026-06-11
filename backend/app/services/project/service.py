@@ -27,7 +27,6 @@ from app.schemas.projects import (
     AnnotationItem,
     AnnotationItemPayload,
     AnnotationResultOption,
-    AnnotationResultOptionPayload,
     DataSourceField,
     DataSourceOption,
     ProjectCreate,
@@ -46,6 +45,7 @@ from app.services.business_codes import BusinessCodeService
 from app.services.project.audit import project_audit_target
 from app.services.project.display_config import ProjectDataDisplayConfigService
 from app.services.project.errors import project_integrity_constraint_name, project_integrity_message
+from app.services.project.snapshots import ProjectUpdateSnapshotService
 from app.services.project.types import ProjectActor
 
 
@@ -59,11 +59,11 @@ class ProjectService:
         self.repo = ProjectRepository(db)
         self.data_source_provider = data_source_provider
         self.data_display_configs = ProjectDataDisplayConfigService()
+        self.update_snapshots = ProjectUpdateSnapshotService(self.repo, self.data_display_configs)
 
     def list_data_sources(self) -> list[DataSourceOption]:
         return [
-            DataSourceOption(**item)
-            for item in self._data_source_provider().list_data_sources()
+            DataSourceOption(**item) for item in self._data_source_provider().list_data_sources()
         ]
 
     def list_source_fields(
@@ -87,12 +87,15 @@ class ProjectService:
             snapshots = self._snapshot_fields(data_source)
             if snapshots:
                 logger.bind(
+                    component="project",
+                    action="list_project_source_fields",
+                    result="fallback",
                     project_id=project_id,
                     data_source_id=data_source.id,
                     connection_code=data_source.connection_code,
                     source_identifier=data_source.source_identifier,
                     error_code=exc.code,
-                ).warning("using data source field snapshot")
+                ).warning("项目数据源字段获取失败，已使用本地字段快照")
                 return snapshots
             raise
 
@@ -186,12 +189,15 @@ class ProjectService:
         except IntegrityError as exc:
             scene_exc = SceneMapError("DUPLICATE", project_integrity_message(exc))
             logger.bind(
+                component="project",
+                action="create_project",
+                result="failed",
                 constraint=project_integrity_constraint_name(exc),
                 detail=str(getattr(exc, "orig", exc)),
                 operation_code=operation.operation_code,
                 project_name=payload.project_name,
                 project_code=project.project_code if project is not None else "",
-            ).warning("project create integrity error")
+            ).warning("新增项目触发数据库唯一约束")
             record_failure_operation(
                 self.db,
                 operation=operation,
@@ -242,7 +248,7 @@ class ProjectService:
             duplicate = self.repo.get_project_by_name(payload.project_name)
             if duplicate and duplicate.id != project_id:
                 raise SceneMapError("DUPLICATE", "项目名称已存在，请使用其他名称")
-            if existing_data_source is not None and self._is_project_update_noop(
+            if existing_data_source is not None and self.update_snapshots.is_update_noop(
                 project, existing_data_source, payload, owner
             ):
                 return self._to_detail(project, existing_data_source)
@@ -266,12 +272,15 @@ class ProjectService:
         except IntegrityError as exc:
             scene_exc = SceneMapError("DUPLICATE", project_integrity_message(exc))
             logger.bind(
+                component="project",
+                action="update_project",
+                result="failed",
                 constraint=project_integrity_constraint_name(exc),
                 detail=str(getattr(exc, "orig", exc)),
                 operation_code=operation.operation_code,
                 project_id=project_id,
                 project_name=payload.project_name,
-            ).warning("project update integrity error")
+            ).warning("编辑项目触发数据库唯一约束")
             record_failure_operation(
                 self.db,
                 operation=operation,
@@ -394,185 +403,6 @@ class ProjectService:
             )
             raise
 
-    def _is_project_update_noop(
-        self,
-        project: ProjectModel,
-        data_source: DataSourceModel,
-        payload: ProjectUpdate,
-        owner: ApplicationUserOption,
-    ) -> bool:
-        return self._project_existing_snapshot(project, data_source) == self._project_payload_snapshot(
-            project,
-            payload,
-            owner,
-        )
-
-    def _project_payload_snapshot(
-        self,
-        project: ProjectModel,
-        payload: ProjectUpdate,
-        owner: ApplicationUserOption,
-    ) -> dict:
-        display_fields = [
-            ProjectDisplayFieldModel(
-                project_id=project.id,
-                data_source_id=0,
-                source_field_name=item.source_field_name.strip(),
-                field_type=item.field_type.strip(),
-                display_alias=clean_field_display_name(item.display_alias, item.source_field_name),
-                sort_order=index,
-                is_deleted=False,
-            )
-            for index, item in enumerate(payload.display_fields, start=1)
-        ]
-        annotation_items = [
-            AnnotationItemModel(
-                project_id=project.id,
-                data_source_id=0,
-                source_field_name=item.source_field_name.strip(),
-                field_type=item.field_type.strip(),
-                item_alias=clean_field_display_name(item.item_alias, item.source_field_name),
-                sort_order=index,
-                is_deleted=False,
-            )
-            for index, item in enumerate(payload.annotation_items, start=1)
-        ]
-        result_options = [
-            AnnotationResultOptionModel(
-                project_id=project.id,
-                result_name=item.result_name.strip(),
-                result_code=(item.result_code or make_result_code()).strip(),
-                sort_order=index,
-                is_deleted=False,
-            )
-            for index, item in enumerate(payload.result_options, start=1)
-        ]
-        normalized_config = self.data_display_configs.normalize_payload(
-            payload.data_display_config,
-            display_fields=display_fields,
-            result_options=result_options,
-        )
-        return {
-            "project_name": payload.project_name.strip(),
-            "owner_id": owner.external_uid,
-            "owner_name": owner.display_name,
-            "start_date": payload.start_date.isoformat(),
-            "end_date": payload.end_date.isoformat(),
-            "description": payload.description.strip(),
-            "data_source": {
-                "connection_code": payload.data_source.connection_code.strip(),
-                "source_name": payload.data_source.source_name.strip(),
-                "source_identifier": payload.data_source.source_identifier.strip(),
-                "description": payload.data_source.description.strip(),
-            },
-            "display_fields": self._display_field_snapshot(display_fields),
-            "annotation_items": self._annotation_item_snapshot(annotation_items),
-            "result_options": self._result_option_snapshot(result_options),
-            "data_display_config": self._data_display_payload_snapshot(normalized_config),
-        }
-
-    def _project_existing_snapshot(
-        self,
-        project: ProjectModel,
-        data_source: DataSourceModel,
-    ) -> dict:
-        display_fields = self.repo.list_display_fields(project.id)
-        annotation_items = self.repo.list_annotation_items(project.id)
-        result_options = self.repo.list_result_options(project.id)
-        config = self.data_display_configs.to_schema(
-            config=self.repo.get_data_display_config(project.id),
-            coverage_conditions=self.repo.list_coverage_conditions(project.id),
-            display_fields=display_fields,
-            result_options=result_options,
-        )
-        return {
-            "project_name": project.project_name,
-            "owner_id": project.owner_id,
-            "owner_name": project.owner_name,
-            "start_date": project.start_date.isoformat(),
-            "end_date": project.end_date.isoformat(),
-            "description": project.description,
-            "data_source": {
-                "connection_code": data_source.connection_code,
-                "source_name": data_source.source_name,
-                "source_identifier": data_source.source_identifier,
-                "description": data_source.description,
-            },
-            "display_fields": self._display_field_snapshot(display_fields),
-            "annotation_items": self._annotation_item_snapshot(annotation_items),
-            "result_options": self._result_option_snapshot(result_options),
-            "data_display_config": {
-                "display_modules": list(config.display_modules),
-                "positive_result_codes": list(config.positive_result_codes),
-                "coverage_conditions": [
-                    {
-                        "source_field_name": item.source_field_name,
-                        "field_type": item.field_type,
-                        "operator": item.operator,
-                        "filter_value": item.filter_value,
-                        "filter_value_end": item.filter_value_end,
-                        "logic_relation": item.logic_relation,
-                        "sort_order": item.sort_order,
-                    }
-                    for item in config.coverage_conditions
-                ],
-            },
-        }
-
-    @staticmethod
-    def _display_field_snapshot(display_fields: list[ProjectDisplayFieldModel]) -> list[dict]:
-        return [
-            {
-                "source_field_name": item.source_field_name,
-                "field_type": item.field_type,
-                "display_alias": clean_field_display_name(item.display_alias, item.source_field_name),
-                "sort_order": index,
-            }
-            for index, item in enumerate(display_fields, start=1)
-        ]
-
-    @staticmethod
-    def _annotation_item_snapshot(annotation_items: list[AnnotationItemModel]) -> list[dict]:
-        return [
-            {
-                "source_field_name": item.source_field_name,
-                "field_type": item.field_type,
-                "item_alias": clean_field_display_name(item.item_alias, item.source_field_name),
-                "sort_order": index,
-            }
-            for index, item in enumerate(annotation_items, start=1)
-        ]
-
-    @staticmethod
-    def _result_option_snapshot(result_options: list[AnnotationResultOptionModel]) -> list[dict]:
-        return [
-            {
-                "result_name": item.result_name,
-                "result_code": item.result_code,
-                "sort_order": index,
-            }
-            for index, item in enumerate(result_options, start=1)
-        ]
-
-    @staticmethod
-    def _data_display_payload_snapshot(payload: ProjectDataDisplayConfigPayload) -> dict:
-        return {
-            "display_modules": list(payload.display_modules),
-            "positive_result_codes": list(payload.positive_result_codes),
-            "coverage_conditions": [
-                {
-                    "source_field_name": item.source_field_name,
-                    "field_type": item.field_type,
-                    "operator": item.operator,
-                    "filter_value": item.filter_value,
-                    "filter_value_end": item.filter_value_end,
-                    "logic_relation": item.logic_relation,
-                    "sort_order": item.sort_order,
-                }
-                for item in payload.coverage_conditions
-            ],
-        }
-
     def _record_project_audit(
         self,
         project: ProjectModel,
@@ -617,7 +447,9 @@ class ProjectService:
         project.updated_by = actor.display_name
         project.updated_at = utc_now()
 
-    def _require_project_with_data_source(self, project_id: int) -> tuple[ProjectModel, DataSourceModel]:
+    def _require_project_with_data_source(
+        self, project_id: int
+    ) -> tuple[ProjectModel, DataSourceModel]:
         project = self.repo.get_project(project_id)
         if project is None:
             raise SceneMapError("NOT_FOUND", "项目不存在", status_code=404)
@@ -642,10 +474,13 @@ class ProjectService:
                 minimum_value=max_sequence,
             )
             logger.bind(
+                component="project",
+                action="generate_project_code",
+                result="sequence_lagged",
                 project_code=project_code,
                 scope_date=scope_date,
                 current_max_sequence=max_sequence,
-            ).warning("project business code sequence lagged behind existing projects")
+            ).warning("项目业务编号流水落后于已有项目，已尝试追平")
         raise SceneMapError("DUPLICATE", "项目业务编号流水异常，请检查数据库业务编号流水")
 
     def _upsert_config(
@@ -732,10 +567,14 @@ class ProjectService:
         self._validate_field_rows(payload.display_fields, known_fields, "任务列表展示字段")
         self._validate_field_rows(payload.annotation_items, known_fields, "标注项")
         result_names = [item.result_name.strip() for item in payload.result_options]
-        duplicate_result_names = [name for name, count in Counter(result_names).items() if count > 1]
+        duplicate_result_names = [
+            name for name, count in Counter(result_names).items() if count > 1
+        ]
         if duplicate_result_names:
             raise SceneMapError("DUPLICATE", "标注结果不能重复")
-        result_codes = [item.result_code.strip() for item in payload.result_options if item.result_code]
+        result_codes = [
+            item.result_code.strip() for item in payload.result_options if item.result_code
+        ]
         duplicate_results = [code for code, count in Counter(result_codes).items() if count > 1]
         if duplicate_results:
             raise SceneMapError("DUPLICATE", "标注结果编码不能重复")
@@ -754,17 +593,22 @@ class ProjectService:
         except SceneMapError as exc:
             if (
                 fallback_data_source is not None
-                and fallback_data_source.connection_code == payload.data_source.connection_code.strip()
-                and fallback_data_source.source_identifier == payload.data_source.source_identifier.strip()
+                and fallback_data_source.connection_code
+                == payload.data_source.connection_code.strip()
+                and fallback_data_source.source_identifier
+                == payload.data_source.source_identifier.strip()
             ):
                 snapshots = self._snapshot_fields(fallback_data_source)
                 if snapshots:
                     logger.bind(
+                        component="project",
+                        action="validate_project_payload",
+                        result="fallback",
                         data_source_id=fallback_data_source.id,
                         connection_code=fallback_data_source.connection_code,
                         source_identifier=fallback_data_source.source_identifier,
                         error_code=exc.code,
-                    ).warning("validating project payload with data source field snapshot")
+                    ).warning("项目配置校验无法访问数据源，已使用本地字段快照")
                     return snapshots
             raise
 
@@ -790,7 +634,9 @@ class ProjectService:
                 data_source_id=data_source_id,
                 source_field_name=item.source_field_name.strip(),
                 field_type=item.field_type.strip(),
-                default_label=clean_field_display_name(item.default_label, item.source_field_name)[:120],
+                default_label=clean_field_display_name(item.default_label, item.source_field_name)[
+                    :120
+                ],
                 source_comment=(item.default_label or "").strip()[:500],
                 sort_order=index,
                 is_deleted=False,
@@ -801,7 +647,9 @@ class ProjectService:
     def _to_data_source_field(self, item: dict) -> DataSourceField:
         source_field_name = str(item.get("source_field_name") or "").strip()
         field_type = str(item.get("field_type") or "").strip()
-        default_label = clean_field_display_name(str(item.get("default_label") or ""), source_field_name)
+        default_label = clean_field_display_name(
+            str(item.get("default_label") or ""), source_field_name
+        )
         return DataSourceField(
             source_field_name=source_field_name,
             field_type=field_type,
@@ -875,7 +723,9 @@ class ProjectService:
                     id=item.id,
                     source_field_name=item.source_field_name,
                     field_type=item.field_type,
-                    display_alias=clean_field_display_name(item.display_alias, item.source_field_name),
+                    display_alias=clean_field_display_name(
+                        item.display_alias, item.source_field_name
+                    ),
                     sort_order=item.sort_order,
                 )
                 for item in display_fields

@@ -76,9 +76,13 @@ def upgrade() -> None:
         sa.Column("id", sa.Integer(), autoincrement=True, nullable=False, comment="主键ID"),
         sa.Column("project_id", sa.Integer(), nullable=False, comment="关联项目ID"),
         sa.Column("data_source_id", sa.Integer(), nullable=False, comment="关联数据源配置ID"),
-        sa.Column("source_field_name", sa.String(length=120), nullable=False, comment="外部数据源字段名"),
+        sa.Column(
+            "source_field_name", sa.String(length=120), nullable=False, comment="外部数据源字段名"
+        ),
         sa.Column("field_type", sa.String(length=64), nullable=False, comment="字段类型"),
-        sa.Column("display_alias", sa.String(length=120), nullable=False, comment="任务列表展示别名"),
+        sa.Column(
+            "display_alias", sa.String(length=120), nullable=False, comment="任务列表展示别名"
+        ),
         sa.Column("sort_order", sa.Integer(), nullable=False, comment="排序号"),
         sa.Column("is_deleted", sa.Boolean(), nullable=False, comment="软删除标识"),
         sa.Column("created_at", sa.DateTime(), nullable=False, comment="创建时间"),
@@ -104,7 +108,9 @@ def upgrade() -> None:
         sa.Column("id", sa.Integer(), autoincrement=True, nullable=False, comment="主键ID"),
         sa.Column("project_id", sa.Integer(), nullable=False, comment="关联项目ID"),
         sa.Column("data_source_id", sa.Integer(), nullable=False, comment="关联数据源配置ID"),
-        sa.Column("source_field_name", sa.String(length=120), nullable=False, comment="外部数据源字段名"),
+        sa.Column(
+            "source_field_name", sa.String(length=120), nullable=False, comment="外部数据源字段名"
+        ),
         sa.Column("field_type", sa.String(length=64), nullable=False, comment="字段类型"),
         sa.Column("item_alias", sa.String(length=120), nullable=False, comment="标注弹窗展示名称"),
         sa.Column("sort_order", sa.Integer(), nullable=False, comment="排序号"),
@@ -151,11 +157,17 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
-    op.drop_index("ix_scene_map_result_project_sort", table_name="scene_map_annotation_result_option")
+    op.drop_index(
+        "ix_scene_map_result_project_sort", table_name="scene_map_annotation_result_option"
+    )
     op.drop_table("scene_map_annotation_result_option")
-    op.drop_index("ix_scene_map_annotation_item_project_sort", table_name="scene_map_annotation_item")
+    op.drop_index(
+        "ix_scene_map_annotation_item_project_sort", table_name="scene_map_annotation_item"
+    )
     op.drop_table("scene_map_annotation_item")
-    op.drop_index("ix_scene_map_display_field_project_sort", table_name="scene_map_project_display_field")
+    op.drop_index(
+        "ix_scene_map_display_field_project_sort", table_name="scene_map_project_display_field"
+    )
     op.drop_table("scene_map_project_display_field")
     op.drop_index("ix_scene_map_data_source_type_name", table_name="scene_map_data_source")
     op.drop_table("scene_map_data_source")

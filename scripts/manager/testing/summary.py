@@ -156,23 +156,23 @@ def format_test_summary_lines(results: list[TestCategoryResult]) -> list[str]:
     }
     passed_count = sum(1 for item in results if item.status == "passed")
     skipped_count = sum(1 for item in results if item.status == "skipped")
-    skipped_text = f", {skipped_count} skipped" if skipped_count else ""
-    lines = [f"test summary: {passed_count}/{len(results)} categories passed{skipped_text}"]
+    skipped_text = f"，{skipped_count} 类跳过" if skipped_count else ""
+    lines = [f"测试总结：{passed_count}/{len(results)} 类测试通过{skipped_text}"]
     for result in results:
         duration = f"{result.duration_seconds:.1f}s" if result.duration_seconds else "-"
-        exit_code = f", exit={result.exit_code}" if result.exit_code not in (None, 0) else ""
+        exit_code = f"，退出码={result.exit_code}" if result.exit_code not in (None, 0) else ""
         detail = f", {result.detail}" if result.detail else ""
         item_summary = ""
         if result.passed_items is not None and result.total_items is not None:
-            skipped = f", {result.skipped_items} skipped" if result.skipped_items else ""
-            failed = f", {result.failed_items} failed" if result.failed_items else ""
-            item_summary = f" {result.passed_items}/{result.total_items} passed{failed}{skipped}"
+            skipped = f"，{result.skipped_items} 跳过" if result.skipped_items else ""
+            failed = f"，{result.failed_items} 失败" if result.failed_items else ""
+            item_summary = f" {result.passed_items}/{result.total_items} 通过{failed}{skipped}"
         lines.append(
             f"  {result.name}: {labels.get(result.status, result.status)}"
             f"{item_summary} ({duration}{exit_code}{detail})"
         )
     failed = [item for item in results if item.status == "failed"]
-    lines.append("overall: FAIL" if failed else "overall: PASS")
+    lines.append("整体结果：FAIL" if failed else "整体结果：PASS")
     return lines
 
 

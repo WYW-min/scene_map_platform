@@ -80,10 +80,15 @@ def normalize_field_kind(field_type: str) -> str:
         return "boolean"
     if any(token in clean for token in ("date", "time")):
         return "datetime"
-    if (
-        clean in {"integer", "bigint", "smallint", "tinyint", "double", "numeric", "number"}
-        or clean.startswith(("int", "uint", "float", "decimal"))
-    ):
+    if clean in {
+        "integer",
+        "bigint",
+        "smallint",
+        "tinyint",
+        "double",
+        "numeric",
+        "number",
+    } or clean.startswith(("int", "uint", "float", "decimal")):
         return "numeric"
     return "text"
 
@@ -217,8 +222,12 @@ def build_logic_expression(items: list[dict]) -> str:
         value_end = str(item.get("compare_value_end") or "")
         if value_end:
             value = f"{value} ~ {value_end}"
-        fragment = f"{label} {operator}" if operator in UNARY_OPERATORS else f"{label} {operator} {value}"
-        fragments.append((fragment.strip(), logic_relation_label(str(item.get("logic_relation") or ""))))
+        fragment = (
+            f"{label} {operator}" if operator in UNARY_OPERATORS else f"{label} {operator} {value}"
+        )
+        fragments.append(
+            (fragment.strip(), logic_relation_label(str(item.get("logic_relation") or "")))
+        )
     return _format_logic_groups(fragments)
 
 

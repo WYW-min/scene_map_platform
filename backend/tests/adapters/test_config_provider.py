@@ -52,9 +52,11 @@ def test_local_config_provider_loads_json_and_yaml(
     assert provider.load()["auth"]["provider"] == "mock"
 
 
-def test_config_provider_factory_uses_local_bootstrap(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+def test_config_provider_factory_uses_local_bootstrap(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
     path = tmp_path / "backend.toml"
-    path.write_text("[auth]\nprovider = \"mock\"\n", encoding="utf-8")
+    path.write_text('[auth]\nprovider = "mock"\n', encoding="utf-8")
     monkeypatch.setenv("SCENE_MAP_CONFIG_PROVIDER", "local")
     monkeypatch.setenv("SCENE_MAP_BACKEND_CONFIG_FORMAT", "toml")
     monkeypatch.setenv("SCENE_MAP_LOCAL_CONFIG_PATH", str(path))

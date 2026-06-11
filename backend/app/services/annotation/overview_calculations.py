@@ -148,7 +148,9 @@ def count_covered_tasks(
 ) -> int | None:
     if not conditions:
         return None
-    return sum(1 for task in tasks if matches_condition_values(task.sample_snapshot or {}, conditions))
+    return sum(
+        1 for task in tasks if matches_condition_values(task.sample_snapshot or {}, conditions)
+    )
 
 
 def record_is_positive(
@@ -167,5 +169,7 @@ def group_tasks_by_batch(tasks: list[AnnotationTask]) -> dict[int, list[Annotati
     return result
 
 
-def record_for_item(records: list[AnnotationTaskResult], item_id: int) -> AnnotationTaskResult | None:
+def record_for_item(
+    records: list[AnnotationTaskResult], item_id: int
+) -> AnnotationTaskResult | None:
     return next((record for record in records if record.item_id == item_id), None)

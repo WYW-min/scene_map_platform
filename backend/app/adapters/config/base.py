@@ -13,5 +13,4 @@ class ConfigProvider(AdapterProvider, ABC):
     adapter_type = "config"
 
     @abstractmethod
-    def load(self) -> dict:
-        ...
+    def load(self) -> dict: ...

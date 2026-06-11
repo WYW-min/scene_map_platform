@@ -32,6 +32,19 @@ from app.services.cleanup import (
 
 LOCK_NAME = "scene_map_file_asset_cleanup"
 SCENE_CATEGORY_IMAGE_SCOPE = "scene_category_image"
+STATUS_LABELS = {
+    "success": "成功",
+    "partial_success": "部分成功",
+    "failed": "失败",
+    "skipped": "跳过",
+    "noop": "无候选",
+}
+SKIPPED_REASON_LABELS = {
+    "": "",
+    "disabled": "配置未启用",
+    "lock_not_acquired": "未获得清理锁",
+    "no_candidate_assets": "没有符合条件的文件资产",
+}
 
 
 @dataclass(frozen=True)
@@ -39,8 +52,8 @@ class FileAssetCleanupConfig:
     enabled: bool
     scan_interval: str
     scan_interval_seconds: int
-    unreferenced_retain: str
-    unreferenced_retain_seconds: int
+    unreferenced_retention: str
+    unreferenced_retention_seconds: int
     batch_limit: int
     lock_name: str = LOCK_NAME
 
@@ -56,7 +69,7 @@ class FileAssetCleanupResult:
     lock_strategy: str
     scope: str
     scan_interval: str
-    unreferenced_retain: str
+    unreferenced_retention: str
     batch_limit: int
     active_asset_count: int
     referenced_asset_count: int
@@ -74,13 +87,17 @@ class FileAssetCleanupResult:
             "cleanup_run_id": self.cleanup_run_id,
             "owner_instance": self.owner_instance,
             "status": self.status,
+            "status_label": STATUS_LABELS.get(self.status, self.status),
             "skipped_reason": self.skipped_reason,
+            "skipped_reason_label": SKIPPED_REASON_LABELS.get(
+                self.skipped_reason, self.skipped_reason
+            ),
             "lock_enabled": self.lock_enabled,
             "lock_acquired": self.lock_acquired,
             "lock_strategy": self.lock_strategy,
             "scope": self.scope,
             "scan_interval": self.scan_interval,
-            "unreferenced_retain": self.unreferenced_retain,
+            "unreferenced_retention": self.unreferenced_retention,
             "batch_limit": self.batch_limit,
             "active_asset_count": self.active_asset_count,
             "referenced_asset_count": self.referenced_asset_count,
@@ -111,10 +128,10 @@ def cleanup_config_from_settings() -> FileAssetCleanupConfig:
             settings.file_asset_cleanup_scan_interval,
             field_name="file_asset_cleanup.scan_interval",
         ),
-        unreferenced_retain=settings.file_asset_cleanup_unreferenced_retain,
-        unreferenced_retain_seconds=parse_duration_seconds(
-            settings.file_asset_cleanup_unreferenced_retain,
-            field_name="file_asset_cleanup.unreferenced_retain",
+        unreferenced_retention=settings.file_asset_cleanup_unreferenced_retention,
+        unreferenced_retention_seconds=parse_duration_seconds(
+            settings.file_asset_cleanup_unreferenced_retention,
+            field_name="file_asset_cleanup.unreferenced_retention",
         ),
         batch_limit=settings.file_asset_cleanup_batch_limit,
     )
@@ -128,12 +145,12 @@ async def start_file_asset_cleanup_task() -> asyncio.Task | None:
             interval_seconds=config.scan_interval_seconds,
             component="file_asset_cleanup",
             task_name="file-asset-cleanup",
-            disabled_message="file asset cleanup disabled",
-            scheduled_message="file asset cleanup scheduled",
-            stopped_message="file asset cleanup stopped",
+            disabled_message="文件资产清理未启用",
+            scheduled_message="文件资产清理已调度",
+            stopped_message="文件资产清理已停止",
             scheduled_log_extra={
                 "scan_interval": config.scan_interval,
-                "unreferenced_retain": config.unreferenced_retain,
+                "unreferenced_retention": config.unreferenced_retention,
                 "batch_limit": config.batch_limit,
             },
         ),
@@ -145,7 +162,7 @@ async def stop_file_asset_cleanup_task(task: asyncio.Task | None) -> None:
     await stop_periodic_cleanup_task(
         task,
         component="file_asset_cleanup",
-        stopped_message="file asset cleanup stopped",
+        stopped_message="文件资产清理已停止",
     )
 
 
@@ -159,7 +176,7 @@ async def run_file_asset_cleanup_loop(
         interval_seconds_provider=lambda: cleanup_config_from_settings().scan_interval_seconds,
         cleanup_func=cleanup_func or cleanup_file_assets_once,
         component="file_asset_cleanup",
-        failure_message="file asset cleanup loop iteration failed; will retry",
+        failure_message="文件资产清理本轮执行异常，将在下一轮重试",
         sleep_func=sleep_func,
         to_thread_func=to_thread_func,
     )
@@ -214,9 +231,7 @@ def cleanup_file_assets_once(
             active_count = _count_active_scene_image_assets(db)
             referenced_count = _count_referenced_scene_image_assets(db)
             unreferenced_count = max(active_count - referenced_count, 0)
-            cutoff = now_func() - timedelta(
-                seconds=cleanup_config.unreferenced_retain_seconds
-            )
+            cutoff = now_func() - timedelta(seconds=cleanup_config.unreferenced_retention_seconds)
             candidate_count = _count_scene_image_candidates(db, cutoff=cutoff)
             candidates = _list_scene_image_candidates(
                 db,
@@ -259,7 +274,7 @@ def cleanup_file_assets_once(
                         storage_provider=asset.storage_provider,
                         asset_scope=asset.asset_scope,
                         exception_type=type(exc).__name__,
-                    ).exception("file asset object delete failed")
+                    ).exception("文件资产物理对象删除失败")
                     continue
                 asset.status = FileAssetStatus.INACTIVE.value
                 asset.is_deleted = True
@@ -298,7 +313,7 @@ def cleanup_file_assets_once(
                 component="file_asset_cleanup",
                 cleanup_run_id=cleanup_run_id,
                 owner_instance=cleanup_owner_instance,
-            ).exception("file asset cleanup failed")
+            ).exception("文件资产清理失败")
             raise
         finally:
             if lock_acquired:
@@ -341,12 +356,13 @@ def _count_referenced_scene_image_assets(db: Session) -> int:
         or 0
     )
 
+
 def _count_scene_image_candidates(db: Session, *, cutoff: datetime) -> int:
     return int(
         db.scalar(
-            select(func.count()).select_from(FileAsset).where(
-                *_scene_image_candidate_conditions(cutoff=cutoff)
-            )
+            select(func.count())
+            .select_from(FileAsset)
+            .where(*_scene_image_candidate_conditions(cutoff=cutoff))
         )
         or 0
     )
@@ -430,7 +446,7 @@ def _build_result(
         lock_strategy=lock_strategy,
         scope=SCENE_CATEGORY_IMAGE_SCOPE,
         scan_interval=config.scan_interval,
-        unreferenced_retain=config.unreferenced_retain,
+        unreferenced_retention=config.unreferenced_retention,
         batch_limit=config.batch_limit,
         active_asset_count=active_asset_count,
         referenced_asset_count=referenced_asset_count,
@@ -447,20 +463,32 @@ def _build_result(
 def _log_cleanup_result(result: FileAssetCleanupResult) -> None:
     event = logger.bind(**result.to_log_extra())
     if result.unknown_scopes:
-        event.warning("file asset cleanup skipped unknown scopes")
+        event.warning("文件资产清理发现未知业务范围，已跳过未知范围文件")
     if result.status == "success":
-        event.success("file asset cleanup completed")
+        event.success(
+            f"文件资产清理完成：候选 {result.candidate_asset_count} 个，"
+            f"删除 {result.cleaned_asset_count} 个，失败 {result.failed_asset_count} 个"
+        )
         return
     if result.status == "partial_success":
-        event.warning("file asset cleanup completed with partial failures")
+        event.warning(
+            f"文件资产清理部分成功：候选 {result.candidate_asset_count} 个，"
+            f"删除 {result.cleaned_asset_count} 个，失败 {result.failed_asset_count} 个"
+        )
         return
     if result.status == "failed":
-        event.warning("file asset cleanup failed for all candidates")
+        event.warning(f"文件资产清理失败：候选 {result.candidate_asset_count} 个均未删除")
         return
     if result.status == "skipped":
-        event.info("file asset cleanup skipped")
+        event.info(
+            f"文件资产清理已跳过："
+            f"{SKIPPED_REASON_LABELS.get(result.skipped_reason, result.skipped_reason)}"
+        )
         return
-    event.info("file asset cleanup completed with no candidates")
+    event.debug(
+        f"文件资产清理完成：没有符合条件的文件资产，"
+        f"当前活跃 {result.active_asset_count} 个，已引用 {result.referenced_asset_count} 个"
+    )
 
 
 __all__ = [

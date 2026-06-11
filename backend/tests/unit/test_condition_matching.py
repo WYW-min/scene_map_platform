@@ -70,9 +70,15 @@ def test_matches_string_empty_condition_with_null_or_empty_string() -> None:
 
 
 def test_matches_not_empty_condition_for_every_field_kind() -> None:
-    assert matches_condition_values({"industry_name": "物流"}, [Condition("industry_name", "string", "不为空", "")])
-    assert not matches_condition_values({"industry_name": ""}, [Condition("industry_name", "string", "不为空", "")])
-    assert not matches_condition_values({"industry_name": None}, [Condition("industry_name", "string", "不为空", "")])
+    assert matches_condition_values(
+        {"industry_name": "物流"}, [Condition("industry_name", "string", "不为空", "")]
+    )
+    assert not matches_condition_values(
+        {"industry_name": ""}, [Condition("industry_name", "string", "不为空", "")]
+    )
+    assert not matches_condition_values(
+        {"industry_name": None}, [Condition("industry_name", "string", "不为空", "")]
+    )
     assert matches_condition_values({"amount": "0"}, [Condition("amount", "decimal", "不为空", "")])
     assert matches_condition_values({"enabled": "否"}, [Condition("enabled", "bool", "不为空", "")])
 

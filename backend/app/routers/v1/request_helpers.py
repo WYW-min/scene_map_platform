@@ -12,17 +12,10 @@ from app.services.project import ProjectActor
 def actor_from_session(snapshot: SessionSnapshot) -> ProjectActor:
     user = snapshot.user
     user_id = str(
-        user.get("uid")
-        or user.get("user_uid")
-        or user.get("user_id")
-        or user.get("id")
-        or ""
+        user.get("uid") or user.get("user_uid") or user.get("user_id") or user.get("id") or ""
     ).strip()
     display_name = str(
-        user.get("display_name")
-        or user.get("real_name")
-        or user.get("name")
-        or user_id
+        user.get("display_name") or user.get("real_name") or user.get("name") or user_id
     ).strip()
     if not user_id or not display_name:
         raise SceneMapError("AUTH_USER_MISSING", "当前登录用户信息不完整", status_code=401)

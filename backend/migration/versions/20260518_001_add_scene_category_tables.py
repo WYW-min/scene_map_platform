@@ -27,17 +27,23 @@ def upgrade() -> None:
         sa.Column(
             "active_scene_name",
             sa.String(length=80),
-            sa.Computed("case when `is_deleted` = 0 then `scene_name` else null end", persisted=True),
+            sa.Computed(
+                "case when `is_deleted` = 0 then `scene_name` else null end", persisted=True
+            ),
             nullable=True,
             comment="未删除一级分类名称，用于同项目唯一约束",
         ),
         sa.Column("scene_definition", sa.Text(), nullable=False, comment="一级分类定义"),
         sa.Column("sort_order", sa.Integer(), nullable=False, comment="排序号"),
         sa.Column("is_deleted", sa.Boolean(), nullable=False, comment="软删除标识"),
-        sa.Column("created_by_id", sa.String(length=128), nullable=False, comment="创建人外部用户唯一标识"),
+        sa.Column(
+            "created_by_id", sa.String(length=128), nullable=False, comment="创建人外部用户唯一标识"
+        ),
         sa.Column("created_by", sa.String(length=80), nullable=False, comment="创建人"),
         sa.Column("created_at", sa.DateTime(), nullable=False, comment="创建时间"),
-        sa.Column("updated_by_id", sa.String(length=128), nullable=False, comment="更新人外部用户唯一标识"),
+        sa.Column(
+            "updated_by_id", sa.String(length=128), nullable=False, comment="更新人外部用户唯一标识"
+        ),
         sa.Column("updated_by", sa.String(length=80), nullable=False, comment="更新人"),
         sa.Column("updated_at", sa.DateTime(), nullable=False, comment="更新时间"),
         sa.ForeignKeyConstraint(
@@ -47,13 +53,19 @@ def upgrade() -> None:
             ondelete="CASCADE",
         ),
         sa.PrimaryKeyConstraint("id"),
-        sa.UniqueConstraint("project_id", "active_scene_name", name="uq_scene_map_scene_project_active_name"),
+        sa.UniqueConstraint(
+            "project_id", "active_scene_name", name="uq_scene_map_scene_project_active_name"
+        ),
         mysql_charset="utf8mb4",
         mysql_collate="utf8mb4_unicode_ci",
         comment="场景分类树一级分类表",
     )
-    op.create_index("ix_scene_map_scene_project_sort", "scene_map_scene", ["project_id", "sort_order"])
-    op.create_index("ix_scene_map_scene_project_created", "scene_map_scene", ["project_id", "created_at"])
+    op.create_index(
+        "ix_scene_map_scene_project_sort", "scene_map_scene", ["project_id", "sort_order"]
+    )
+    op.create_index(
+        "ix_scene_map_scene_project_created", "scene_map_scene", ["project_id", "created_at"]
+    )
 
     op.create_table(
         "scene_map_industry",
@@ -63,17 +75,23 @@ def upgrade() -> None:
         sa.Column(
             "active_industry_name",
             sa.String(length=80),
-            sa.Computed("case when `is_deleted` = 0 then `industry_name` else null end", persisted=True),
+            sa.Computed(
+                "case when `is_deleted` = 0 then `industry_name` else null end", persisted=True
+            ),
             nullable=True,
             comment="未删除二级分类名称，用于同一级分类唯一约束",
         ),
         sa.Column("industry_definition", sa.Text(), nullable=False, comment="二级分类定义"),
         sa.Column("sort_order", sa.Integer(), nullable=False, comment="排序号"),
         sa.Column("is_deleted", sa.Boolean(), nullable=False, comment="软删除标识"),
-        sa.Column("created_by_id", sa.String(length=128), nullable=False, comment="创建人外部用户唯一标识"),
+        sa.Column(
+            "created_by_id", sa.String(length=128), nullable=False, comment="创建人外部用户唯一标识"
+        ),
         sa.Column("created_by", sa.String(length=80), nullable=False, comment="创建人"),
         sa.Column("created_at", sa.DateTime(), nullable=False, comment="创建时间"),
-        sa.Column("updated_by_id", sa.String(length=128), nullable=False, comment="更新人外部用户唯一标识"),
+        sa.Column(
+            "updated_by_id", sa.String(length=128), nullable=False, comment="更新人外部用户唯一标识"
+        ),
         sa.Column("updated_by", sa.String(length=80), nullable=False, comment="更新人"),
         sa.Column("updated_at", sa.DateTime(), nullable=False, comment="更新时间"),
         sa.ForeignKeyConstraint(
@@ -83,13 +101,19 @@ def upgrade() -> None:
             ondelete="CASCADE",
         ),
         sa.PrimaryKeyConstraint("id"),
-        sa.UniqueConstraint("scene_id", "active_industry_name", name="uq_scene_map_industry_scene_active_name"),
+        sa.UniqueConstraint(
+            "scene_id", "active_industry_name", name="uq_scene_map_industry_scene_active_name"
+        ),
         mysql_charset="utf8mb4",
         mysql_collate="utf8mb4_unicode_ci",
         comment="场景分类树二级分类表",
     )
-    op.create_index("ix_scene_map_industry_scene_sort", "scene_map_industry", ["scene_id", "sort_order"])
-    op.create_index("ix_scene_map_industry_scene_created", "scene_map_industry", ["scene_id", "created_at"])
+    op.create_index(
+        "ix_scene_map_industry_scene_sort", "scene_map_industry", ["scene_id", "sort_order"]
+    )
+    op.create_index(
+        "ix_scene_map_industry_scene_created", "scene_map_industry", ["scene_id", "created_at"]
+    )
 
     op.create_table(
         "scene_map_purpose",
@@ -99,7 +123,9 @@ def upgrade() -> None:
         sa.Column(
             "active_purpose_name",
             sa.String(length=80),
-            sa.Computed("case when `is_deleted` = 0 then `purpose_name` else null end", persisted=True),
+            sa.Computed(
+                "case when `is_deleted` = 0 then `purpose_name` else null end", persisted=True
+            ),
             nullable=True,
             comment="未删除三级分类名称，用于同二级分类唯一约束",
         ),
@@ -109,10 +135,14 @@ def upgrade() -> None:
         sa.Column("remark", sa.Text(), nullable=False, comment="备注"),
         sa.Column("sort_order", sa.Integer(), nullable=False, comment="排序号"),
         sa.Column("is_deleted", sa.Boolean(), nullable=False, comment="软删除标识"),
-        sa.Column("created_by_id", sa.String(length=128), nullable=False, comment="创建人外部用户唯一标识"),
+        sa.Column(
+            "created_by_id", sa.String(length=128), nullable=False, comment="创建人外部用户唯一标识"
+        ),
         sa.Column("created_by", sa.String(length=80), nullable=False, comment="创建人"),
         sa.Column("created_at", sa.DateTime(), nullable=False, comment="创建时间"),
-        sa.Column("updated_by_id", sa.String(length=128), nullable=False, comment="更新人外部用户唯一标识"),
+        sa.Column(
+            "updated_by_id", sa.String(length=128), nullable=False, comment="更新人外部用户唯一标识"
+        ),
         sa.Column("updated_by", sa.String(length=80), nullable=False, comment="更新人"),
         sa.Column("updated_at", sa.DateTime(), nullable=False, comment="更新时间"),
         sa.ForeignKeyConstraint(
@@ -122,12 +152,16 @@ def upgrade() -> None:
             ondelete="CASCADE",
         ),
         sa.PrimaryKeyConstraint("id"),
-        sa.UniqueConstraint("industry_id", "active_purpose_name", name="uq_scene_map_purpose_industry_active_name"),
+        sa.UniqueConstraint(
+            "industry_id", "active_purpose_name", name="uq_scene_map_purpose_industry_active_name"
+        ),
         mysql_charset="utf8mb4",
         mysql_collate="utf8mb4_unicode_ci",
         comment="场景分类树三级分类表",
     )
-    op.create_index("ix_scene_map_purpose_industry_sort", "scene_map_purpose", ["industry_id", "sort_order"])
+    op.create_index(
+        "ix_scene_map_purpose_industry_sort", "scene_map_purpose", ["industry_id", "sort_order"]
+    )
     op.create_index("ix_scene_map_purpose_area", "scene_map_purpose", ["area"])
     op.create_index("ix_scene_map_purpose_created", "scene_map_purpose", ["created_at"])
 

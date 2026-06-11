@@ -108,7 +108,9 @@ class StandardRuleRepository:
         stmt = (
             select(Project, SceneCategoryPrimary, SceneCategorySecondary, SceneCategoryTertiary)
             .join(StandardRule, StandardRule.project_id == Project.id)
-            .join(SceneCategoryTertiary, StandardRule.tertiary_category_id == SceneCategoryTertiary.id)
+            .join(
+                SceneCategoryTertiary, StandardRule.tertiary_category_id == SceneCategoryTertiary.id
+            )
             .join(
                 SceneCategorySecondary,
                 SceneCategoryTertiary.secondary_category_id == SceneCategorySecondary.id,
@@ -262,7 +264,11 @@ class StandardRuleRepository:
             )
         stmt = stmt.where(*conditions)
         count_stmt = count_stmt.where(*conditions)
-        stmt = stmt.order_by(StandardRule.created_at.desc(), StandardRule.id.desc()).offset(offset).limit(limit)
+        stmt = (
+            stmt.order_by(StandardRule.created_at.desc(), StandardRule.id.desc())
+            .offset(offset)
+            .limit(limit)
+        )
         rows = [StandardRuleFlatRecord(*row) for row in self.db.execute(stmt).all()]
         return rows, int(self.db.scalar(count_stmt) or 0)
 
@@ -328,13 +334,17 @@ class StandardRuleRepository:
 
     def next_version_no(self, rule_id: int) -> int:
         value = self.db.scalar(
-            select(func.max(StandardRuleVersion.version_no)).where(StandardRuleVersion.rule_id == rule_id)
+            select(func.max(StandardRuleVersion.version_no)).where(
+                StandardRuleVersion.rule_id == rule_id
+            )
         )
         return int(value or 0) + 1
 
     def has_rule_for_tertiary_category(self, tertiary_category_id: int) -> bool:
         count = self.db.scalar(
-            select(func.count()).select_from(StandardRule).where(
+            select(func.count())
+            .select_from(StandardRule)
+            .where(
                 StandardRule.tertiary_category_id == tertiary_category_id,
                 StandardRule.is_deleted.is_(False),
             )
@@ -361,7 +371,17 @@ class StandardRuleRepository:
 
     def _flat_select(
         self,
-    ) -> Select[tuple[StandardRule, Project, SceneCategoryPrimary, SceneCategorySecondary, SceneCategoryTertiary, StandardRuleVersion | None, int]]:
+    ) -> Select[
+        tuple[
+            StandardRule,
+            Project,
+            SceneCategoryPrimary,
+            SceneCategorySecondary,
+            SceneCategoryTertiary,
+            StandardRuleVersion | None,
+            int,
+        ]
+    ]:
         version_count_table = aliased(StandardRuleVersion)
         version_count = (
             select(func.count(version_count_table.id))
@@ -380,7 +400,9 @@ class StandardRuleRepository:
                 version_count,
             )
             .join(Project, StandardRule.project_id == Project.id)
-            .join(SceneCategoryTertiary, StandardRule.tertiary_category_id == SceneCategoryTertiary.id)
+            .join(
+                SceneCategoryTertiary, StandardRule.tertiary_category_id == SceneCategoryTertiary.id
+            )
             .join(
                 SceneCategorySecondary,
                 SceneCategoryTertiary.secondary_category_id == SceneCategorySecondary.id,
@@ -389,7 +411,9 @@ class StandardRuleRepository:
                 SceneCategoryPrimary,
                 SceneCategorySecondary.primary_category_id == SceneCategoryPrimary.id,
             )
-            .outerjoin(StandardRuleVersion, StandardRule.current_version_id == StandardRuleVersion.id)
+            .outerjoin(
+                StandardRuleVersion, StandardRule.current_version_id == StandardRuleVersion.id
+            )
         )
 
     def _flat_count_select(self) -> Select[tuple[int]]:
@@ -397,7 +421,9 @@ class StandardRuleRepository:
             select(func.count())
             .select_from(StandardRule)
             .join(Project, StandardRule.project_id == Project.id)
-            .join(SceneCategoryTertiary, StandardRule.tertiary_category_id == SceneCategoryTertiary.id)
+            .join(
+                SceneCategoryTertiary, StandardRule.tertiary_category_id == SceneCategoryTertiary.id
+            )
             .join(
                 SceneCategorySecondary,
                 SceneCategoryTertiary.secondary_category_id == SceneCategorySecondary.id,

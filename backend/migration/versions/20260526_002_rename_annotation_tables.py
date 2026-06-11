@@ -92,15 +92,23 @@ def downgrade() -> None:
 
 
 def _drop_old_constraints() -> None:
-    op.drop_constraint("fk_scene_map_annotation_record_result", OLD_RESULT_TABLE, type_="foreignkey")
+    op.drop_constraint(
+        "fk_scene_map_annotation_record_result", OLD_RESULT_TABLE, type_="foreignkey"
+    )
     op.drop_constraint("fk_scene_map_annotation_record_item", OLD_RESULT_TABLE, type_="foreignkey")
     op.drop_constraint("fk_scene_map_annotation_record_batch", OLD_RESULT_TABLE, type_="foreignkey")
     op.drop_constraint("fk_scene_map_annotation_record_task", OLD_RESULT_TABLE, type_="foreignkey")
-    op.drop_constraint("fk_scene_map_annotation_task_assignment_batch", ASSIGNMENT_TABLE, type_="foreignkey")
-    op.drop_constraint("fk_scene_map_annotation_task_assignment_task", ASSIGNMENT_TABLE, type_="foreignkey")
+    op.drop_constraint(
+        "fk_scene_map_annotation_task_assignment_batch", ASSIGNMENT_TABLE, type_="foreignkey"
+    )
+    op.drop_constraint(
+        "fk_scene_map_annotation_task_assignment_task", ASSIGNMENT_TABLE, type_="foreignkey"
+    )
     op.drop_constraint("fk_scene_map_annotation_task_batch", OLD_TASK_TABLE, type_="foreignkey")
     op.drop_constraint("uq_scene_map_annotation_task_batch_sample", OLD_TASK_TABLE, type_="unique")
-    op.drop_constraint("fk_scene_map_batch_filter_condition_batch", OLD_CONDITION_TABLE, type_="foreignkey")
+    op.drop_constraint(
+        "fk_scene_map_batch_filter_condition_batch", OLD_CONDITION_TABLE, type_="foreignkey"
+    )
     op.drop_constraint("fk_scene_map_batch_project", OLD_BATCH_TABLE, type_="foreignkey")
     op.drop_constraint("uq_scene_map_batch_batch_code", OLD_BATCH_TABLE, type_="unique")
 
@@ -126,7 +134,9 @@ def _create_new_constraints() -> None:
         ["id"],
         ondelete="CASCADE",
     )
-    op.create_unique_constraint("uq_scene_map_annotation_batch_batch_code", BATCH_TABLE, ["batch_code"])
+    op.create_unique_constraint(
+        "uq_scene_map_annotation_batch_batch_code", BATCH_TABLE, ["batch_code"]
+    )
     op.create_foreign_key(
         "fk_scene_map_annotation_batch_condition_batch",
         CONDITION_TABLE,
@@ -199,31 +209,63 @@ def _create_new_constraints() -> None:
 
 
 def _create_new_indexes() -> None:
-    op.create_index("ix_scene_map_annotation_batch_project_status", BATCH_TABLE, ["project_id", "status"])
-    op.create_index("ix_scene_map_annotation_batch_project_created", BATCH_TABLE, ["project_id", "created_at"])
+    op.create_index(
+        "ix_scene_map_annotation_batch_project_status", BATCH_TABLE, ["project_id", "status"]
+    )
+    op.create_index(
+        "ix_scene_map_annotation_batch_project_created", BATCH_TABLE, ["project_id", "created_at"]
+    )
     op.create_index(
         "ix_scene_map_annotation_batch_condition_batch_type",
         CONDITION_TABLE,
         ["batch_id", "condition_type", "sort_order"],
     )
-    op.create_index("ix_scene_map_annotation_batch_task_batch_status", TASK_TABLE, ["batch_id", "status"])
-    op.create_index("ix_scene_map_annotation_batch_task_handler", TASK_TABLE, ["current_handler_id", "status"])
-    op.create_index("ix_scene_map_annotation_task_assignment_task", ASSIGNMENT_TABLE, ["task_id", "operated_at"])
-    op.create_index("ix_scene_map_annotation_task_assignment_batch", ASSIGNMENT_TABLE, ["batch_id", "operated_at"])
-    op.create_index("ix_scene_map_annotation_task_result_task_current", RESULT_TABLE, ["task_id", "is_current"])
-    op.create_index("ix_scene_map_annotation_task_result_batch_result", RESULT_TABLE, ["batch_id", "result_code"])
+    op.create_index(
+        "ix_scene_map_annotation_batch_task_batch_status", TASK_TABLE, ["batch_id", "status"]
+    )
+    op.create_index(
+        "ix_scene_map_annotation_batch_task_handler", TASK_TABLE, ["current_handler_id", "status"]
+    )
+    op.create_index(
+        "ix_scene_map_annotation_task_assignment_task", ASSIGNMENT_TABLE, ["task_id", "operated_at"]
+    )
+    op.create_index(
+        "ix_scene_map_annotation_task_assignment_batch",
+        ASSIGNMENT_TABLE,
+        ["batch_id", "operated_at"],
+    )
+    op.create_index(
+        "ix_scene_map_annotation_task_result_task_current", RESULT_TABLE, ["task_id", "is_current"]
+    )
+    op.create_index(
+        "ix_scene_map_annotation_task_result_batch_result",
+        RESULT_TABLE,
+        ["batch_id", "result_code"],
+    )
 
 
 def _drop_new_constraints() -> None:
-    op.drop_constraint("fk_scene_map_annotation_task_result_result", RESULT_TABLE, type_="foreignkey")
+    op.drop_constraint(
+        "fk_scene_map_annotation_task_result_result", RESULT_TABLE, type_="foreignkey"
+    )
     op.drop_constraint("fk_scene_map_annotation_task_result_item", RESULT_TABLE, type_="foreignkey")
-    op.drop_constraint("fk_scene_map_annotation_task_result_batch", RESULT_TABLE, type_="foreignkey")
+    op.drop_constraint(
+        "fk_scene_map_annotation_task_result_batch", RESULT_TABLE, type_="foreignkey"
+    )
     op.drop_constraint("fk_scene_map_annotation_task_result_task", RESULT_TABLE, type_="foreignkey")
-    op.drop_constraint("fk_scene_map_annotation_task_assignment_batch", ASSIGNMENT_TABLE, type_="foreignkey")
-    op.drop_constraint("fk_scene_map_annotation_task_assignment_task", ASSIGNMENT_TABLE, type_="foreignkey")
+    op.drop_constraint(
+        "fk_scene_map_annotation_task_assignment_batch", ASSIGNMENT_TABLE, type_="foreignkey"
+    )
+    op.drop_constraint(
+        "fk_scene_map_annotation_task_assignment_task", ASSIGNMENT_TABLE, type_="foreignkey"
+    )
     op.drop_constraint("fk_scene_map_annotation_batch_task_batch", TASK_TABLE, type_="foreignkey")
-    op.drop_constraint("uq_scene_map_annotation_batch_task_batch_sample", TASK_TABLE, type_="unique")
-    op.drop_constraint("fk_scene_map_annotation_batch_condition_batch", CONDITION_TABLE, type_="foreignkey")
+    op.drop_constraint(
+        "uq_scene_map_annotation_batch_task_batch_sample", TASK_TABLE, type_="unique"
+    )
+    op.drop_constraint(
+        "fk_scene_map_annotation_batch_condition_batch", CONDITION_TABLE, type_="foreignkey"
+    )
     op.drop_constraint("fk_scene_map_annotation_batch_project", BATCH_TABLE, type_="foreignkey")
     op.drop_constraint("uq_scene_map_annotation_batch_batch_code", BATCH_TABLE, type_="unique")
 
@@ -323,15 +365,31 @@ def _create_old_constraints() -> None:
 
 def _create_old_indexes() -> None:
     op.create_index("ix_scene_map_batch_project_status", OLD_BATCH_TABLE, ["project_id", "status"])
-    op.create_index("ix_scene_map_batch_project_created", OLD_BATCH_TABLE, ["project_id", "created_at"])
+    op.create_index(
+        "ix_scene_map_batch_project_created", OLD_BATCH_TABLE, ["project_id", "created_at"]
+    )
     op.create_index(
         "ix_scene_map_batch_filter_condition_batch_type",
         OLD_CONDITION_TABLE,
         ["batch_id", "condition_type", "sort_order"],
     )
-    op.create_index("ix_scene_map_annotation_task_batch_status", OLD_TASK_TABLE, ["batch_id", "status"])
-    op.create_index("ix_scene_map_annotation_task_handler", OLD_TASK_TABLE, ["current_handler_id", "status"])
-    op.create_index("ix_scene_map_annotation_task_assignment_task", ASSIGNMENT_TABLE, ["task_id", "operated_at"])
-    op.create_index("ix_scene_map_annotation_task_assignment_batch", ASSIGNMENT_TABLE, ["batch_id", "operated_at"])
-    op.create_index("ix_scene_map_annotation_record_task_current", OLD_RESULT_TABLE, ["task_id", "is_current"])
-    op.create_index("ix_scene_map_annotation_record_batch_result", OLD_RESULT_TABLE, ["batch_id", "result_code"])
+    op.create_index(
+        "ix_scene_map_annotation_task_batch_status", OLD_TASK_TABLE, ["batch_id", "status"]
+    )
+    op.create_index(
+        "ix_scene_map_annotation_task_handler", OLD_TASK_TABLE, ["current_handler_id", "status"]
+    )
+    op.create_index(
+        "ix_scene_map_annotation_task_assignment_task", ASSIGNMENT_TABLE, ["task_id", "operated_at"]
+    )
+    op.create_index(
+        "ix_scene_map_annotation_task_assignment_batch",
+        ASSIGNMENT_TABLE,
+        ["batch_id", "operated_at"],
+    )
+    op.create_index(
+        "ix_scene_map_annotation_record_task_current", OLD_RESULT_TABLE, ["task_id", "is_current"]
+    )
+    op.create_index(
+        "ix_scene_map_annotation_record_batch_result", OLD_RESULT_TABLE, ["batch_id", "result_code"]
+    )

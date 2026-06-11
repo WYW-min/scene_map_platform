@@ -138,8 +138,8 @@ def cleanup_config(**overrides) -> FileAssetCleanupConfig:
         "enabled": True,
         "scan_interval": "1H",
         "scan_interval_seconds": parse_duration_seconds("1H"),
-        "unreferenced_retain": "1W",
-        "unreferenced_retain_seconds": parse_duration_seconds("1W"),
+        "unreferenced_retention": "1W",
+        "unreferenced_retention_seconds": parse_duration_seconds("1W"),
         "batch_limit": 100,
     }
     values.update(overrides)
@@ -205,7 +205,7 @@ def test_file_asset_cleanup_keeps_active_when_storage_delete_fails(
     assert cleanup_db.get_asset(expired.file_code).is_deleted is False
 
 
-def test_file_asset_cleanup_uses_configured_unreferenced_retain_window(
+def test_file_asset_cleanup_uses_configured_unreferenced_retention_window(
     cleanup_db: FileAssetCleanupTestDb,
 ) -> None:
     storage = FakeStorage()
@@ -213,14 +213,14 @@ def test_file_asset_cleanup_uses_configured_unreferenced_retain_window(
 
     result = cleanup_file_assets_once(
         cleanup_config(
-            unreferenced_retain="1D",
-            unreferenced_retain_seconds=parse_duration_seconds("1D"),
+            unreferenced_retention="1D",
+            unreferenced_retention_seconds=parse_duration_seconds("1D"),
         ),
         session_scope_factory=cleanup_db.session_scope,
         storage_factory=lambda: storage,
         lock_enabled=False,
     )
 
-    assert result.unreferenced_retain == "1D"
+    assert result.unreferenced_retention == "1D"
     assert result.cleaned_asset_count == 1
     assert storage.deleted_keys == [asset.object_key]

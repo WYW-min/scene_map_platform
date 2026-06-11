@@ -399,6 +399,5 @@ def _contract_for_role(role_code: str) -> PermissionContract:
 
 
 ROLE_PERMISSION_CONTRACTS = tuple(
-    _contract_for_role(role_code)
-    for role_code in (ROLE_GENERAL, ROLE_OPERATOR, ROLE_ADMIN)
+    _contract_for_role(role_code) for role_code in (ROLE_GENERAL, ROLE_OPERATOR, ROLE_ADMIN)
 )

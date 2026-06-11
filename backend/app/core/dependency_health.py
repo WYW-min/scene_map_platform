@@ -24,7 +24,7 @@ _LOG_STATES: dict[str, _DependencyHealthLogState] = {}
 
 async def start_dependency_health_task() -> asyncio.Task | None:
     if not settings.dependency_health_check_enabled:
-        logger.bind(component="dependency_health").info("dependency health check disabled")
+        logger.bind(component="dependency_health").info("运行期外部依赖健康检查未启用")
         return None
     task = asyncio.create_task(_health_check_loop(), name="dependency-health-check")
     logger.bind(
@@ -32,7 +32,7 @@ async def start_dependency_health_task() -> asyncio.Task | None:
         interval_seconds=settings.dependency_health_check_interval_seconds,
         success_log_interval_seconds=settings.dependency_health_success_log_interval_seconds,
         failure_log_interval_seconds=settings.dependency_health_failure_log_interval_seconds,
-    ).info("dependency health check scheduled")
+    ).info("运行期外部依赖健康检查已调度")
     return task
 
 
@@ -42,7 +42,7 @@ async def stop_dependency_health_task(task: asyncio.Task | None) -> None:
     task.cancel()
     with suppress(asyncio.CancelledError):
         await task
-    logger.bind(component="dependency_health").info("dependency health check stopped")
+    logger.bind(component="dependency_health").info("运行期外部依赖健康检查已停止")
 
 
 async def _health_check_loop() -> None:
@@ -69,16 +69,16 @@ def log_periodic_dependency_health_results(results: list[DependencyHealthResult]
         )
         if result.healthy:
             if state.last_status == "unhealthy":
-                event.success("dependency health check recovered")
+                event.success("外部依赖健康检查已恢复")
                 state.last_success_at = now
             elif state.last_status is None:
-                event.info("dependency health check healthy")
+                event.info("外部依赖健康检查通过")
                 state.last_success_at = now
             elif (
                 now - state.last_success_at
                 >= settings.dependency_health_success_log_interval_seconds
             ):
-                event.info("dependency health check healthy")
+                event.info("外部依赖健康检查通过")
                 state.last_success_at = now
             state.last_status = "healthy"
             state.consecutive_failures = 0
@@ -88,7 +88,8 @@ def log_periodic_dependency_health_results(results: list[DependencyHealthResult]
         state.consecutive_failures += 1
         should_log = (
             state.last_status != "unhealthy"
-            or now - state.last_warning_at >= settings.dependency_health_failure_log_interval_seconds
+            or now - state.last_warning_at
+            >= settings.dependency_health_failure_log_interval_seconds
         )
         state.last_status = "unhealthy"
         if should_log:
@@ -96,7 +97,7 @@ def log_periodic_dependency_health_results(results: list[DependencyHealthResult]
                 component="dependency_health",
                 consecutive_failures=state.consecutive_failures,
                 **result.to_log_extra(),
-            ).warning("dependency health check unhealthy")
+            ).warning("外部依赖健康检查未通过")
             state.last_warning_at = now
 
 

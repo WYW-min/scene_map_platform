@@ -4,7 +4,11 @@ from pathlib import Path
 
 from sqlalchemy import create_engine, text
 
-from app.adapters.database import MysqlDatabaseProvider, SqliteDatabaseProvider, get_database_provider
+from app.adapters.database import (
+    MysqlDatabaseProvider,
+    SqliteDatabaseProvider,
+    get_database_provider,
+)
 from app.core.config import settings
 
 

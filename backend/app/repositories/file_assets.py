@@ -78,9 +78,7 @@ class FileAssetRepository:
         if file_asset.asset_scope == "scene_category_image":
             return bool(
                 self.db.scalar(
-                    select(
-                        exists().where(SceneCategoryImage.file_asset_id == file_asset.id)
-                    )
+                    select(exists().where(SceneCategoryImage.file_asset_id == file_asset.id))
                 )
             )
         return True

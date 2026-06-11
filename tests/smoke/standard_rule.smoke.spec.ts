@@ -68,17 +68,22 @@ async function switchToImportReadyProject(page: Page, projectId: number) {
   await page.waitForLoadState('networkidle')
 }
 
+function standardRuleToolbar(page: Page) {
+  return page.locator('.rule-list-toolbar')
+}
+
 test('标准规则库真实链路最小冒烟', async ({ page }) => {
   await loginByRealAuth(page, 'admin', '/standard-library')
 
+  const toolbar = standardRuleToolbar(page)
   await expect(page.getByText('规则列表')).toBeVisible()
   await expect(page.getByText(/^共 \d+ 条标准规则$/)).toBeVisible()
   await expect(page.getByText('当前项目').first()).toBeVisible()
   await expect(page.getByText('请选择一级分类')).toBeVisible()
   await expect(page.getByText('请选择二级分类')).toBeVisible()
   await expect(page.getByText('请选择三级分类')).toBeVisible()
-  await expect(page.getByRole('button', { name: /快速创建/ })).toBeVisible()
-  await expect(page.getByRole('button', { name: /批量导入/ })).toBeVisible()
+  await expect(toolbar.getByRole('button', { name: /快速创建/ })).toBeVisible()
+  await expect(toolbar.getByRole('button', { name: /批量导入/ })).toBeVisible()
 
   const projectResponse = await page.request.get('/api/v1/projects/options')
   const projectBody = (await projectResponse.json()) as ApiEnvelope<RuleProject[]>
@@ -101,7 +106,7 @@ test('标准规则库批量导入上传校验冒烟', async ({ page }, testInfo)
 
   await expect(page.getByText('规则列表')).toBeVisible()
   await expect(page.getByText(/^共 \d+ 条标准规则$/)).toBeVisible()
-  await page.getByRole('button', { name: /批量导入/ }).click()
+  await standardRuleToolbar(page).getByRole('button', { name: /批量导入/ }).click()
   const importDialog = page.getByRole('dialog', { name: '批量导入标准规则' })
   await expect(importDialog).toBeVisible()
 

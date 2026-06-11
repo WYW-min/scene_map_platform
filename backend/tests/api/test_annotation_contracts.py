@@ -36,7 +36,9 @@ def _publish_to_admin(client, batch_id: int, count: int = 1) -> None:
     assert resp.status_code == 200, resp.json()
 
 
-def _failure_audit(operation_code: str, target_id: int, request_id: str) -> AuditOperationLog | None:
+def _failure_audit(
+    operation_code: str, target_id: int, request_id: str
+) -> AuditOperationLog | None:
     with SessionLocal() as db:
         return db.scalar(
             select(AuditOperationLog).where(
@@ -179,7 +181,9 @@ def test_annotation_batch_list_order_is_stable_after_status_mutations() -> None:
     first = create_batch(admin, project["id"], limit_count=2)
     second = create_batch(admin, project["id"], limit_count=2)
 
-    initial_resp = admin.get("/api/v1/annotation/batches", params={"project_id": project["id"], "page_size": 20})
+    initial_resp = admin.get(
+        "/api/v1/annotation/batches", params={"project_id": project["id"], "page_size": 20}
+    )
     assert initial_resp.status_code == 200
     initial_ids = [item["id"] for item in initial_resp.json()["data"]["items"]]
     assert initial_ids[:2] == [second["id"], first["id"]]
@@ -192,7 +196,9 @@ def test_annotation_batch_list_order_is_stable_after_status_mutations() -> None:
     complete_resp = admin.post(f"/api/v1/annotation/batches/{first['id']}/complete-annotation")
     assert complete_resp.status_code == 200
 
-    after_resp = admin.get("/api/v1/annotation/batches", params={"project_id": project["id"], "page_size": 20})
+    after_resp = admin.get(
+        "/api/v1/annotation/batches", params={"project_id": project["id"], "page_size": 20}
+    )
     assert after_resp.status_code == 200
     after_ids = [item["id"] for item in after_resp.json()["data"]["items"]]
 

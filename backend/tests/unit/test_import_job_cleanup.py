@@ -130,13 +130,14 @@ class CleanupTestDb:
             return db.scalar(select(ImportJob.id).where(ImportJob.job_code == job_code)) is not None
 
 
-def cleanup_config(**overrides) -> ImportJobItemCleanupConfig:
+def cleanup_config(*, retention_days: int = 7, **overrides) -> ImportJobItemCleanupConfig:
     values = {
         "enabled": True,
-        "interval_seconds": 3600,
-        "retain_days": 7,
-        "batch_job_limit": 50,
-        "item_count_threshold": 0,
+        "scan_interval": "1H",
+        "scan_interval_seconds": 3600,
+        "finished_item_retention": f"{retention_days}D",
+        "finished_item_retention_seconds": retention_days * 24 * 60 * 60,
+        "job_batch_limit": 50,
     }
     values.update(overrides)
     return ImportJobItemCleanupConfig(**values)
@@ -164,7 +165,7 @@ def test_import_job_item_cleanup_deletes_only_expired_terminal_items(
     )
 
     result = cleanup_import_job_items_once(
-        cleanup_config(retain_days=7),
+        cleanup_config(retention_days=7),
         session_scope_factory=cleanup_db.session_scope,
         lock_enabled=False,
     )
@@ -179,7 +180,7 @@ def test_import_job_item_cleanup_deletes_only_expired_terminal_items(
     assert cleanup_db.job_exists(expired_terminal_job)
 
 
-def test_import_job_item_cleanup_threshold_keeps_active_jobs(
+def test_import_job_item_cleanup_keeps_recent_terminal_and_active_jobs(
     cleanup_db: CleanupTestDb,
 ) -> None:
     recent_terminal_job = cleanup_db.create_job(
@@ -193,16 +194,15 @@ def test_import_job_item_cleanup_threshold_keeps_active_jobs(
     )
 
     result = cleanup_import_job_items_once(
-        cleanup_config(retain_days=30, item_count_threshold=1),
+        cleanup_config(retention_days=30),
         session_scope_factory=cleanup_db.session_scope,
         lock_enabled=False,
     )
 
-    assert result.status == "success"
-    assert result.threshold_exceeded is True
-    assert result.cleaned_job_count == 1
-    assert result.deleted_item_count == 3
-    assert cleanup_db.item_count_for_job(recent_terminal_job) == 0
+    assert result.status == "noop"
+    assert result.cleaned_job_count == 0
+    assert result.deleted_item_count == 0
+    assert cleanup_db.item_count_for_job(recent_terminal_job) == 3
     assert cleanup_db.item_count_for_job(active_job) == 2
 
 
@@ -221,7 +221,7 @@ def test_import_job_item_cleanup_batches_by_whole_job_and_is_idempotent(
         completed_days_ago=9,
         updated_days_ago=9,
     )
-    config = cleanup_config(retain_days=7, batch_job_limit=1)
+    config = cleanup_config(retention_days=7, job_batch_limit=1)
 
     first_result = cleanup_import_job_items_once(
         config,
@@ -292,11 +292,9 @@ def test_import_job_item_cleanup_loop_survives_normal_exception() -> None:
                 lock_enabled=False,
                 lock_acquired=False,
                 lock_strategy="disabled",
-                retain_days=7,
-                batch_job_limit=50,
-                item_count_threshold=0,
-                item_total_count=0,
-                threshold_exceeded=False,
+                scan_interval="1H",
+                finished_item_retention="7D",
+                job_batch_limit=50,
                 candidate_job_count=0,
                 cleaned_job_count=0,
                 deleted_item_count=0,

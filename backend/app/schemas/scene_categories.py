@@ -7,7 +7,6 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator, model_valida
 
 from app.domains.scene_categories import AREA_VALUES, split_keywords
 from app.schemas.files import SceneCategoryImageItem
-from app.schemas.imports import ImportErrorItem, ImportWarningItem
 
 
 class ProjectOption(BaseModel):

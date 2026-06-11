@@ -199,18 +199,22 @@ def _upsert_sequence(bind, batch_code: str, scope_date: str, current_value: int)
             {"scope_date": scope_date, "parent_code": batch_code, "current_value": current_value},
         )
         return
-    existing = bind.execute(
-        sa.text(
-            f"""
+    existing = (
+        bind.execute(
+            sa.text(
+                f"""
             SELECT id, current_value
             FROM {SEQUENCE_TABLE}
             WHERE scope_type = 'annotation_task'
               AND scope_date = :scope_date
               AND parent_code = :parent_code
             """
-        ),
-        {"scope_date": scope_date, "parent_code": batch_code},
-    ).mappings().first()
+            ),
+            {"scope_date": scope_date, "parent_code": batch_code},
+        )
+        .mappings()
+        .first()
+    )
     if existing is None:
         bind.execute(
             sa.text(

@@ -93,7 +93,14 @@ def test_operator_options_follow_field_type() -> None:
         "为空",
         "不为空",
     )
-    assert operators_for_field_type("string") == ("包含", "不包含", "等于", "不等于", "为空", "不为空")
+    assert operators_for_field_type("string") == (
+        "包含",
+        "不包含",
+        "等于",
+        "不等于",
+        "为空",
+        "不为空",
+    )
     assert operators_for_field_type("Int64") == comparable_operators
     assert operators_for_field_type("DateTime") == comparable_operators
     assert operators_for_field_type("Bool") == ("等于", "不等于", "为空", "不为空")
@@ -120,8 +127,14 @@ def test_datetime_compare_value_supports_single_value_and_between_range() -> Non
         compare_value_end="2026-05-02 00:00:00",
     ) == ("2026-05-01 00:00:00", "2026-05-02 00:00:00")
 
-    assert validate_compare_value(field_type="DateTime", operator="为空", compare_value="") == ("", "")
-    assert validate_compare_value(field_type="DateTime", operator="不为空", compare_value="") == ("", "")
+    assert validate_compare_value(field_type="DateTime", operator="为空", compare_value="") == (
+        "",
+        "",
+    )
+    assert validate_compare_value(field_type="DateTime", operator="不为空", compare_value="") == (
+        "",
+        "",
+    )
 
 
 def test_datetime_compare_value_rejects_slash_date_format() -> None:
@@ -143,8 +156,14 @@ def test_numeric_compare_value_uses_finite_decimal_and_validates_range_order() -
         compare_value="10.50",
     ) == ("10.50", "")
 
-    assert validate_compare_value(field_type="Float64", operator="为空", compare_value="") == ("", "")
-    assert validate_compare_value(field_type="Float64", operator="不为空", compare_value="") == ("", "")
+    assert validate_compare_value(field_type="Float64", operator="为空", compare_value="") == (
+        "",
+        "",
+    )
+    assert validate_compare_value(field_type="Float64", operator="不为空", compare_value="") == (
+        "",
+        "",
+    )
 
     assert validate_compare_value(
         field_type="Decimal(10,2)",
@@ -189,9 +208,18 @@ def test_datetime_compare_value_validates_strict_format_and_range_order() -> Non
 
 
 def test_boolean_compare_value_normalizes_supported_literals() -> None:
-    assert validate_compare_value(field_type="Bool", operator="等于", compare_value="是") == ("true", "")
-    assert validate_compare_value(field_type="Bool", operator="等于", compare_value="false") == ("false", "")
-    assert validate_compare_value(field_type="Bool", operator="不等于", compare_value="0") == ("false", "")
+    assert validate_compare_value(field_type="Bool", operator="等于", compare_value="是") == (
+        "true",
+        "",
+    )
+    assert validate_compare_value(field_type="Bool", operator="等于", compare_value="false") == (
+        "false",
+        "",
+    )
+    assert validate_compare_value(field_type="Bool", operator="不等于", compare_value="0") == (
+        "false",
+        "",
+    )
 
     with pytest.raises(SceneMapError) as exc:
         validate_compare_value(field_type="Bool", operator="等于", compare_value="可能")

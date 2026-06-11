@@ -36,30 +36,72 @@ PROJECT_PREFIX = "标注自测项目-"
 def cleanup_annotation_projects() -> None:
     with SessionLocal() as db:
         project_ids = list(
-            db.scalars(select(Project.id).where(Project.project_name.like(f"{PROJECT_PREFIX}%"))).all()
+            db.scalars(
+                select(Project.id).where(Project.project_name.like(f"{PROJECT_PREFIX}%"))
+            ).all()
         )
         if project_ids:
             batch_ids = list(
-                db.scalars(select(AnnotationBatch.id).where(AnnotationBatch.project_id.in_(project_ids))).all()
+                db.scalars(
+                    select(AnnotationBatch.id).where(AnnotationBatch.project_id.in_(project_ids))
+                ).all()
             )
             if batch_ids:
                 task_ids = list(
-                    db.scalars(select(AnnotationTask.id).where(AnnotationTask.batch_id.in_(batch_ids))).all()
+                    db.scalars(
+                        select(AnnotationTask.id).where(AnnotationTask.batch_id.in_(batch_ids))
+                    ).all()
                 )
                 if task_ids:
-                    db.execute(delete(AnnotationTaskResult).where(AnnotationTaskResult.task_id.in_(task_ids)))
-                    db.execute(delete(AnnotationTaskAssignment).where(AnnotationTaskAssignment.task_id.in_(task_ids)))
-                db.execute(delete(AnnotationQualitySnapshot).where(AnnotationQualitySnapshot.batch_id.in_(batch_ids)))
+                    db.execute(
+                        delete(AnnotationTaskResult).where(
+                            AnnotationTaskResult.task_id.in_(task_ids)
+                        )
+                    )
+                    db.execute(
+                        delete(AnnotationTaskAssignment).where(
+                            AnnotationTaskAssignment.task_id.in_(task_ids)
+                        )
+                    )
+                db.execute(
+                    delete(AnnotationQualitySnapshot).where(
+                        AnnotationQualitySnapshot.batch_id.in_(batch_ids)
+                    )
+                )
                 db.execute(delete(AnnotationTask).where(AnnotationTask.batch_id.in_(batch_ids)))
-                db.execute(delete(AnnotationBatchCondition).where(AnnotationBatchCondition.batch_id.in_(batch_ids)))
+                db.execute(
+                    delete(AnnotationBatchCondition).where(
+                        AnnotationBatchCondition.batch_id.in_(batch_ids)
+                    )
+                )
                 db.execute(delete(AnnotationBatch).where(AnnotationBatch.id.in_(batch_ids)))
-            db.execute(delete(AuditOperationLog).where(AuditOperationLog.project_id.in_(project_ids)))
-            db.execute(delete(DataSourceFieldSnapshot).where(DataSourceFieldSnapshot.project_id.in_(project_ids)))
-            db.execute(delete(ProjectDisplayField).where(ProjectDisplayField.project_id.in_(project_ids)))
-            db.execute(delete(ProjectCoverageCondition).where(ProjectCoverageCondition.project_id.in_(project_ids)))
-            db.execute(delete(ProjectDataDisplayConfig).where(ProjectDataDisplayConfig.project_id.in_(project_ids)))
+            db.execute(
+                delete(AuditOperationLog).where(AuditOperationLog.project_id.in_(project_ids))
+            )
+            db.execute(
+                delete(DataSourceFieldSnapshot).where(
+                    DataSourceFieldSnapshot.project_id.in_(project_ids)
+                )
+            )
+            db.execute(
+                delete(ProjectDisplayField).where(ProjectDisplayField.project_id.in_(project_ids))
+            )
+            db.execute(
+                delete(ProjectCoverageCondition).where(
+                    ProjectCoverageCondition.project_id.in_(project_ids)
+                )
+            )
+            db.execute(
+                delete(ProjectDataDisplayConfig).where(
+                    ProjectDataDisplayConfig.project_id.in_(project_ids)
+                )
+            )
             db.execute(delete(AnnotationItem).where(AnnotationItem.project_id.in_(project_ids)))
-            db.execute(delete(AnnotationResultOption).where(AnnotationResultOption.project_id.in_(project_ids)))
+            db.execute(
+                delete(AnnotationResultOption).where(
+                    AnnotationResultOption.project_id.in_(project_ids)
+                )
+            )
             db.execute(delete(DataSource).where(DataSource.project_id.in_(project_ids)))
             db.execute(delete(Project).where(Project.id.in_(project_ids)))
         db.execute(delete(AuthUserSnapshot).where(AuthUserSnapshot.provider == "mock"))
@@ -163,7 +205,9 @@ def make_project_payload(name: str) -> dict:
 
 
 def create_project(client: TestClient) -> dict:
-    resp = client.post("/api/v1/projects", json=make_project_payload(f"{PROJECT_PREFIX}{uuid4().hex[:8]}"))
+    resp = client.post(
+        "/api/v1/projects", json=make_project_payload(f"{PROJECT_PREFIX}{uuid4().hex[:8]}")
+    )
     assert resp.status_code == 200
     return resp.json()["data"]
 
@@ -189,7 +233,9 @@ def list_tasks(client: TestClient, batch_id: int) -> list[dict]:
     return resp.json()["data"]["items"]
 
 
-def save_task(client: TestClient, task: dict, result_option_id: int, annotation_item_ids: list[int]) -> dict:
+def save_task(
+    client: TestClient, task: dict, result_option_id: int, annotation_item_ids: list[int]
+) -> dict:
     resp = client.post(
         f"/api/v1/annotation/tasks/{task['id']}/save-annotation",
         json={

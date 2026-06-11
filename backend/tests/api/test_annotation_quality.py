@@ -53,7 +53,12 @@ def test_annotation_quality_and_delete_policies() -> None:
     annotated_tasks = list_tasks(admin, rejected_batch["id"])
     for task in annotated_tasks:
         save_task(admin, task, pass_id, annotation_item_ids)
-    assert admin.post(f"/api/v1/annotation/batches/{rejected_batch['id']}/complete-annotation").status_code == 200
+    assert (
+        admin.post(
+            f"/api/v1/annotation/batches/{rejected_batch['id']}/complete-annotation"
+        ).status_code
+        == 200
+    )
 
     random_package = admin.post(
         f"/api/v1/annotation/batches/{rejected_batch['id']}/quality/package",
@@ -73,7 +78,8 @@ def test_annotation_quality_and_delete_policies() -> None:
     assert random_package_data["items"][0]["task_code"]
     assert random_package_data["items"][0]["annotation_results"]
     assert {
-        item["annotation_item_label"] for item in random_package_data["items"][0]["annotation_results"]
+        item["annotation_item_label"]
+        for item in random_package_data["items"][0]["annotation_results"]
     } == {"场景预测结果", "用途预测结果"}
 
     usage_counts = Counter(task["sample_snapshot"]["pred_usage"] for task in annotated_tasks)
@@ -119,7 +125,9 @@ def test_annotation_quality_and_delete_policies() -> None:
     assert rejected_detail_data["latest_reject_reason"] == "抽检不通过"
     assert rejected_detail_data["annotated_count"] == 0
     assert rejected_detail_data["progress"] == 0
-    reject_quality_detail = admin.get(f"/api/v1/annotation/batches/{rejected_batch['id']}/quality/detail")
+    reject_quality_detail = admin.get(
+        f"/api/v1/annotation/batches/{rejected_batch['id']}/quality/detail"
+    )
     assert reject_quality_detail.status_code == 200
     assert reject_quality_detail.json()["data"]["quality_result"] == "rejected"
     assert reject_quality_detail.json()["data"]["remark"] == "抽检不通过"
@@ -140,13 +148,17 @@ def test_annotation_quality_and_delete_policies() -> None:
     assert rejected_transfer.status_code == 200
     assert rejected_transfer.json()["data"]["current_handler_id"] == "mock-user-operator"
 
-    relabel_complete = admin.post(f"/api/v1/annotation/batches/{rejected_batch['id']}/complete-annotation")
+    relabel_complete = admin.post(
+        f"/api/v1/annotation/batches/{rejected_batch['id']}/complete-annotation"
+    )
     assert relabel_complete.status_code == 400
     assert relabel_complete.json()["code"] == "INVALID_STATE"
     for task in list_tasks(admin, rejected_batch["id"]):
         save_task(admin, task, pass_id, annotation_item_ids)
 
-    relabel_complete = admin.post(f"/api/v1/annotation/batches/{rejected_batch['id']}/complete-annotation")
+    relabel_complete = admin.post(
+        f"/api/v1/annotation/batches/{rejected_batch['id']}/complete-annotation"
+    )
     assert relabel_complete.status_code == 200
     assert relabel_complete.json()["data"]["status"] == "annotation_completed"
     soft_delete = admin.post(f"/api/v1/annotation/batches/{rejected_batch['id']}/delete")
@@ -157,7 +169,12 @@ def test_annotation_quality_and_delete_policies() -> None:
     quality_tasks = list_tasks(admin, quality_batch["id"])
     for task in quality_tasks:
         save_task(admin, task, pass_id, annotation_item_ids)
-    assert admin.post(f"/api/v1/annotation/batches/{quality_batch['id']}/complete-annotation").status_code == 200
+    assert (
+        admin.post(
+            f"/api/v1/annotation/batches/{quality_batch['id']}/complete-annotation"
+        ).status_code
+        == 200
+    )
     quality_package = admin.post(
         f"/api/v1/annotation/batches/{quality_batch['id']}/quality/package",
         json={"count": 2, "conditions": []},

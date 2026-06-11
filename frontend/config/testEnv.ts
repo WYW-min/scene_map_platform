@@ -102,6 +102,41 @@ export function loadPlaywrightLocalGeneratedEnv(
   loadEnvFile(path.join(rootDir, 'frontend/.generated/env'), env)
   loadEnvFile(path.join(rootDir, 'backend/.env'), env)
   loadBackendConfigForLocalTests(rootDir, env)
+  loadLocalTestConfigEnv(rootDir, env)
+}
+
+function loadLocalTestConfigEnv(rootDir: string, env: NodeJS.ProcessEnv): void {
+  const result = spawnSync(
+    'uv',
+    [
+      'run',
+      'python',
+      '-c',
+      [
+        'import json',
+        'import sys',
+        'sys.path.insert(0, "scripts")',
+        'from manager import config',
+        'cfg = config.load_config("dev")',
+        'print(json.dumps(config.local_test_auth_account_env(cfg), ensure_ascii=False))',
+      ].join('; '),
+    ],
+    {
+      cwd: rootDir,
+      encoding: 'utf-8',
+    },
+  )
+  if (result.status !== 0) {
+    throw new Error(
+      `failed to load local test config env: ${result.stderr || result.stdout || result.status}`,
+    )
+  }
+  const values = JSON.parse(result.stdout || '{}') as Record<string, string>
+  for (const [key, value] of Object.entries(values)) {
+    if (value && !env[key]?.trim()) {
+      env[key] = value
+    }
+  }
 }
 
 function loadBackendConfigForLocalTests(rootDir: string, env: NodeJS.ProcessEnv): void {
@@ -119,14 +154,7 @@ function loadBackendConfigForLocalTests(rootDir: string, env: NodeJS.ProcessEnv)
     'auth.unified.base_url': 'SCENE_MAP_AUTH_BASE_URL',
     'auth.unified.client_id': 'SCENE_MAP_AUTH_CLIENT_ID',
     'auth.unified.client_secret': 'SCENE_MAP_AUTH_CLIENT_SECRET',
-    'auth.unified.test.redirect_uri': 'SCENE_MAP_AUTH_TEST_REDIRECT_URI',
-    'auth.unified.test.general_username': 'SCENE_MAP_AUTH_TEST_GENERAL_USERNAME',
-    'auth.unified.test.general_password': 'SCENE_MAP_AUTH_TEST_GENERAL_PASSWORD',
-    'auth.unified.test.operator_username': 'SCENE_MAP_AUTH_TEST_OPERATOR_USERNAME',
-    'auth.unified.test.operator_password': 'SCENE_MAP_AUTH_TEST_OPERATOR_PASSWORD',
-    'auth.unified.test.admin_username': 'SCENE_MAP_AUTH_TEST_ADMIN_USERNAME',
-    'auth.unified.test.admin_password': 'SCENE_MAP_AUTH_TEST_ADMIN_PASSWORD',
-    'datasource.default': 'SCENE_MAP_DATASOURCE_DEFAULT',
+    'datasource.default_connection': 'SCENE_MAP_DATASOURCE_DEFAULT',
   }
   for (const [source, target] of Object.entries(mapping)) {
     const value = valueByPath[source]

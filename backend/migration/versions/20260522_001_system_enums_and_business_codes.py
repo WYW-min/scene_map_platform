@@ -84,11 +84,31 @@ def upgrade() -> None:
         SEQUENCE_TABLE,
         sa.Column("id", sa.Integer(), autoincrement=True, nullable=False, comment="主键ID"),
         sa.Column("scope_type", sa.String(length=64), nullable=False, comment="编号作用域类型"),
-        sa.Column("scope_date", sa.String(length=8), nullable=False, comment="编号日期，格式YYYYMMDD"),
-        sa.Column("parent_code", sa.String(length=128), nullable=False, server_default="", comment="父级业务编号；顶层对象为空"),
+        sa.Column(
+            "scope_date", sa.String(length=8), nullable=False, comment="编号日期，格式YYYYMMDD"
+        ),
+        sa.Column(
+            "parent_code",
+            sa.String(length=128),
+            nullable=False,
+            server_default="",
+            comment="父级业务编号；顶层对象为空",
+        ),
         sa.Column("current_value", sa.Integer(), nullable=False, comment="当前已发流水号"),
-        sa.Column("created_at", sa.DateTime(), nullable=False, server_default=sa.func.now(), comment="创建时间"),
-        sa.Column("updated_at", sa.DateTime(), nullable=False, server_default=sa.func.now(), comment="更新时间"),
+        sa.Column(
+            "created_at",
+            sa.DateTime(),
+            nullable=False,
+            server_default=sa.func.now(),
+            comment="创建时间",
+        ),
+        sa.Column(
+            "updated_at",
+            sa.DateTime(),
+            nullable=False,
+            server_default=sa.func.now(),
+            comment="更新时间",
+        ),
         sa.PrimaryKeyConstraint("id"),
         sa.UniqueConstraint(
             "scope_type",
@@ -114,10 +134,22 @@ def upgrade() -> None:
         existing_nullable=False,
         comment="项目业务编号",
     )
-    op.add_column(PRIMARY_TABLE, sa.Column("category_code", sa.String(length=64), nullable=True, comment="一级分类业务编号"))
-    op.add_column(SECONDARY_TABLE, sa.Column("category_code", sa.String(length=64), nullable=True, comment="二级分类业务编号"))
-    op.add_column(TERTIARY_TABLE, sa.Column("category_code", sa.String(length=64), nullable=True, comment="三级分类业务编号"))
-    op.add_column(RULE_TABLE, sa.Column("rule_code", sa.String(length=64), nullable=True, comment="标准规则业务编号"))
+    op.add_column(
+        PRIMARY_TABLE,
+        sa.Column("category_code", sa.String(length=64), nullable=True, comment="一级分类业务编号"),
+    )
+    op.add_column(
+        SECONDARY_TABLE,
+        sa.Column("category_code", sa.String(length=64), nullable=True, comment="二级分类业务编号"),
+    )
+    op.add_column(
+        TERTIARY_TABLE,
+        sa.Column("category_code", sa.String(length=64), nullable=True, comment="三级分类业务编号"),
+    )
+    op.add_column(
+        RULE_TABLE,
+        sa.Column("rule_code", sa.String(length=64), nullable=True, comment="标准规则业务编号"),
+    )
 
     _backfill_project_codes()
     _backfill_scene_category_codes()
@@ -125,7 +157,9 @@ def upgrade() -> None:
     _initialize_sequences()
     _drop_temp_tables()
 
-    op.create_unique_constraint("uq_scene_map_project_project_code", PROJECT_TABLE, ["project_code"])
+    op.create_unique_constraint(
+        "uq_scene_map_project_project_code", PROJECT_TABLE, ["project_code"]
+    )
     op.alter_column(
         PRIMARY_TABLE,
         "category_code",
@@ -169,7 +203,9 @@ def upgrade() -> None:
         TERTIARY_TABLE,
         ["category_code"],
     )
-    op.create_unique_constraint("uq_scene_map_project_standard_rule_rule_code", RULE_TABLE, ["rule_code"])
+    op.create_unique_constraint(
+        "uq_scene_map_project_standard_rule_rule_code", RULE_TABLE, ["rule_code"]
+    )
 
     _insert_system_dicts()
     op.execute(

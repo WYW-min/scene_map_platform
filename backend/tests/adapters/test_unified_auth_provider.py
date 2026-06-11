@@ -181,28 +181,58 @@ def test_unified_auth_complete_login_builds_normalized_session(
     protected_requests = [
         item
         for item in requests
-        if item.url.path.startswith("/api/v1/user/")
-        or item.url.path == "/api/v1/userinfo"
+        if item.url.path.startswith("/api/v1/user/") or item.url.path == "/api/v1/userinfo"
     ]
     assert protected_requests
-    assert all(item.headers["authorization"] == "Bearer access-token-001" for item in protected_requests)
+    assert all(
+        item.headers["authorization"] == "Bearer access-token-001" for item in protected_requests
+    )
 
 
 def test_unified_auth_normalizes_import_validate_route_aliases() -> None:
-    assert normalize_api_resource(
-        {
-            "uid": "I-import-validate",
-            "method": "POST",
-            "route": "/api/v1/import-jobs/{import_type}/validate",
-        }
-    )["code"] == "api.import_job.validate"
-    assert normalize_api_resource(
-        {
-            "uid": "I-import-validate-job",
-            "method": "POST",
-            "route": "/api/v1/import-jobs/{import_type}/validate-job",
-        }
-    )["code"] == "api.import_job.validate"
+    assert (
+        normalize_api_resource(
+            {
+                "uid": "I-import-validate",
+                "method": "POST",
+                "route": "/api/v1/import-jobs/{import_type}/validate",
+            }
+        )["code"]
+        == "api.import_job.validate"
+    )
+    assert (
+        normalize_api_resource(
+            {
+                "uid": "I-import-validate-job",
+                "method": "POST",
+                "route": "/api/v1/import-jobs/{import_type}/validate-job",
+            }
+        )["code"]
+        == "api.import_job.validate"
+    )
+
+
+def test_unified_auth_normalizes_shared_route_aliases() -> None:
+    assert (
+        normalize_api_resource(
+            {
+                "uid": "I-project-owners",
+                "method": "GET",
+                "route": "/api/v1/projects/owners",
+            }
+        )["code"]
+        == "api.project.options"
+    )
+    assert (
+        normalize_api_resource(
+            {
+                "uid": "I-rule-filter-options",
+                "method": "GET",
+                "route": "/api/v1/rules/filter-options",
+            }
+        )["code"]
+        == "api.rule.list"
+    )
 
 
 def test_unified_auth_refresh_and_logout(monkeypatch: pytest.MonkeyPatch) -> None:

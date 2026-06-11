@@ -56,7 +56,9 @@ class ImportJobService:
         filename: str,
         actor: ProjectActor,
     ) -> ImportJobValidateResult:
-        prepared = prepare_file(self.db, import_type, project_id=project_id, content=content, filename=filename)
+        prepared = prepare_file(
+            self.db, import_type, project_id=project_id, content=content, filename=filename
+        )
         return self._create_job_if_valid(
             import_type,
             project_id=project_id,
@@ -137,7 +139,9 @@ class ImportJobService:
     def detail(self, job_code: str) -> ImportJobDetail:
         return self._to_detail(self._require_job(job_code))
 
-    def start(self, job_code: str, *, actor: ProjectActor, request_context: AuditRequestContext | None) -> ImportJobDetail:
+    def start(
+        self, job_code: str, *, actor: ProjectActor, request_context: AuditRequestContext | None
+    ) -> ImportJobDetail:
         job = self._require_job(job_code)
         self._ensure_job_startable(job)
         self.repo.mark_started(job, actor_id=actor.user_id, actor_name=actor.display_name)
@@ -145,7 +149,9 @@ class ImportJobService:
         self._spawn_worker(job.job_code, actor=actor, request_context=request_context)
         return self.detail(job_code)
 
-    def resume(self, job_code: str, *, actor: ProjectActor, request_context: AuditRequestContext | None) -> ImportJobDetail:
+    def resume(
+        self, job_code: str, *, actor: ProjectActor, request_context: AuditRequestContext | None
+    ) -> ImportJobDetail:
         job = self._require_job(job_code)
         if job.status not in {ImportJobStatus.PAUSED.value, ImportJobStatus.FAILED_RETRYABLE.value}:
             raise SceneMapError("INVALID_STATE", "只有已中断或可重试失败的导入任务可以继续写入")
@@ -195,9 +201,7 @@ class ImportJobService:
             ImportJobStatus.VALIDATING.value,
             ImportJobStatus.RUNNING.value,
             ImportJobStatus.RESETTING.value,
-        } or (
-            job.status == ImportJobStatus.PAUSED.value and is_worker_running(job.job_code)
-        ):
+        } or (job.status == ImportJobStatus.PAUSED.value and is_worker_running(job.job_code)):
             self.repo.mark_cancelling(job, actor_id=actor.user_id, actor_name=actor.display_name)
         else:
             self.repo.mark_cancelled(job)

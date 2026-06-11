@@ -54,19 +54,17 @@ _SOURCE_ID_FIELDS = ("source_sample_id", "sample_id", "record_id", "log_id", "id
 
 
 class ClickHouseQueryResult(Protocol):
-    def named_results(self) -> Any:
-        ...
+    def named_results(self) -> Any: ...
 
 
 class ClickHouseClient(Protocol):
-    def query(self, query: str, parameters: dict[str, Any] | None = None) -> ClickHouseQueryResult:
-        ...
+    def query(
+        self, query: str, parameters: dict[str, Any] | None = None
+    ) -> ClickHouseQueryResult: ...
 
-    def ping(self) -> bool:
-        ...
+    def ping(self) -> bool: ...
 
-    def close(self) -> None:
-        ...
+    def close(self) -> None: ...
 
 
 class ClickHouseProvider(DataSourceProvider, ExternalDependencyProvider):
@@ -89,7 +87,9 @@ class ClickHouseProvider(DataSourceProvider, ExternalDependencyProvider):
         if not str(host or "").strip():
             raise SceneMapError("CONFIG_ERROR", "ClickHouse 连接缺少 host", status_code=500)
         if not str(database or "").strip():
-            raise SceneMapError("CONFIG_ERROR", "ClickHouse 连接缺少 root/database", status_code=500)
+            raise SceneMapError(
+                "CONFIG_ERROR", "ClickHouse 连接缺少 root/database", status_code=500
+            )
         self.connection_code = connection_code
         self.display_name = display_name or connection_code
         self.scheme, self.host, self.port = normalize_connection_parts(
@@ -103,7 +103,8 @@ class ClickHouseProvider(DataSourceProvider, ExternalDependencyProvider):
         self.timeout = timeout or 5.0
         self.client = client
         self.log = logger.bind(
-            component="clickhouse",
+            component="datasource",
+            provider=self.provider_name,
             connection_code=self.connection_code,
             host=self.host,
             port=self.port,
@@ -201,9 +202,7 @@ class ClickHouseProvider(DataSourceProvider, ExternalDependencyProvider):
         table_sql = self._source_table_sql(data_source)
         select_fields = self._sample_select_fields(data_source, fields)
         select_sql = (
-            ", ".join(_quote_identifier(field) for field in select_fields)
-            if select_fields
-            else "*"
+            ", ".join(_quote_identifier(field) for field in select_fields) if select_fields else "*"
         )
         candidate_limit = max(limit, limit * settings.annotation_sampling_candidate_multiplier)
         parameters: dict[str, Any] = {
@@ -237,7 +236,7 @@ class ClickHouseProvider(DataSourceProvider, ExternalDependencyProvider):
             if client is None:
                 client = self._create_client(timeout_seconds=timeout_seconds)
             healthy = client.ping()
-            message = "ClickHouse ping succeeded." if healthy else "ClickHouse ping returned false."
+            message = "ClickHouse 连接检查通过。" if healthy else "ClickHouse ping 返回失败。"
             status = "healthy" if healthy else "unhealthy"
             details: dict[str, str | int | float | bool] = {
                 "connection_code": self.connection_code,
@@ -246,7 +245,7 @@ class ClickHouseProvider(DataSourceProvider, ExternalDependencyProvider):
             }
         except (ClickHouseError, OSError, TimeoutError) as exc:
             status = "unhealthy"
-            message = "ClickHouse ping failed."
+            message = "ClickHouse 连接检查失败。"
             details = {
                 "connection_code": self.connection_code,
                 "display_name": self.display_name,
@@ -277,7 +276,9 @@ class ClickHouseProvider(DataSourceProvider, ExternalDependencyProvider):
         start = time.perf_counter()
         client = self.client
         owns_client = client is None
-        bound_logger = self.log.bind(query=query_name, **(log_extra or {}))
+        bound_logger = self.log.bind(
+            action="clickhouse_query", query=query_name, **(log_extra or {})
+        )
         try:
             if client is None:
                 client = self._create_client()
@@ -286,9 +287,11 @@ class ClickHouseProvider(DataSourceProvider, ExternalDependencyProvider):
         except (ClickHouseError, OSError, TimeoutError) as exc:
             raise self._to_scene_map_error(exc, bound_logger) from exc
         except (AttributeError, TypeError, ValueError) as exc:
-            bound_logger.bind(error_type=type(exc).__name__).exception(
-                "clickhouse metadata query returned invalid result"
-            )
+            bound_logger.bind(
+                result="exception",
+                duration_ms=round((time.perf_counter() - start) * 1000, 2),
+                exception_type=type(exc).__name__,
+            ).exception("ClickHouse 查询返回格式异常")
             raise SceneMapError(
                 "DATASOURCE_ERROR",
                 "ClickHouse 返回数据格式不正确",
@@ -299,9 +302,10 @@ class ClickHouseProvider(DataSourceProvider, ExternalDependencyProvider):
                 client.close()
 
         bound_logger.bind(
+            result="success",
             duration_ms=round((time.perf_counter() - start) * 1000, 2),
             row_count=len(rows),
-        ).debug("clickhouse metadata query succeeded")
+        ).debug("ClickHouse 查询完成")
         return rows
 
     def _create_client(self, timeout_seconds: float | None = None) -> ClickHouseClient:
@@ -416,7 +420,10 @@ class ClickHouseProvider(DataSourceProvider, ExternalDependencyProvider):
     def _to_scene_map_error(self, exc: BaseException, bound_logger) -> SceneMapError:
         message = str(exc).lower()
         error_type = type(exc).__name__
-        bound_logger.bind(error_type=error_type).warning("clickhouse metadata query failed")
+        bound_logger.bind(
+            result="failed",
+            error_type=error_type,
+        ).warning("ClickHouse 查询失败")
         if "timeout" in message or "timed out" in message:
             return SceneMapError(
                 "DATASOURCE_TIMEOUT",

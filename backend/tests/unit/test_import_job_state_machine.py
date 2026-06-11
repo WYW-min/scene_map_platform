@@ -17,7 +17,9 @@ from app.services.import_job.workers import WriteControlChecker
 from app.services.import_job.transitions import mark_job_paused as _mark_job_paused
 from app.services.import_job.transitions import mark_job_validated as _mark_job_validated
 from app.services.import_job.transitions import mark_validation_error as _mark_validation_error
-from app.services.import_job.transitions import mark_validation_finished as _mark_validation_finished
+from app.services.import_job.transitions import (
+    mark_validation_finished as _mark_validation_finished,
+)
 from app.services.import_job.types import PreparedImportRows
 from app.services.project import ProjectActor
 from app.schemas.standard_rules import StandardRuleImportRow
@@ -172,7 +174,9 @@ def test_import_job_validation_finished_marks_passed_and_rejected_states(
     assert rejected_job.message == "导入校验未通过，请修正后重新上传校验"
 
 
-def test_import_job_validation_error_and_cancel_states(import_job_factory: Callable[..., str]) -> None:
+def test_import_job_validation_error_and_cancel_states(
+    import_job_factory: Callable[..., str],
+) -> None:
     error_job_code = import_job_factory(status=ImportJobStatus.VALIDATING)
     _mark_validation_error(error_job_code, "导入校验异常，请稍后重试")
     error_job = load_job(error_job_code)
@@ -241,7 +245,9 @@ def test_import_job_resume_keeps_paused_progress_and_resets_retryable_progress(
     )
 
     with SessionLocal() as db:
-        paused_detail = ImportJobService(db).resume(paused_job_code, actor=ACTOR, request_context=None)
+        paused_detail = ImportJobService(db).resume(
+            paused_job_code, actor=ACTOR, request_context=None
+        )
 
     assert paused_detail.status == ImportJobStatus.RUNNING.value
     assert paused_detail.processed_rows == 6
@@ -254,7 +260,9 @@ def test_import_job_resume_keeps_paused_progress_and_resets_retryable_progress(
     )
 
     with SessionLocal() as db:
-        failed_detail = ImportJobService(db).resume(failed_job_code, actor=ACTOR, request_context=None)
+        failed_detail = ImportJobService(db).resume(
+            failed_job_code, actor=ACTOR, request_context=None
+        )
 
     assert failed_detail.status == ImportJobStatus.RUNNING.value
     assert failed_detail.processed_rows == 0
@@ -312,7 +320,9 @@ def test_import_job_reset_write_handles_paused_retryable_and_resetting_states(
     assert paused_detail.status == ImportJobStatus.VALIDATED.value
     assert paused_detail.processed_rows == 0
 
-    retryable_job_code = import_job_factory(status=ImportJobStatus.FAILED_RETRYABLE, processed_rows=5)
+    retryable_job_code = import_job_factory(
+        status=ImportJobStatus.FAILED_RETRYABLE, processed_rows=5
+    )
     with SessionLocal() as db:
         retryable_detail = ImportJobService(db).reset_write(retryable_job_code, actor=ACTOR)
 
@@ -370,7 +380,9 @@ def test_import_job_cancel_transitions_for_pending_running_and_terminal_jobs(
     assert paused_detail.status == ImportJobStatus.CANCELLED.value
     assert paused_detail.processed_rows == 0
 
-    succeeded_job_code = import_job_factory(status=ImportJobStatus.SUCCEEDED, processed_rows=10, succeeded_rows=10)
+    succeeded_job_code = import_job_factory(
+        status=ImportJobStatus.SUCCEEDED, processed_rows=10, succeeded_rows=10
+    )
     with SessionLocal() as db:
         succeeded_detail = ImportJobService(db).cancel(succeeded_job_code, actor=ACTOR)
 

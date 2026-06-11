@@ -54,10 +54,11 @@ class NacosConfigProvider(ConfigProvider, ExternalDependencyProvider):
         content = self._get_config_text()
         return parse_config_text(content, self.config_format)
 
-    def health_check(self) -> ConfigHealthStatus:
+    def health_check(self, timeout_seconds: float | None = None) -> ConfigHealthStatus:
         start = time.perf_counter()
         try:
-            self.load()
+            content = self._get_config_text(timeout_seconds=timeout_seconds)
+            parse_config_text(content, self.config_format)
         except Exception as exc:
             return ConfigHealthStatus(
                 name=self.adapter_type,
@@ -89,22 +90,25 @@ class NacosConfigProvider(ConfigProvider, ExternalDependencyProvider):
             },
         )
 
-    def _get_config_text(self) -> str:
+    def _get_config_text(self, timeout_seconds: float | None = None) -> str:
         params = {
             "dataId": self.bootstrap.data_id,
             "group": self.bootstrap.group,
         }
         if self.bootstrap.namespace:
             params["tenant"] = self.bootstrap.namespace
-        token = self._access_token()
+        token = self._access_token(timeout_seconds=timeout_seconds)
         if token:
             params["accessToken"] = token
         url = f"{self._base_url()}/v1/cs/configs?{urlencode(params)}"
         request = Request(url, headers={"Accept": "text/plain", **self._access_key_headers()})
-        with urlopen(request, timeout=self.bootstrap.timeout_seconds) as response:
+        with urlopen(
+            request,
+            timeout=timeout_seconds or self.bootstrap.timeout_seconds,
+        ) as response:
             return response.read().decode("utf-8")
 
-    def _access_token(self) -> str:
+    def _access_token(self, timeout_seconds: float | None = None) -> str:
         if not self.bootstrap.username or self.bootstrap.access_key:
             return ""
         data = urlencode(
@@ -116,7 +120,10 @@ class NacosConfigProvider(ConfigProvider, ExternalDependencyProvider):
             headers={"Content-Type": "application/x-www-form-urlencoded"},
             method="POST",
         )
-        with urlopen(request, timeout=self.bootstrap.timeout_seconds) as response:
+        with urlopen(
+            request,
+            timeout=timeout_seconds or self.bootstrap.timeout_seconds,
+        ) as response:
             payload = json.loads(response.read().decode("utf-8"))
         if not isinstance(payload, dict):
             return ""

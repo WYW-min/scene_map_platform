@@ -10,8 +10,7 @@ class DatabaseProvider(AdapterProvider, ABC):
     adapter_type = "database"
 
     @abstractmethod
-    def sqlalchemy_url(self) -> str:
-        ...
+    def sqlalchemy_url(self) -> str: ...
 
     def engine_kwargs(self) -> dict[str, Any]:
         return {"pool_pre_ping": True}

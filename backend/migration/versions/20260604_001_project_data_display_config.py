@@ -34,9 +34,26 @@ def upgrade() -> None:
         sa.Column("id", sa.Integer(), autoincrement=True, nullable=False, comment="主键ID"),
         sa.Column("project_id", sa.Integer(), nullable=False, comment="关联项目ID"),
         sa.Column("display_modules", sa.JSON(), nullable=False, comment="启用的数据概览展示模块"),
-        sa.Column("positive_result_codes", sa.JSON(), nullable=False, comment="用于识别准确率统计的准确标注结果编码"),
-        sa.Column("created_at", sa.DateTime(), nullable=False, server_default=sa.text("CURRENT_TIMESTAMP"), comment="创建时间"),
-        sa.Column("updated_at", sa.DateTime(), nullable=False, server_default=sa.text("CURRENT_TIMESTAMP"), comment="更新时间"),
+        sa.Column(
+            "positive_result_codes",
+            sa.JSON(),
+            nullable=False,
+            comment="用于识别准确率统计的准确标注结果编码",
+        ),
+        sa.Column(
+            "created_at",
+            sa.DateTime(),
+            nullable=False,
+            server_default=sa.text("CURRENT_TIMESTAMP"),
+            comment="创建时间",
+        ),
+        sa.Column(
+            "updated_at",
+            sa.DateTime(),
+            nullable=False,
+            server_default=sa.text("CURRENT_TIMESTAMP"),
+            comment="更新时间",
+        ),
         sa.ForeignKeyConstraint(["project_id"], ["scm_project.id"], ondelete="CASCADE"),
         sa.PrimaryKeyConstraint("id"),
         sa.UniqueConstraint("project_id", name="uq_scm_project_data_display_config_project"),
@@ -46,14 +63,28 @@ def upgrade() -> None:
         "scm_project_coverage_condition",
         sa.Column("id", sa.Integer(), autoincrement=True, nullable=False, comment="主键ID"),
         sa.Column("project_id", sa.Integer(), nullable=False, comment="关联项目ID"),
-        sa.Column("source_field_name", sa.String(length=120), nullable=False, comment="数据源字段名"),
+        sa.Column(
+            "source_field_name", sa.String(length=120), nullable=False, comment="数据源字段名"
+        ),
         sa.Column("field_type", sa.String(length=64), nullable=False, comment="字段类型"),
         sa.Column("operator", sa.String(length=32), nullable=False, comment="操作符"),
         sa.Column("filter_value", sa.Text(), nullable=False, comment="筛选值"),
         sa.Column("filter_value_end", sa.Text(), nullable=False, comment="筛选结束值"),
-        sa.Column("logic_relation", sa.String(length=16), nullable=False, server_default="and", comment="连接关系"),
+        sa.Column(
+            "logic_relation",
+            sa.String(length=16),
+            nullable=False,
+            server_default="and",
+            comment="连接关系",
+        ),
         sa.Column("sort_order", sa.Integer(), nullable=False, comment="排序号"),
-        sa.Column("created_at", sa.DateTime(), nullable=False, server_default=sa.text("CURRENT_TIMESTAMP"), comment="创建时间"),
+        sa.Column(
+            "created_at",
+            sa.DateTime(),
+            nullable=False,
+            server_default=sa.text("CURRENT_TIMESTAMP"),
+            comment="创建时间",
+        ),
         sa.ForeignKeyConstraint(["project_id"], ["scm_project.id"], ondelete="CASCADE"),
         sa.PrimaryKeyConstraint("id"),
         comment="项目数据概览覆盖样本条件表",
@@ -98,18 +129,22 @@ def _backfill_display_config() -> None:
     conn = op.get_bind()
     projects = conn.execute(sa.text("SELECT id FROM scm_project")).mappings().all()
     for project in projects:
-        options = conn.execute(
-            sa.text(
-                """
+        options = (
+            conn.execute(
+                sa.text(
+                    """
                 SELECT result_code, result_name
                 FROM scm_project_annotation_result_option
                 WHERE project_id = :project_id
                   AND is_deleted = 0
                 ORDER BY sort_order ASC, id ASC
                 """
-            ),
-            {"project_id": project["id"]},
-        ).mappings().all()
+                ),
+                {"project_id": project["id"]},
+            )
+            .mappings()
+            .all()
+        )
         positive_codes = [
             item["result_code"]
             for item in options

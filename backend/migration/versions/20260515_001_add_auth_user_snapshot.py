@@ -23,11 +23,15 @@ def upgrade() -> None:
         "scene_map_auth_user_snapshot",
         sa.Column("id", sa.Integer(), autoincrement=True, nullable=False, comment="主键ID"),
         sa.Column("provider", sa.String(length=32), nullable=False, comment="认证适配器"),
-        sa.Column("external_uid", sa.String(length=128), nullable=False, comment="外部用户唯一标识"),
+        sa.Column(
+            "external_uid", sa.String(length=128), nullable=False, comment="外部用户唯一标识"
+        ),
         sa.Column("username", sa.String(length=128), nullable=False, comment="外部登录名"),
         sa.Column("display_name", sa.String(length=120), nullable=False, comment="用户展示名称"),
         sa.Column("title", sa.String(length=120), nullable=False, comment="岗位名称"),
-        sa.Column("department_name", sa.Text(), nullable=False, comment="外部部门名称列表，按换行分隔保存"),
+        sa.Column(
+            "department_name", sa.Text(), nullable=False, comment="外部部门名称列表，按换行分隔保存"
+        ),
         sa.Column("avatar", sa.String(length=500), nullable=False, comment="头像地址"),
         sa.Column("email", sa.String(length=160), nullable=False, comment="邮箱"),
         sa.Column("phone", sa.String(length=64), nullable=False, comment="手机号"),

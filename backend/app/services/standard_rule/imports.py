@@ -20,7 +20,12 @@ from app.models.projects import Project
 from app.models.rules import StandardRule
 from app.repositories.standard_rules import RuleCategoryPathRecord
 from app.schemas.projects import DataSourceField
-from app.schemas.standard_rules import ImportErrorItem, ImportWarningItem, StandardRuleImportRow, StandardRuleItemPayload
+from app.schemas.standard_rules import (
+    ImportErrorItem,
+    ImportWarningItem,
+    StandardRuleImportRow,
+    StandardRuleItemPayload,
+)
 from app.services.platform.audit_logs import AuditLogService, AuditRequestContext
 from app.services.imports import (
     build_excel_import_template,
@@ -153,7 +158,9 @@ class StandardRuleImportService:
                 rule = StandardRule(
                     project_id=first.project.id,
                     tertiary_category_id=first.category_path.tertiary.id,
-                    rule_code=self.owner.code_service.next_standard_rule_code(first.project.project_code),
+                    rule_code=self.owner.code_service.next_standard_rule_code(
+                        first.project.project_code
+                    ),
                     rule_name=first.rule_name,
                     rule_type=first.rule_type,
                     status=StandardRuleStatus.UNPUBLISHED.value,
@@ -170,7 +177,9 @@ class StandardRuleImportService:
                     payload_items,
                     source_fields_by_name=source_fields_by_project[first.project.id],
                 )
-                version = self.owner._create_version(rule, version_no=1, items=normalized_items, actor=actor)
+                version = self.owner._create_version(
+                    rule, version_no=1, items=normalized_items, actor=actor
+                )
                 rule.current_version_id = version.id
                 record_rule_audit(
                     self.db,
@@ -261,9 +270,7 @@ class StandardRuleImportService:
 
         for group_id, raw_group_rows in enumerate(raw_groups.values(), start=1):
             anchor_candidates = [
-                (row_number, row)
-                for row_number, row in raw_group_rows
-                if row.item_order == 1
+                (row_number, row) for row_number, row in raw_group_rows if row.item_order == 1
             ]
             if not anchor_candidates:
                 for row_number, row in raw_group_rows:
@@ -340,7 +347,8 @@ class StandardRuleImportService:
             if (
                 project is not None
                 and rule_name
-                and rule_name.casefold() in self._existing_rule_names(project.id, existing_rule_name_cache)
+                and rule_name.casefold()
+                in self._existing_rule_names(project.id, existing_rule_name_cache)
             ):
                 self._append_import_error(
                     errors,
@@ -495,7 +503,9 @@ class StandardRuleImportService:
         return errors, warnings, resolved
 
     @staticmethod
-    def _category_path_key(level_1_name: str, level_2_name: str, level_3_name: str) -> tuple[str, str, str]:
+    def _category_path_key(
+        level_1_name: str, level_2_name: str, level_3_name: str
+    ) -> tuple[str, str, str]:
         return (
             level_1_name.strip().casefold(),
             level_2_name.strip().casefold(),
@@ -515,7 +525,9 @@ class StandardRuleImportService:
             }
         return cache[project_id]
 
-    def _group_resolved_import_rows(self, rows: list[ImportResolvedRow]) -> dict[int, list[ImportResolvedRow]]:
+    def _group_resolved_import_rows(
+        self, rows: list[ImportResolvedRow]
+    ) -> dict[int, list[ImportResolvedRow]]:
         grouped: dict[int, list[ImportResolvedRow]] = defaultdict(list)
         for item in rows:
             grouped[item.group_id].append(item)
@@ -545,7 +557,9 @@ class StandardRuleImportService:
         errors: list[ImportErrorItem] = []
         for frame_index, record in frame.iterrows():
             excel_row_number = int(frame_index) + 2
-            values = {header: str(record.get(header, "")).strip() for header in IMPORT_TEMPLATE_HEADERS}
+            values = {
+                header: str(record.get(header, "")).strip() for header in IMPORT_TEMPLATE_HEADERS
+            }
             if not any(values.values()):
                 continue
             row_errors: list[str] = []
@@ -565,13 +579,19 @@ class StandardRuleImportService:
                     row_errors.append("权重必须是数字")
             for message in row_errors:
                 field = "规则项序号" if "序号" in message else "权重"
-                errors.append(ImportErrorItem(row_number=excel_row_number, field=field, message=message))
+                errors.append(
+                    ImportErrorItem(row_number=excel_row_number, field=field, message=message)
+                )
             required_headers = list(IMPORT_ALL_ROW_REQUIRED_HEADERS)
             if item_order == 1:
                 required_headers.extend(IMPORT_RULE_REQUIRED_HEADERS)
             for header in required_headers:
                 if not values[header]:
-                    errors.append(ImportErrorItem(row_number=excel_row_number, field=header, message="字段不能为空"))
+                    errors.append(
+                        ImportErrorItem(
+                            row_number=excel_row_number, field=header, message="字段不能为空"
+                        )
+                    )
             rows.append(
                 StandardRuleImportRow(
                     project_id=0,
@@ -592,7 +612,9 @@ class StandardRuleImportService:
                 )
             )
         if not rows:
-            errors.append(ImportErrorItem(row_number=0, field="模板", message="导入文件没有可导入的数据行"))
+            errors.append(
+                ImportErrorItem(row_number=0, field="模板", message="导入文件没有可导入的数据行")
+            )
         return rows, errors, parsed.raw_row_count
 
     def _import_result(

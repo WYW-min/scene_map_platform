@@ -173,7 +173,7 @@ def test_clickhouse_provider_health_check_converts_errors_to_unhealthy() -> None
     result = provider.health_check(timeout_seconds=1)
 
     assert not result.healthy
-    assert result.message == "ClickHouse ping failed."
+    assert result.message == "ClickHouse 连接检查失败。"
     assert result.details["error_type"] == "OperationalError"
 
 

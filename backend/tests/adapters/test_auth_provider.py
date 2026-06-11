@@ -187,29 +187,19 @@ def test_mock_auth_api_permissions_match_final_iam_api_list() -> None:
 def test_mock_auth_buttons_keep_application_menu_id() -> None:
     snapshot = MockAuthProvider().complete_login(code="admin", state=None, redirect_uri="")
     project_menu_id = next(
-        item["menu_id"]
-        for item in snapshot.menus
-        if item["code"] == "menu.information.projects"
+        item["menu_id"] for item in snapshot.menus if item["code"] == "menu.information.projects"
     )
     scene_menu_id = next(
-        item["menu_id"]
-        for item in snapshot.menus
-        if item["code"] == "menu.information.scenes"
+        item["menu_id"] for item in snapshot.menus if item["code"] == "menu.information.scenes"
     )
     rule_menu_id = next(
-        item["menu_id"]
-        for item in snapshot.menus
-        if item["code"] == "menu.standard_library"
+        item["menu_id"] for item in snapshot.menus if item["code"] == "menu.standard_library"
     )
     annotation_overview_menu_id = next(
-        item["menu_id"]
-        for item in snapshot.menus
-        if item["code"] == "menu.annotation.overview"
+        item["menu_id"] for item in snapshot.menus if item["code"] == "menu.annotation.overview"
     )
     annotation_management_menu_id = next(
-        item["menu_id"]
-        for item in snapshot.menus
-        if item["code"] == "menu.annotation.management"
+        item["menu_id"] for item in snapshot.menus if item["code"] == "menu.annotation.management"
     )
 
     assert project_button_menu_ids(snapshot) == {project_menu_id}

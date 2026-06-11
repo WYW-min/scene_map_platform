@@ -186,9 +186,7 @@ STANDARD_RULE_STATUS_OPTIONS = (
     EnumOption(StandardRuleStatus.OFFLINE.value, "已下线"),
 )
 
-STANDARD_RULE_STATUS_LABELS = {
-    item.value: item.label for item in STANDARD_RULE_STATUS_OPTIONS
-}
+STANDARD_RULE_STATUS_LABELS = {item.value: item.label for item in STANDARD_RULE_STATUS_OPTIONS}
 
 ANNOTATION_BATCH_STATUS_OPTIONS = (
     EnumOption(AnnotationBatchStatus.UNPUBLISHED.value, "未发布"),
@@ -209,9 +207,7 @@ ANNOTATION_TASK_STATUS_OPTIONS = (
     EnumOption(AnnotationTaskStatus.REJECTED.value, "已打回"),
 )
 
-ANNOTATION_TASK_STATUS_LABELS = {
-    item.value: item.label for item in ANNOTATION_TASK_STATUS_OPTIONS
-}
+ANNOTATION_TASK_STATUS_LABELS = {item.value: item.label for item in ANNOTATION_TASK_STATUS_OPTIONS}
 
 ANNOTATION_CONDITION_TYPE_OPTIONS = (
     EnumOption(AnnotationConditionType.SAMPLE.value, "样本筛选条件"),
@@ -300,9 +296,7 @@ SCENE_CATEGORY_STATUS_OPTIONS = (
     EnumOption(SceneCategoryStatus.OFFICIAL.value, "正式"),
 )
 
-SCENE_CATEGORY_STATUS_LABELS = {
-    item.value: item.label for item in SCENE_CATEGORY_STATUS_OPTIONS
-}
+SCENE_CATEGORY_STATUS_LABELS = {item.value: item.label for item in SCENE_CATEGORY_STATUS_OPTIONS}
 
 RUNTIME_INSTANCE_STATUS_OPTIONS = (
     EnumOption(RuntimeInstanceStatus.RUNNING.value, "运行中"),
@@ -321,9 +315,7 @@ IMPORT_JOB_TYPE_OPTIONS = (
     EnumOption(ImportJobType.STANDARD_RULE.value, "标准规则导入"),
 )
 
-IMPORT_JOB_TYPE_LABELS = {
-    item.value: item.label for item in IMPORT_JOB_TYPE_OPTIONS
-}
+IMPORT_JOB_TYPE_LABELS = {item.value: item.label for item in IMPORT_JOB_TYPE_OPTIONS}
 
 IMPORT_JOB_STATUS_OPTIONS = (
     EnumOption(ImportJobStatus.VALIDATING.value, "校验中"),
@@ -341,27 +333,21 @@ IMPORT_JOB_STATUS_OPTIONS = (
     EnumOption(ImportJobStatus.EXPIRED.value, "已过期"),
 )
 
-IMPORT_JOB_STATUS_LABELS = {
-    item.value: item.label for item in IMPORT_JOB_STATUS_OPTIONS
-}
+IMPORT_JOB_STATUS_LABELS = {item.value: item.label for item in IMPORT_JOB_STATUS_OPTIONS}
 
 FILE_ASSET_STATUS_OPTIONS = (
     EnumOption(FileAssetStatus.ACTIVE.value, "有效"),
     EnumOption(FileAssetStatus.INACTIVE.value, "无效"),
 )
 
-FILE_ASSET_STATUS_LABELS = {
-    item.value: item.label for item in FILE_ASSET_STATUS_OPTIONS
-}
+FILE_ASSET_STATUS_LABELS = {item.value: item.label for item in FILE_ASSET_STATUS_OPTIONS}
 
 AUDIT_OPERATION_RESULT_OPTIONS = (
     EnumOption(AuditOperationResult.SUCCESS.value, "成功"),
     EnumOption(AuditOperationResult.FAILURE.value, "失败"),
 )
 
-AUDIT_OPERATION_RESULT_LABELS = {
-    item.value: item.label for item in AUDIT_OPERATION_RESULT_OPTIONS
-}
+AUDIT_OPERATION_RESULT_LABELS = {item.value: item.label for item in AUDIT_OPERATION_RESULT_OPTIONS}
 
 AUDIT_OPERATION_TYPE_OPTIONS = (
     EnumOption(AuditOperationType.CREATE.value, "新建"),
@@ -380,9 +366,7 @@ AUDIT_OPERATION_TYPE_OPTIONS = (
     EnumOption(AuditOperationType.REJECT.value, "打回"),
 )
 
-AUDIT_OPERATION_TYPE_LABELS = {
-    item.value: item.label for item in AUDIT_OPERATION_TYPE_OPTIONS
-}
+AUDIT_OPERATION_TYPE_LABELS = {item.value: item.label for item in AUDIT_OPERATION_TYPE_OPTIONS}
 
 AUDIT_TARGET_TYPE_OPTIONS = (
     EnumOption(AuditTargetType.PROJECT.value, "项目"),
@@ -394,9 +378,7 @@ AUDIT_TARGET_TYPE_OPTIONS = (
     EnumOption(AuditTargetType.ANNOTATION_QUALITY.value, "标注质检"),
 )
 
-AUDIT_TARGET_TYPE_LABELS = {
-    item.value: item.label for item in AUDIT_TARGET_TYPE_OPTIONS
-}
+AUDIT_TARGET_TYPE_LABELS = {item.value: item.label for item in AUDIT_TARGET_TYPE_OPTIONS}
 
 AUDIT_MODULE_CODE_OPTIONS = (
     EnumOption(AuditModuleCode.INFORMATION_PROJECT.value, "信息配置-项目信息"),
@@ -406,6 +388,4 @@ AUDIT_MODULE_CODE_OPTIONS = (
     EnumOption(AuditModuleCode.ANNOTATION_MANAGEMENT.value, "数据标注-标注管理"),
 )
 
-AUDIT_MODULE_CODE_LABELS = {
-    item.value: item.label for item in AUDIT_MODULE_CODE_OPTIONS
-}
+AUDIT_MODULE_CODE_LABELS = {item.value: item.label for item in AUDIT_MODULE_CODE_OPTIONS}

@@ -689,6 +689,10 @@ button {
   vertical-align: top;
 }
 
+.scene-data-table.ant-table-wrapper .ant-table-tbody > tr > td.scene-status-column {
+  vertical-align: top;
+}
+
 .scene-data-table.ant-table-wrapper
   .ant-table-tbody
   > tr

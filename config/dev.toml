@@ -1,6 +1,9 @@
+# config.* 只服务外层 manager：决定后端运行配置从哪里加载、生成什么格式。
+# provider=local 时后端读取 backend/.generated/backend.<format>；
+# provider=nacos 时后端启动只读取 bootstrap.env，再从 Nacos 拉取同名运行配置。
 [config]
-# provider: 配置适配器，决定了配置的来源和加载方式。常见的值有 "local"（本地文件）、"nacos"（阿里云Nacos配置中心）等。
-provider = "local"
+# provider: 配置适配器，常见值为 "local" 或 "nacos"。
+provider = "nacos"
 
 # config.backend: 后端运行配置生成格式。local 会读取生成文件；nacos 会将生成文件作为录入 Nacos 的示例。
 [config.backend]
@@ -9,27 +12,34 @@ format = "yaml"
 
 # config.nacos: Nacos配置相关的设置，当 provider 设置为 "nacos" 时生效，此时 backend/.generated/backend.<format> 作为 Nacos 示例配置。
 [config.nacos]
+# server_addr/namespace/group/data_id 定位一份后端运行配置。
 server_addr = "http://middlend.nacos.jc-dev.cn:8848/"
 namespace = "2cce7d6c-d66c-4f05-bfc4-81c49e17bf99"
 group = "SCENE_MAP_PLATFORM"
 data_id = "backend"
-timeout_seconds = 5
+# timeout 使用时间字符串，支持 S/M/H/D/W/m/Y，例如 5S、1M、1H。
+timeout = "5S"
+# *_env 表示从 backend/.env 或当前 shell 读取真实密钥，不把密钥写入 toml。
 username_env = "NACOS_USERNAME"
 password_env = "NACOS_PASSWORD"
 access_key_env = "NACOS_ACCESS_KEY"
 secret_key_env = "NACOS_SECRET_KEY"
 
-# 运行时配置，Nacos 方式启动时，Nacos的配置会覆盖这里的设置
+# runtime.* 是后端运行配置源，会被 manager 编译到 backend.<format>。
+# Nacos 方式启动时，请把生成的 backend.<format> 内容同步到 Nacos；后端实际以 Nacos 内容为准。
 [runtime.app]
 # public_base_url 对应后端 Settings 的 APP_PUBLIC_BASE_URL。
 # 本地启动时，这里的入口端口需要和 [local.gateway].port 保持一致。
 public_base_url = "http://10.10.13.107:8080"
+# log_level: 后端日志等级，常见值 INFO/DEBUG/WARNING/ERROR。
 log_level = "INFO"
 
+# database: 当前环境主业务库适配器。provider=mysql 用远端/本地 MySQL；provider=sqlite 主要用于轻量本地验证。
 [runtime.database]
 provider = "mysql"
 
 [runtime.database.mysql]
+# MySQL 连接信息；用户名和密码从 username_env/password_env 指定的环境变量读取。
 host = "10.10.13.107"
 port = 3306
 database = "scene_map"
@@ -37,13 +47,17 @@ username_env = "SCENE_MAP_MYSQL_USER"
 password_env = "SCENE_MAP_MYSQL_PASSWORD"
 
 [runtime.database.sqlite]
+# SQLite 文件路径仅在 runtime.database.provider="sqlite" 时生效。
 path = "local_storage/database/scene_map.db"
 
+# file_storage: 通用文件资产存储适配器。provider=local 写本地目录；provider=oss 写阿里云 OSS。
 [runtime.file_storage]
 provider = "oss"
-max_size = "10M"
+# upload_max_size 会同步生成本地 gateway 的 client_max_body_size。
+upload_max_size = "10M"
 
 [runtime.file_storage.local]
+# local root 为相对项目根目录的对象存储目录，适合本地快速开发。
 root = "local_storage/object-storage"
 
 [runtime.file_storage.oss]
@@ -53,46 +67,55 @@ root = "niimbot-scene-map-platform-fat/dev"
 endpoint = "oss-cn-hangzhou.aliyuncs.com"
 access_key_id_env = "SCENE_MAP_OSS_ACCESS_KEY_ID"
 access_key_secret_env = "SCENE_MAP_OSS_ACCESS_KEY_SECRET"
-connect_timeout_seconds = 5
+connect_timeout = "5S"
 
+# file_asset_cleanup: 清理已解绑且超过保留期的文件资产物理对象。
 [runtime.file_asset_cleanup]
 enabled = true
+# scan_interval: 每轮清理完成后等待多久再扫描。
 scan_interval = "30S"
-unreferenced_retain = "30S"
+# unreferenced_retention: 文件断开业务引用后至少保留多久再允许物理删除。
+unreferenced_retention = "30S"
+# batch_limit: 单轮最多清理文件数，避免对象存储和数据库瞬时压力。
 batch_limit = 100
 
+# datasource: 项目业务数据源连接注册表。当前前端默认使用 default_connection。
 [runtime.datasource]
-default = "ck_local"
+default_connection = "ck_local"
 
 [runtime.dependency_health]
 # enabled: 是否启用运行期外部依赖定时健康检查；启动期集中检查不受该开关影响。
 enabled = true
-# interval_seconds: 实际检查间隔。日志间隔不要求是该值的整数倍，会在下一次检查完成时判断是否达到最小记录间隔。
-interval_seconds = 60
-# initial_delay_seconds: 后端启动完成后，延迟多久开始第一轮运行期定时检查。
-initial_delay_seconds = 5
-# success_log_interval_seconds: 依赖持续健康时，成功日志的最小记录间隔；状态从失败恢复为健康时会立即记录 success。
-success_log_interval_seconds = 1800
-# failure_log_interval_seconds: 依赖持续失败时，失败日志的最小记录间隔；状态从健康变为失败时会立即记录 warning。
-failure_log_interval_seconds = 300
+# check_interval: 实际检查间隔。日志间隔不要求是该值的整数倍，会在下一次检查完成时判断是否达到最小记录间隔。
+check_interval = "1M"
+# initial_delay: 后端启动完成后，延迟多久开始第一轮运行期定时检查。
+initial_delay = "5S"
+# check_timeout: 单个外部依赖健康检查的超时时间，不影响正常业务请求超时。
+check_timeout = "3S"
+# success_log_interval: 依赖持续健康时，成功日志的最小记录间隔；状态从失败恢复为健康时会立即记录 success。
+success_log_interval = "30M"
+# failure_log_interval: 依赖持续失败时，失败日志的最小记录间隔；状态从健康变为失败时会立即记录 warning。
+failure_log_interval = "5M"
 
 [runtime.runtime_instance]
-enabled = true
-heartbeat_interval_seconds = 30
-stale_after_seconds = 90
+# db_log_enabled: 是否把服务运行实例心跳写入数据库。
+db_log_enabled = true
+# heartbeat_interval/stale_after 用于判断服务实例是否仍活跃。
+heartbeat_interval = "30S"
+stale_after = "90S"
 
 [runtime.import_job_item_cleanup]
 # enabled: 是否启用通用导入任务明细暂存数据的后台清理。
 enabled = true
-# interval_seconds: 每轮清理完成后等待的秒数；清理耗时不计入该等待时间。
-interval_seconds = 3600
-# retain_days: 终态导入任务明细保留天数，超过后按整 job 清理 scm_import_job_item。
-retain_days = 7
-# batch_job_limit: 每轮最多清理的导入任务数，避免长事务和大范围锁等待。
-batch_job_limit = 50
-# item_count_threshold: scm_import_job_item 总行数兜底阈值；0 表示关闭该触发条件。
-item_count_threshold = 1000000
+# scan_interval: 每轮清理完成后等待多久再扫描；清理耗时不计入该等待时间，推荐：1H。
+scan_interval = "30S"
+# finished_item_retention: 终态导入任务明细至少保留多久，超过后按整 job 清理 scm_import_job_item。，推荐：7D
+finished_item_retention = "30S"
+# job_batch_limit: 每轮最多清理的导入任务数，避免长事务和大范围锁等待。
+job_batch_limit = 50
 
+# datasource.connections.<code>: 一个可被项目引用的数据源连接。
+# display_name 只用于展示和日志；provider 决定使用哪个数据源适配器；root 通常表示库/项目空间。
 [runtime.datasource.connections.ck_local]
 display_name = "ClickHouse 本地适配层"
 provider = "clickhouse"
@@ -101,36 +124,60 @@ host = "10.100.16.2"
 port = 8123
 username_env = "SCENE_MAP_CLICKHOUSE_USER"
 password_env = "SCENE_MAP_CLICKHOUSE_PASSWORD"
-request_timeout_seconds = 30
+request_timeout = "30S"
 
+# annotation_sampling: 创建标注批次时的抽样上限和候选池比例。
 [runtime.annotation_sampling]
 # max_sample_count: 单次新建标注批次允许抽取的最大样本数。
 max_sample_count = 10000
 # candidate_multiplier: ClickHouse 保存抽样时先拉取 limit_count * candidate_multiplier 条候选，再在候选池内随机。
 candidate_multiplier = 20
 
+# auth: 认证适配器。mock 用于本地模拟；unified 对接统一认证中心。
 [runtime.auth]
 provider = "mock"
 
 [runtime.auth.unified]
+# unified 配置仅在 runtime.auth.provider="unified" 时生效。
 base_url = "https://passport.jc-test.cn"
-timeout_seconds = 5
+timeout = "5S"
 client_id_env = "SCENE_MAP_AUTH_CLIENT_ID"
 client_secret_env = "SCENE_MAP_AUTH_CLIENT_SECRET"
 
+# session: 后端登录会话配置。
 [runtime.session]
-cookie_max_age_seconds = 36000
+cookie_ttl = "10H"
 
 
-# local配置，仅在本地部署时生效
+# local.* 只服务外层 manager，不进入 backend.<format> 或 Nacos。
+# gateway 是本地统一入口模拟：/api 转后端，/ 转前端。
 [local.gateway]
 port = 8080
 container_name = "scene-map-platform-gateway-dev"
 
-[local.container_names]
+# containers: docker 模式下 backend/frontend 的容器名称。
+[local.containers]
 backend = "scene-map-platform-backend-dev"
 frontend = "scene-map-platform-frontend-dev"
 
+# hot_reload: local 热更新模式端口。docker 模式使用容器内部固定端口 backend:8000、frontend:8080。
 [local.hot_reload]
 backend_port = 8000
 frontend_port = 5173
+
+# local.test.* 只服务本地自动化测试，不进入后端运行配置。
+[local.test.auth.unified]
+enabled = true
+
+# accounts.<role>: 真实认证中心契约/端到端测试使用的角色账号环境变量映射。
+[local.test.auth.unified.accounts.general]
+username_env = "SCENE_MAP_AUTH_TEST_GENERAL_USERNAME"
+password_env = "SCENE_MAP_AUTH_TEST_GENERAL_PASSWORD"
+
+[local.test.auth.unified.accounts.operator]
+username_env = "SCENE_MAP_AUTH_TEST_OPERATOR_USERNAME"
+password_env = "SCENE_MAP_AUTH_TEST_OPERATOR_PASSWORD"
+
+[local.test.auth.unified.accounts.admin]
+username_env = "SCENE_MAP_AUTH_TEST_ADMIN_USERNAME"
+password_env = "SCENE_MAP_AUTH_TEST_ADMIN_PASSWORD"

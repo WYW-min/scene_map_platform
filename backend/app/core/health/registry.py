@@ -8,13 +8,13 @@ from app.core.logging import logger
 
 
 class DependencyHealthCheckable(Protocol):
-    def health_check(self) -> DependencyHealthResult:
-        ...
+    def health_check(self, timeout_seconds: float | None = None) -> DependencyHealthResult: ...
 
 
 class DependencyHealthRegistry:
-    def __init__(self) -> None:
+    def __init__(self, *, timeout_seconds: float | None = None) -> None:
         self._items: list[tuple[str, DependencyHealthCheckable, bool]] = []
+        self._timeout_seconds = timeout_seconds
 
     def add(
         self,
@@ -30,7 +30,7 @@ class DependencyHealthRegistry:
         for name, checker, required in self._items:
             started_at = time.perf_counter()
             try:
-                raw_result = checker.health_check()
+                raw_result = self._check_one(checker)
                 result = DependencyHealthResult(
                     name=raw_result.name or name,
                     provider=raw_result.provider,
@@ -54,6 +54,16 @@ class DependencyHealthRegistry:
             results.append(result)
         return results
 
+    def _check_one(self, checker: DependencyHealthCheckable) -> DependencyHealthResult:
+        if self._timeout_seconds is None:
+            return checker.health_check()
+        try:
+            return checker.health_check(timeout_seconds=self._timeout_seconds)
+        except TypeError as exc:
+            if "timeout_seconds" not in str(exc):
+                raise
+            return checker.health_check()
+
     def check_required(self) -> list[DependencyHealthResult]:
         results = self.check_all()
         unhealthy = [item for item in results if item.required and not item.healthy]
@@ -62,13 +72,13 @@ class DependencyHealthRegistry:
             for item in results:
                 log = logger.bind(component="dependency_health", **item.to_log_extra())
                 if item.healthy:
-                    log.info("dependency health check healthy")
+                    log.info("启动期外部依赖健康检查通过")
                 else:
-                    log.error("dependency health check unhealthy")
+                    log.error("启动期外部依赖健康检查未通过")
             names = ", ".join(f"{item.name}({item.provider})" for item in unhealthy)
             logger.bind(
                 component="dependency_health",
                 **summary,
-            ).error("startup dependency health checks failed")
+            ).error("启动期外部依赖健康检查失败")
             raise RuntimeError(f"Required dependency health check failed: {names}")
         return results

@@ -58,8 +58,7 @@ def test_annotation_and_audit_enum_options_match_seed_migration() -> None:
     file_asset_migration = _load_migration("20260609_003_file_asset_active_scope_cleanup.py")
     scene_status_migration = _load_migration("20260610_001_add_scene_category_status.py")
     assert (
-        dict_items["audit_target_type"]
-        - {"scene_category_import", "standard_rule_import"}
+        dict_items["audit_target_type"] - {"scene_category_import", "standard_rule_import"}
         | {"import_job"}
     ) == _option_values(AUDIT_TARGET_TYPE_OPTIONS)
     assert dict_items["audit_module_code"] == _option_values(AUDIT_MODULE_CODE_OPTIONS)

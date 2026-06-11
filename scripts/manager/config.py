@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import shutil
 import time
 import tomllib
@@ -20,6 +21,16 @@ DEFAULT_CONFIG_PATH = ROOT / "config" / "dev.toml"
 BACKEND_CONTAINER_PORT = 8000
 FRONTEND_CONTAINER_PORT = 8080
 BACKEND_CONFIG_FORMATS = {"toml", "json", "yaml"}
+_DURATION_PATTERN = re.compile(r"^(?P<number>[1-9]\d*)(?P<unit>S|M|H|D|W|m|Y)$")
+_DURATION_UNIT_SECONDS = {
+    "S": 1,
+    "M": 60,
+    "H": 60 * 60,
+    "D": 24 * 60 * 60,
+    "W": 7 * 24 * 60 * 60,
+    "m": 30 * 24 * 60 * 60,
+    "Y": 365 * 24 * 60 * 60,
+}
 
 
 @dataclass(frozen=True)
@@ -81,7 +92,7 @@ def local_frontend_port(cfg: dict) -> int:
 
 
 def local_container_name(cfg: dict, target: str) -> str:
-    return str(local_config(cfg)["container_names"][target])
+    return str(local_config(cfg)["containers"][target])
 
 
 def _deep_merge(base: dict, overrides: dict) -> dict:
@@ -104,7 +115,7 @@ def apply_runtime_overrides(cfg: dict, overrides: dict | None = None) -> dict:
 
 EXTERNAL_TEST_RUNTIME_OVERRIDES = {
     "auth": {"provider": "unified"},
-    "datasource": {"default": "ck_local"},
+    "datasource": {"default_connection": "ck_local"},
 }
 
 
@@ -131,14 +142,84 @@ def _local_secret_env() -> dict[str, str]:
         key, value = line.split("=", 1)
         key = key.strip()
         value = value.strip()
-        if (
-            (value.startswith('"') and value.endswith('"'))
-            or (value.startswith("'") and value.endswith("'"))
+        if (value.startswith('"') and value.endswith('"')) or (
+            value.startswith("'") and value.endswith("'")
         ):
             value = value[1:-1]
         if key:
             values[key] = value
     return values
+
+
+def local_secret_env() -> dict[str, str]:
+    return _local_secret_env()
+
+
+def _local_test_role_env_name(role_code: str, suffix: str) -> str:
+    normalized_role = re.sub(r"[^A-Za-z0-9]+", "_", role_code).strip("_").upper()
+    if not normalized_role:
+        raise SystemExit("local.test.auth account role code must not be empty")
+    return f"SCENE_MAP_AUTH_TEST_{normalized_role}_{suffix}"
+
+
+def _local_test_auth_account_sources(
+    cfg: dict,
+    *,
+    provider: str = "unified",
+) -> dict[str, str]:
+    local = local_config(cfg)
+    provider_config = local.get("test", {}).get("auth", {}).get(provider, {})
+    if not isinstance(provider_config, dict):
+        raise SystemExit(f"local.test.auth.{provider} must be a table")
+    if not provider_config.get("enabled", False):
+        return {}
+    accounts = provider_config.get("accounts", {})
+    if not isinstance(accounts, dict):
+        raise SystemExit(f"local.test.auth.{provider}.accounts must be a table")
+
+    sources: dict[str, str] = {}
+    for role_code, raw_account in accounts.items():
+        if not isinstance(raw_account, dict):
+            raise SystemExit(f"local.test.auth.{provider}.accounts.{role_code} must be a table")
+        for key, suffix in (("username_env", "USERNAME"), ("password_env", "PASSWORD")):
+            source_name = str(raw_account.get(key) or "").strip()
+            if not source_name:
+                raise SystemExit(
+                    f"local.test.auth.{provider}.accounts.{role_code}.{key} must not be empty"
+                )
+            sources[_local_test_role_env_name(str(role_code), suffix)] = source_name
+    return sources
+
+
+def local_test_auth_account_env(
+    cfg: dict,
+    *,
+    provider: str = "unified",
+) -> dict[str, str]:
+    local_values = _local_secret_env()
+    result: dict[str, str] = {}
+    for target_name, source_name in _local_test_auth_account_sources(
+        cfg,
+        provider=provider,
+    ).items():
+        value = _secret_source_value(target_name, source_name, local_values)
+        if value:
+            result[target_name] = value
+    return result
+
+
+def _duration_seconds(value: object, *, field_name: str) -> int:
+    if isinstance(value, bool):
+        raise ValueError(f"{field_name} 格式不正确：{value}")
+    if isinstance(value, int | float):
+        if value <= 0:
+            raise ValueError(f"{field_name} 必须大于 0")
+        return int(value)
+    raw = str(value or "").strip()
+    matched = _DURATION_PATTERN.match(raw)
+    if matched is None:
+        raise ValueError(f"{field_name} 格式不正确：{value}，请使用 30S、10M、1H、7D、2W、1m 或 1Y")
+    return int(matched.group("number")) * _DURATION_UNIT_SECONDS[matched.group("unit")]
 
 
 def _secret_value(name: str, local_values: dict[str, str]) -> str:
@@ -213,13 +294,6 @@ def _secret_map(cfg: dict) -> dict[str, str]:
         "SCENE_MAP_OSS_ACCESS_KEY_SECRET": file_storage_oss.get("access_key_secret_env"),
         "SCENE_MAP_AUTH_CLIENT_ID": unified_auth.get("client_id_env"),
         "SCENE_MAP_AUTH_CLIENT_SECRET": unified_auth.get("client_secret_env"),
-        "SCENE_MAP_AUTH_TEST_REDIRECT_URI": "SCENE_MAP_AUTH_TEST_REDIRECT_URI",
-        "SCENE_MAP_AUTH_TEST_GENERAL_USERNAME": "SCENE_MAP_AUTH_TEST_GENERAL_USERNAME",
-        "SCENE_MAP_AUTH_TEST_GENERAL_PASSWORD": "SCENE_MAP_AUTH_TEST_GENERAL_PASSWORD",
-        "SCENE_MAP_AUTH_TEST_OPERATOR_USERNAME": "SCENE_MAP_AUTH_TEST_OPERATOR_USERNAME",
-        "SCENE_MAP_AUTH_TEST_OPERATOR_PASSWORD": "SCENE_MAP_AUTH_TEST_OPERATOR_PASSWORD",
-        "SCENE_MAP_AUTH_TEST_ADMIN_USERNAME": "SCENE_MAP_AUTH_TEST_ADMIN_USERNAME",
-        "SCENE_MAP_AUTH_TEST_ADMIN_PASSWORD": "SCENE_MAP_AUTH_TEST_ADMIN_PASSWORD",
     }
     for connection in datasource.get("connections", {}).values():
         if not isinstance(connection, dict):
@@ -249,9 +323,7 @@ def backend_config_format(cfg: dict) -> str:
     config_format = str(backend.get("format", "toml")).strip().lower()
     if config_format not in BACKEND_CONFIG_FORMATS:
         supported = ", ".join(sorted(BACKEND_CONFIG_FORMATS))
-        raise SystemExit(
-            f"Unknown config.backend.format: {config_format}. Available: {supported}"
-        )
+        raise SystemExit(f"Unknown config.backend.format: {config_format}. Available: {supported}")
     return config_format
 
 
@@ -267,7 +339,8 @@ def _nacos_bootstrap_lines(cfg: dict) -> list[str]:
         f"NACOS_NAMESPACE={nacos.get('namespace', '')}",
         f"NACOS_GROUP={nacos.get('group', 'DEFAULT_GROUP')}",
         f"NACOS_DATA_ID={nacos.get('data_id', 'backend')}",
-        f"NACOS_TIMEOUT_SECONDS={nacos.get('timeout_seconds', 5)}",
+        "NACOS_TIMEOUT_SECONDS="
+        f"{_duration_seconds(nacos.get('timeout', '5S'), field_name='config.nacos.timeout')}",
     ]
     secret_sources = [
         ("NACOS_USERNAME", nacos.get("username_env")),
@@ -286,12 +359,12 @@ def _datasource_payload(datasource: dict, secrets: dict[str, str]) -> dict:
     connections = datasource.get("connections", {})
     if not isinstance(connections, dict) or not connections:
         raise SystemExit("runtime.datasource.connections must not be empty")
-    default_connection = str(datasource.get("default") or "").strip()
+    default_connection = str(datasource.get("default_connection") or "").strip()
     if not default_connection:
-        raise SystemExit("runtime.datasource.default must not be empty")
+        raise SystemExit("runtime.datasource.default_connection must not be empty")
     if default_connection not in connections:
         raise SystemExit(
-            f"runtime.datasource.default is not registered: {default_connection}"
+            f"runtime.datasource.default_connection is not registered: {default_connection}"
         )
 
     rendered_connections: dict[str, dict] = {}
@@ -310,7 +383,7 @@ def _datasource_payload(datasource: dict, secrets: dict[str, str]) -> dict:
         rendered_connections[str(connection_code)] = connection
 
     return {
-        "default": default_connection,
+        "default_connection": default_connection,
         "connections": rendered_connections,
     }
 
@@ -356,7 +429,7 @@ def _backend_config_payload(
         },
         "file_storage": {
             "provider": file_storage.get("provider", "local"),
-            "max_size": file_storage.get("max_size", "10M"),
+            "upload_max_size": file_storage.get("upload_max_size", "10M"),
             "local": {
                 "root": file_storage_local.get("root", "local_storage/object-storage"),
             },
@@ -365,44 +438,34 @@ def _backend_config_payload(
                 "endpoint": file_storage_oss.get("endpoint", ""),
                 "access_key_id": secrets.get("SCENE_MAP_OSS_ACCESS_KEY_ID", ""),
                 "access_key_secret": secrets.get("SCENE_MAP_OSS_ACCESS_KEY_SECRET", ""),
-                "connect_timeout_seconds": float(
-                    file_storage_oss.get("connect_timeout_seconds", 5)
-                ),
+                "connect_timeout": file_storage_oss.get("connect_timeout", "5S"),
             },
         },
         "file_asset_cleanup": {
             "enabled": file_asset_cleanup.get("enabled", True),
             "scan_interval": file_asset_cleanup.get("scan_interval", "1H"),
-            "unreferenced_retain": file_asset_cleanup.get("unreferenced_retain", "1W"),
+            "unreferenced_retention": file_asset_cleanup.get("unreferenced_retention", "1W"),
             "batch_limit": int(file_asset_cleanup.get("batch_limit", 100)),
         },
         "datasource": _datasource_payload(datasource, secrets),
         "dependency_health": {
             "enabled": dependency_health.get("enabled", True),
-            "interval_seconds": int(dependency_health.get("interval_seconds", 60)),
-            "initial_delay_seconds": int(dependency_health.get("initial_delay_seconds", 5)),
-            "success_log_interval_seconds": int(
-                dependency_health.get("success_log_interval_seconds", 1800)
-            ),
-            "failure_log_interval_seconds": int(
-                dependency_health.get("failure_log_interval_seconds", 300)
-            ),
+            "check_interval": dependency_health.get("check_interval", "1M"),
+            "initial_delay": dependency_health.get("initial_delay", "5S"),
+            "check_timeout": dependency_health.get("check_timeout", "3S"),
+            "success_log_interval": dependency_health.get("success_log_interval", "30M"),
+            "failure_log_interval": dependency_health.get("failure_log_interval", "5M"),
         },
         "runtime_instance": {
-            "record_enabled": runtime_instance.get("enabled", False),
-            "heartbeat_interval_seconds": int(
-                runtime_instance.get("heartbeat_interval_seconds", 30)
-            ),
-            "stale_after_seconds": int(runtime_instance.get("stale_after_seconds", 90)),
+            "db_log_enabled": runtime_instance.get("db_log_enabled", False),
+            "heartbeat_interval": runtime_instance.get("heartbeat_interval", "30S"),
+            "stale_after": runtime_instance.get("stale_after", "90S"),
         },
         "import_job_item_cleanup": {
             "enabled": import_job_item_cleanup.get("enabled", True),
-            "interval_seconds": int(import_job_item_cleanup.get("interval_seconds", 3600)),
-            "retain_days": int(import_job_item_cleanup.get("retain_days", 7)),
-            "batch_job_limit": int(import_job_item_cleanup.get("batch_job_limit", 50)),
-            "item_count_threshold": int(
-                import_job_item_cleanup.get("item_count_threshold", 1_000_000)
-            ),
+            "scan_interval": import_job_item_cleanup.get("scan_interval", "1H"),
+            "finished_item_retention": import_job_item_cleanup.get("finished_item_retention", "7D"),
+            "job_batch_limit": int(import_job_item_cleanup.get("job_batch_limit", 50)),
         },
         "annotation_sampling": {
             "max_sample_count": int(annotation_sampling.get("max_sample_count", 10000)),
@@ -412,22 +475,13 @@ def _backend_config_payload(
             "provider": auth["provider"],
             "unified": {
                 "base_url": unified_auth.get("base_url", "https://passport.jc-test.cn"),
-                "http_timeout_seconds": float(unified_auth.get("timeout_seconds", 5)),
+                "timeout": unified_auth.get("timeout", "5S"),
                 "client_id": secrets.get("SCENE_MAP_AUTH_CLIENT_ID", ""),
                 "client_secret": secrets.get("SCENE_MAP_AUTH_CLIENT_SECRET", ""),
-                "test": {
-                    "redirect_uri": secrets.get("SCENE_MAP_AUTH_TEST_REDIRECT_URI", ""),
-                    "general_username": secrets.get("SCENE_MAP_AUTH_TEST_GENERAL_USERNAME", ""),
-                    "general_password": secrets.get("SCENE_MAP_AUTH_TEST_GENERAL_PASSWORD", ""),
-                    "operator_username": secrets.get("SCENE_MAP_AUTH_TEST_OPERATOR_USERNAME", ""),
-                    "operator_password": secrets.get("SCENE_MAP_AUTH_TEST_OPERATOR_PASSWORD", ""),
-                    "admin_username": secrets.get("SCENE_MAP_AUTH_TEST_ADMIN_USERNAME", ""),
-                    "admin_password": secrets.get("SCENE_MAP_AUTH_TEST_ADMIN_PASSWORD", ""),
-                },
             },
         },
         "session": {
-            "cookie_max_age_seconds": int(session.get("cookie_max_age_seconds", 36000)),
+            "cookie_ttl": session.get("cookie_ttl", "10H"),
         },
     }
 
@@ -476,7 +530,10 @@ def _render_backend_toml(payload: dict) -> str:
         "",
         "[file_storage]",
         _toml_line("provider", payload["file_storage"]["provider"]),
-        _toml_line("max_size", payload["file_storage"].get("max_size", "10M")),
+        _toml_line(
+            "upload_max_size",
+            payload["file_storage"].get("upload_max_size", "10M"),
+        ),
         "",
         "[file_storage.local]",
         _toml_line("root", payload["file_storage"]["local"]["root"]),
@@ -490,53 +547,53 @@ def _render_backend_toml(payload: dict) -> str:
             payload["file_storage"]["oss"]["access_key_secret"],
         ),
         _toml_line(
-            "connect_timeout_seconds",
-            payload["file_storage"]["oss"]["connect_timeout_seconds"],
+            "connect_timeout",
+            payload["file_storage"]["oss"]["connect_timeout"],
         ),
         "",
         "[file_asset_cleanup]",
         _toml_line("enabled", payload["file_asset_cleanup"]["enabled"]),
         _toml_line("scan_interval", payload["file_asset_cleanup"]["scan_interval"]),
         _toml_line(
-            "unreferenced_retain",
-            payload["file_asset_cleanup"]["unreferenced_retain"],
+            "unreferenced_retention",
+            payload["file_asset_cleanup"]["unreferenced_retention"],
         ),
         _toml_line("batch_limit", payload["file_asset_cleanup"]["batch_limit"]),
         "",
         "[datasource]",
-        _toml_line("default", payload["datasource"]["default"]),
+        _toml_line("default_connection", payload["datasource"]["default_connection"]),
         "",
         *_datasource_toml_lines(payload["datasource"]),
         "[dependency_health]",
         _toml_line("enabled", payload["dependency_health"]["enabled"]),
-        _toml_line("interval_seconds", payload["dependency_health"]["interval_seconds"]),
-        _toml_line("initial_delay_seconds", payload["dependency_health"]["initial_delay_seconds"]),
+        _toml_line("check_interval", payload["dependency_health"]["check_interval"]),
+        _toml_line("initial_delay", payload["dependency_health"]["initial_delay"]),
+        _toml_line("check_timeout", payload["dependency_health"]["check_timeout"]),
         _toml_line(
-            "success_log_interval_seconds",
-            payload["dependency_health"]["success_log_interval_seconds"],
+            "success_log_interval",
+            payload["dependency_health"]["success_log_interval"],
         ),
         _toml_line(
-            "failure_log_interval_seconds",
-            payload["dependency_health"]["failure_log_interval_seconds"],
+            "failure_log_interval",
+            payload["dependency_health"]["failure_log_interval"],
         ),
         "",
         "[runtime_instance]",
-        _toml_line("record_enabled", payload["runtime_instance"]["record_enabled"]),
-        _toml_line(
-            "heartbeat_interval_seconds",
-            payload["runtime_instance"]["heartbeat_interval_seconds"],
-        ),
-        _toml_line("stale_after_seconds", payload["runtime_instance"]["stale_after_seconds"]),
+        _toml_line("db_log_enabled", payload["runtime_instance"]["db_log_enabled"]),
+        _toml_line("heartbeat_interval", payload["runtime_instance"]["heartbeat_interval"]),
+        _toml_line("stale_after", payload["runtime_instance"]["stale_after"]),
         "",
         "[import_job_item_cleanup]",
         _toml_line("enabled", payload["import_job_item_cleanup"]["enabled"]),
-        _toml_line("interval_seconds", payload["import_job_item_cleanup"]["interval_seconds"]),
-        _toml_line("retain_days", payload["import_job_item_cleanup"]["retain_days"]),
-        _toml_line("batch_job_limit", payload["import_job_item_cleanup"]["batch_job_limit"]),
         _toml_line(
-            "item_count_threshold",
-            payload["import_job_item_cleanup"]["item_count_threshold"],
+            "scan_interval",
+            payload["import_job_item_cleanup"]["scan_interval"],
         ),
+        _toml_line(
+            "finished_item_retention",
+            payload["import_job_item_cleanup"]["finished_item_retention"],
+        ),
+        _toml_line("job_batch_limit", payload["import_job_item_cleanup"]["job_batch_limit"]),
         "",
         "[annotation_sampling]",
         _toml_line("max_sample_count", payload["annotation_sampling"]["max_sample_count"]),
@@ -547,24 +604,12 @@ def _render_backend_toml(payload: dict) -> str:
         "",
         "[auth.unified]",
         _toml_line("base_url", payload["auth"]["unified"]["base_url"]),
-        _toml_line(
-            "http_timeout_seconds",
-            payload["auth"]["unified"]["http_timeout_seconds"],
-        ),
+        _toml_line("timeout", payload["auth"]["unified"]["timeout"]),
         _toml_line("client_id", payload["auth"]["unified"]["client_id"]),
         _toml_line("client_secret", payload["auth"]["unified"]["client_secret"]),
         "",
-        "[auth.unified.test]",
-        _toml_line("redirect_uri", payload["auth"]["unified"]["test"]["redirect_uri"]),
-        _toml_line("general_username", payload["auth"]["unified"]["test"]["general_username"]),
-        _toml_line("general_password", payload["auth"]["unified"]["test"]["general_password"]),
-        _toml_line("operator_username", payload["auth"]["unified"]["test"]["operator_username"]),
-        _toml_line("operator_password", payload["auth"]["unified"]["test"]["operator_password"]),
-        _toml_line("admin_username", payload["auth"]["unified"]["test"]["admin_username"]),
-        _toml_line("admin_password", payload["auth"]["unified"]["test"]["admin_password"]),
-        "",
         "[session]",
-        _toml_line("cookie_max_age_seconds", payload["session"]["cookie_max_age_seconds"]),
+        _toml_line("cookie_ttl", payload["session"]["cookie_ttl"]),
         "",
     ]
     return "\n".join(lines)
@@ -781,11 +826,13 @@ def render_env(
     backend_config = _render_backend_config(backend_config_payload, config_format)
 
     frontend_lines: list[str] = []
+    gateway_client_max_body_size = _nginx_client_max_body_size(
+        runtime.get("file_storage", {}).get("upload_max_size", "10M")
+    )
 
     docker_lines = [
         f"GATEWAY_PORT={gateway_port}",
-        "GATEWAY_CLIENT_MAX_BODY_SIZE="
-        f"{_nginx_client_max_body_size(runtime.get('file_storage', {}).get('max_size', '10M'))}",
+        f"GATEWAY_CLIENT_MAX_BODY_SIZE={gateway_client_max_body_size}",
         f"GATEWAY_CONTAINER_NAME={local['gateway']['container_name']}",
         f"BACKEND_CONTAINER_NAME={local_container_name(cfg, 'backend')}",
         f"FRONTEND_CONTAINER_NAME={local_container_name(cfg, 'frontend')}",

@@ -70,7 +70,9 @@ def cleanup_projects(prefix: str = "自测项目-") -> None:
         project_ids = list(
             db.scalars(select(Project.id).where(Project.project_name.like(f"{prefix}%"))).all()
         )
-        db.execute(delete(AuditOperationLog).where(AuditOperationLog.target_name.like(f"{prefix}%")))
+        db.execute(
+            delete(AuditOperationLog).where(AuditOperationLog.target_name.like(f"{prefix}%"))
+        )
         if project_ids:
             batch_ids = list(
                 db.scalars(
@@ -79,18 +81,14 @@ def cleanup_projects(prefix: str = "自测项目-") -> None:
             )
             if batch_ids:
                 db.execute(
-                    delete(AnnotationTaskResult).where(
-                        AnnotationTaskResult.batch_id.in_(batch_ids)
-                    )
+                    delete(AnnotationTaskResult).where(AnnotationTaskResult.batch_id.in_(batch_ids))
                 )
                 db.execute(
                     delete(AnnotationTaskAssignment).where(
                         AnnotationTaskAssignment.batch_id.in_(batch_ids)
                     )
                 )
-                db.execute(
-                    delete(AnnotationTask).where(AnnotationTask.batch_id.in_(batch_ids))
-                )
+                db.execute(delete(AnnotationTask).where(AnnotationTask.batch_id.in_(batch_ids)))
                 db.execute(
                     delete(AnnotationBatchCondition).where(
                         AnnotationBatchCondition.batch_id.in_(batch_ids)
@@ -98,7 +96,11 @@ def cleanup_projects(prefix: str = "自测项目-") -> None:
                 )
                 db.execute(delete(AnnotationBatch).where(AnnotationBatch.id.in_(batch_ids)))
             primary_ids = list(
-                db.scalars(select(SceneCategoryPrimary.id).where(SceneCategoryPrimary.project_id.in_(project_ids))).all()
+                db.scalars(
+                    select(SceneCategoryPrimary.id).where(
+                        SceneCategoryPrimary.project_id.in_(project_ids)
+                    )
+                ).all()
             )
             secondary_ids = []
             if primary_ids:
@@ -121,7 +123,9 @@ def cleanup_projects(prefix: str = "自测项目-") -> None:
                         SceneCategorySecondary.primary_category_id.in_(primary_ids)
                     )
                 )
-                db.execute(delete(SceneCategoryPrimary).where(SceneCategoryPrimary.id.in_(primary_ids)))
+                db.execute(
+                    delete(SceneCategoryPrimary).where(SceneCategoryPrimary.id.in_(primary_ids))
+                )
             db.execute(
                 delete(DataSourceFieldSnapshot).where(
                     DataSourceFieldSnapshot.project_id.in_(project_ids)
@@ -255,7 +259,9 @@ def test_project_create_detail_list_and_duplicate_guard() -> None:
     assert created["project_name"] == project_name
     assert created["status"] == "enabled"
     assert created["data_display_config"]["positive_result_codes"] == ["pass"]
-    assert created["data_display_config"]["coverage_conditions"][0]["source_field_name"] == "device_id"
+    assert (
+        created["data_display_config"]["coverage_conditions"][0]["source_field_name"] == "device_id"
+    )
     assert created["data_source"]["source_identifier"] == "ODS_print_records"
     assert len(created["display_fields"]) == 2
     assert created["annotation_items"][0]["item_alias"] == "行业预测结果"
@@ -304,7 +310,10 @@ def test_project_create_detail_list_and_duplicate_guard() -> None:
     assert detail_resp.json()["data"]["project_code"] == created["project_code"]
     assert detail_resp.json()["data"]["owner_id"] == "mock-user-operator"
     assert detail_resp.json()["data"]["owner_name"] == "运营人员用户"
-    assert detail_resp.json()["data"]["data_display_config"]["coverage_conditions"][0]["field_label"] == "设备 ID"
+    assert (
+        detail_resp.json()["data"]["data_display_config"]["coverage_conditions"][0]["field_label"]
+        == "设备 ID"
+    )
     assert detail_resp.json()["data"]["created_by_id"] == "mock-user-admin"
     assert detail_resp.json()["data"]["created_by"] == "管理员用户"
 
@@ -352,9 +361,7 @@ def test_project_source_fields_fallback_to_snapshot() -> None:
     created = client.post("/api/v1/projects", json=make_payload(project_name)).json()["data"]
 
     with SessionLocal() as db:
-        data_source = db.scalar(
-            select(DataSource).where(DataSource.project_id == created["id"])
-        )
+        data_source = db.scalar(select(DataSource).where(DataSource.project_id == created["id"]))
         assert data_source is not None
         snapshots = list(
             db.scalars(
@@ -600,7 +607,9 @@ def test_project_datasource_field_mock_and_validation() -> None:
 
     sources_resp = client.get("/api/v1/projects/data-sources")
     assert sources_resp.status_code == 200
-    assert any(item["source_identifier"] == "ODS_print_records" for item in sources_resp.json()["data"])
+    assert any(
+        item["source_identifier"] == "ODS_print_records" for item in sources_resp.json()["data"]
+    )
 
     fields_resp = client.get(
         "/api/v1/projects/data-source-fields",
@@ -624,7 +633,9 @@ def test_project_datasource_field_mock_and_validation() -> None:
     assert invalid_owner_resp.json()["code"] == "INVALID_PARAM"
 
     invalid_display_payload = make_payload(f"自测项目-{uuid4().hex[:8]}")
-    invalid_display_payload["data_display_config"]["coverage_conditions"][0]["source_field_name"] = "pred_industry"
+    invalid_display_payload["data_display_config"]["coverage_conditions"][0][
+        "source_field_name"
+    ] = "pred_industry"
     invalid_display_resp = client.post("/api/v1/projects", json=invalid_display_payload)
     assert invalid_display_resp.status_code == 400
     assert invalid_display_resp.json()["code"] == "INVALID_PARAM"

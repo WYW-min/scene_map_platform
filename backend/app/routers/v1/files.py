@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from time import perf_counter
+
 from fastapi import APIRouter, Depends, Request, Response
 from sqlalchemy.orm import Session
 from starlette.datastructures import UploadFile
@@ -25,6 +27,7 @@ async def upload_scene_image(
     ),
     db: Session = Depends(get_db),
 ) -> dict:
+    started_at = perf_counter()
     actor = actor_from_session(snapshot)
     log_extra = _file_upload_log_extra(request, actor, action="upload_scene_image")
     filename = ""
@@ -40,7 +43,8 @@ async def upload_scene_image(
                 failure_stage="backend_validation",
                 error_code="INVALID_PARAM",
                 message="请上传场景图片",
-            ).warning("file upload action failed")
+                duration_ms=_duration_ms(started_at),
+            ).warning("场景图片上传失败：请求中缺少文件")
             raise SceneMapError("INVALID_PARAM", "请上传场景图片")
         filename = file.filename or ""
         content_type = file.content_type or ""
@@ -60,7 +64,8 @@ async def upload_scene_image(
             file_size_bytes=file_size_bytes,
             file_code=item.file_code,
             storage_url=item.url,
-        ).info("file upload action completed")
+            duration_ms=_duration_ms(started_at),
+        ).info("场景图片上传完成")
         return api_response(item.model_dump())
     except SceneMapError as exc:
         if exc.code != "INVALID_PARAM" or filename:
@@ -73,7 +78,8 @@ async def upload_scene_image(
                 file_size_bytes=file_size_bytes,
                 error_code=exc.code,
                 message=exc.message,
-            ).warning("file upload action failed")
+                duration_ms=_duration_ms(started_at),
+            ).warning("场景图片上传业务校验失败")
         raise
     except Exception as exc:
         logger.bind(
@@ -84,7 +90,8 @@ async def upload_scene_image(
             content_type=content_type,
             file_size_bytes=file_size_bytes,
             exception_type=type(exc).__name__,
-        ).exception("file upload action failed")
+            duration_ms=_duration_ms(started_at),
+        ).exception("场景图片上传系统异常")
         raise
 
 
@@ -96,6 +103,7 @@ def report_upload_failure(
         require_any_api_permission(["api.scene.create", "api.scene.update"])
     ),
 ) -> dict:
+    started_at = perf_counter()
     actor = actor_from_session(snapshot)
     logger.bind(
         **_file_upload_log_extra(request, actor, action=payload.action or "upload_unknown"),
@@ -107,7 +115,8 @@ def report_upload_failure(
         filename=payload.filename,
         content_type=payload.content_type,
         file_size_bytes=payload.file_size_bytes,
-    ).warning("file upload rejected before backend")
+        duration_ms=_duration_ms(started_at),
+    ).warning("文件上传在进入后端前被拒绝")
     return api_response({"recorded": True})
 
 
@@ -120,6 +129,7 @@ def discard_temporary_file(
     ),
     db: Session = Depends(get_db),
 ) -> dict:
+    started_at = perf_counter()
     actor = actor_from_session(snapshot)
     discarded = FileAssetService(db).discard_temporary(file_code, actor=actor)
     logger.bind(
@@ -127,7 +137,8 @@ def discard_temporary_file(
         result="success",
         file_code=file_code,
         discarded=discarded,
-    ).info("file temporary asset discard completed")
+        duration_ms=_duration_ms(started_at),
+    ).info("临时文件资产废弃完成")
     return api_response({"discarded": discarded})
 
 
@@ -158,3 +169,7 @@ def _file_upload_log_extra(request: Request, actor, *, action: str) -> dict:
         "path": request.url.path,
         "content_length": request.headers.get("content-length", ""),
     }
+
+
+def _duration_ms(started_at: float) -> float:
+    return round((perf_counter() - started_at) * 1000, 2)

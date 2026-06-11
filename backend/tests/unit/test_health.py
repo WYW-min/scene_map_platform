@@ -67,7 +67,7 @@ def test_settings_reads_dependency_health_section() -> None:
     values = _settings_input_from_provider_config(
         {
             "datasource": {
-                "default": "static_local",
+                "default_connection": "static_local",
                 "connections": {
                     "static_local": {
                         "display_name": "本地静态数据源",
@@ -79,34 +79,34 @@ def test_settings_reads_dependency_health_section() -> None:
             "auth": {"provider": "mock"},
             "dependency_health": {
                 "enabled": False,
-                "interval_seconds": 11,
-                "initial_delay_seconds": 2,
-                "success_log_interval_seconds": 22,
-                "failure_log_interval_seconds": 33,
+                "check_interval": "11S",
+                "initial_delay": "2S",
+                "check_timeout": "3S",
+                "success_log_interval": "22S",
+                "failure_log_interval": "33S",
             },
             "import_job_item_cleanup": {
                 "enabled": False,
-                "interval_seconds": 12,
-                "retain_days": 3,
-                "batch_job_limit": 4,
-                "item_count_threshold": 500,
+                "scan_interval": "12S",
+                "finished_item_retention": "3D",
+                "job_batch_limit": 4,
             },
             "file_asset_cleanup": {
                 "enabled": False,
                 "scan_interval": "2H",
-                "unreferenced_retain": "2W",
+                "unreferenced_retention": "2W",
                 "batch_limit": 12,
             },
             "file_storage": {
                 "provider": "oss",
-                "max_size": "20M",
+                "upload_max_size": "20M",
                 "local": {"root": "local_storage/object-storage-test"},
                 "oss": {
                     "root": "scene-map-nonprod/fat",
                     "endpoint": "oss-cn-test.aliyuncs.com",
                     "access_key_id": "ak",
                     "access_key_secret": "sk",
-                    "connect_timeout_seconds": 7,
+                    "connect_timeout": "7S",
                 },
             },
         }
@@ -117,16 +117,16 @@ def test_settings_reads_dependency_health_section() -> None:
     assert settings.dependency_health_check_enabled is False
     assert settings.dependency_health_check_interval_seconds == 11
     assert settings.dependency_health_check_initial_delay_seconds == 2
+    assert settings.dependency_health_check_timeout_seconds == 3
     assert settings.dependency_health_success_log_interval_seconds == 22
     assert settings.dependency_health_failure_log_interval_seconds == 33
     assert settings.import_job_item_cleanup_enabled is False
-    assert settings.import_job_item_cleanup_interval_seconds == 12
-    assert settings.import_job_item_cleanup_retain_days == 3
-    assert settings.import_job_item_cleanup_batch_job_limit == 4
-    assert settings.import_job_item_cleanup_item_count_threshold == 500
+    assert settings.import_job_item_cleanup_scan_interval == "12S"
+    assert settings.import_job_item_cleanup_finished_item_retention == "3D"
+    assert settings.import_job_item_cleanup_job_batch_limit == 4
     assert settings.file_asset_cleanup_enabled is False
     assert settings.file_asset_cleanup_scan_interval == "2H"
-    assert settings.file_asset_cleanup_unreferenced_retain == "2W"
+    assert settings.file_asset_cleanup_unreferenced_retention == "2W"
     assert settings.file_asset_cleanup_batch_limit == 12
     assert settings.database_provider == "mysql"
     assert settings.sqlite_database_path == "local_storage/database/scene_map.db"
@@ -163,6 +163,32 @@ def test_periodic_dependency_health_uses_dependency_registry(monkeypatch) -> Non
     results = asyncio.run(dependency_health_task.run_dependency_health_check_once())
 
     assert [item.name for item in results] == ["database"]
+
+
+def test_dependency_health_registry_passes_check_timeout() -> None:
+    class TimeoutAwareChecker:
+        provider_name = "fake"
+
+        def __init__(self) -> None:
+            self.timeout_seconds: float | None = None
+
+        def health_check(self, timeout_seconds: float | None = None) -> DependencyHealthResult:
+            self.timeout_seconds = timeout_seconds
+            return DependencyHealthResult(
+                name="fake",
+                provider=self.provider_name,
+                status="healthy",
+                latency_ms=1.0,
+            )
+
+    checker = TimeoutAwareChecker()
+    registry = DependencyHealthRegistry(timeout_seconds=2.5)
+    registry.add("fake", checker)
+
+    results = registry.check_all()
+
+    assert results[0].healthy is True
+    assert checker.timeout_seconds == 2.5
 
 
 def test_dependency_registry_skips_local_mock_providers(monkeypatch) -> None:

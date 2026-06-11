@@ -13,7 +13,11 @@ from app.schemas.import_jobs import ImportJobValidateResult
 from app.schemas.scene_categories import SceneCategoryImportRow
 from app.schemas.standard_rules import StandardRuleImportRow
 from app.services.import_job.details import job_detail
-from app.services.import_job.types import IMPORT_TYPE_BUTTONS, PreparedImportRows, ValidationProgressCallback
+from app.services.import_job.types import (
+    IMPORT_TYPE_BUTTONS,
+    PreparedImportRows,
+    ValidationProgressCallback,
+)
 from app.services.project import ProjectActor
 from app.services.scene_category import SceneCategoryService
 from app.services.standard_rule import StandardRuleService
@@ -64,7 +68,9 @@ def prepare_file(
                 warnings=[],
                 total_rows=raw_row_count,
             )
-            return PreparedImportRows(result=result, rows=rows, source_row_numbers=source_row_numbers(rows))
+            return PreparedImportRows(
+                result=result, rows=rows, source_row_numbers=source_row_numbers(rows)
+            )
         result, prepared_rows = service.prepare_import_rows(
             rows,
             project_id=project_id,
@@ -82,7 +88,9 @@ def prepare_file(
         )
 
     service = StandardRuleService(db)
-    rows, parse_errors, raw_row_count = service.parse_import_file(content=content, filename=filename)
+    rows, parse_errors, raw_row_count = service.parse_import_file(
+        content=content, filename=filename
+    )
     notify_validation_progress(validation_progress_callback, raw_row_count, 0)
     if parse_errors and not rows:
         result = service._import_service()._import_result(
@@ -92,7 +100,9 @@ def prepare_file(
             warnings=[],
             total_rows=raw_row_count,
         )
-        return PreparedImportRows(result=result, rows=rows, source_row_numbers=source_row_numbers(rows))
+        return PreparedImportRows(
+            result=result, rows=rows, source_row_numbers=source_row_numbers(rows)
+        )
     result, prepared_rows = service.prepare_import_rows(
         rows,
         project_id=project_id,
@@ -241,7 +251,9 @@ def row_payload(row: SceneCategoryImportRow | StandardRuleImportRow) -> dict[str
     return row.model_dump()
 
 
-def source_row_numbers(rows: list[SceneCategoryImportRow] | list[StandardRuleImportRow]) -> list[int]:
+def source_row_numbers(
+    rows: list[SceneCategoryImportRow] | list[StandardRuleImportRow],
+) -> list[int]:
     return [int(getattr(row, "source_row_number", 0) or 0) for row in rows]
 
 

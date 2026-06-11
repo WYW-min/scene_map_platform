@@ -62,7 +62,7 @@ const columns = [
   { title: '三级分类', dataIndex: 'level_3_name', key: 'level_3_name', width: 140 },
   { title: '三级分类定义', dataIndex: 'level_3_definition', key: 'level_3_definition', width: 240 },
   { title: '场景关键词', key: 'keywords', width: 190 },
-  { title: '状态', dataIndex: 'status_label', key: 'status', width: 100 },
+  { title: '状态', dataIndex: 'status_label', key: 'status', width: 100, className: 'scene-status-column' },
   { title: '备注', dataIndex: 'remark', key: 'remark', width: 240 },
   { title: '场景创建人', dataIndex: 'created_by', key: 'created_by', width: 120 },
   { title: '创建时间', dataIndex: 'created_at', key: 'created_at', width: 120 },

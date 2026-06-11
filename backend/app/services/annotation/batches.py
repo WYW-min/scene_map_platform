@@ -163,9 +163,8 @@ class AnnotationBatchService:
         normalized_scope = (scope or "all").strip().lower()
         if normalized_scope not in {"all", "mine"}:
             raise SceneMapError("INVALID_PARAM", "批次范围不在可选范围内")
-        stmt = (
-            select(AnnotationBatch)
-            .where(AnnotationBatch.project_id == project_id, AnnotationBatch.is_deleted.is_(False))
+        stmt = select(AnnotationBatch).where(
+            AnnotationBatch.project_id == project_id, AnnotationBatch.is_deleted.is_(False)
         )
         count_stmt = (
             select(func.count())
@@ -190,10 +189,14 @@ class AnnotationBatchService:
             count_stmt = count_stmt.where(mine_condition)
         if created_by:
             stmt = stmt.where(AnnotationBatch.created_by.like(f"%{created_by.strip()}%"))
-            count_stmt = count_stmt.where(AnnotationBatch.created_by.like(f"%{created_by.strip()}%"))
+            count_stmt = count_stmt.where(
+                AnnotationBatch.created_by.like(f"%{created_by.strip()}%")
+            )
         if updated_by:
             stmt = stmt.where(AnnotationBatch.updated_by.like(f"%{updated_by.strip()}%"))
-            count_stmt = count_stmt.where(AnnotationBatch.updated_by.like(f"%{updated_by.strip()}%"))
+            count_stmt = count_stmt.where(
+                AnnotationBatch.updated_by.like(f"%{updated_by.strip()}%")
+            )
         if keyword:
             clean = keyword.strip()
             stmt = stmt.where(
@@ -214,7 +217,10 @@ class AnnotationBatchService:
         )
         project = self.ctx.require_project(project_id)
         return AnnotationBatchList(
-            items=[self.ctx.read.to_batch_list_item(batch, project, actor_user_id=actor.user_id) for batch in batches],
+            items=[
+                self.ctx.read.to_batch_list_item(batch, project, actor_user_id=actor.user_id)
+                for batch in batches
+            ],
             total=int(self.ctx.db.scalar(count_stmt) or 0),
             status_options=self._status_filter_options(project_id),
             created_by_options=self._person_filter_options(project_id, AnnotationBatch.created_by),
@@ -225,7 +231,9 @@ class AnnotationBatchService:
         values = set(
             self.ctx.db.scalars(
                 select(AnnotationBatch.status)
-                .where(AnnotationBatch.project_id == project_id, AnnotationBatch.is_deleted.is_(False))
+                .where(
+                    AnnotationBatch.project_id == project_id, AnnotationBatch.is_deleted.is_(False)
+                )
                 .distinct()
             ).all()
         )
@@ -235,10 +243,16 @@ class AnnotationBatchService:
             if status in values
         ]
 
-    def _person_filter_options(self, project_id: int, column: Any) -> list[AnnotationBatchFilterOption]:
+    def _person_filter_options(
+        self, project_id: int, column: Any
+    ) -> list[AnnotationBatchFilterOption]:
         names = self.ctx.db.scalars(
             select(column)
-            .where(AnnotationBatch.project_id == project_id, AnnotationBatch.is_deleted.is_(False), column != "")
+            .where(
+                AnnotationBatch.project_id == project_id,
+                AnnotationBatch.is_deleted.is_(False),
+                column != "",
+            )
             .distinct()
             .order_by(column.asc())
         ).all()
@@ -249,12 +263,16 @@ class AnnotationBatchService:
         project = self.ctx.require_project(batch.project_id)
         conditions = self.ctx.read.sample_conditions(batch.id, project.id)
         return AnnotationBatchDetail(
-            **self.ctx.read.to_batch_list_item(batch, project, actor_user_id=actor.user_id).model_dump(),
+            **self.ctx.read.to_batch_list_item(
+                batch, project, actor_user_id=actor.user_id
+            ).model_dump(),
             conditions=conditions,
             task_summary=self.ctx.read.task_summary(batch.id),
         )
 
-    def assignment_summary(self, batch_id: int, *, actor: ProjectActor) -> AnnotationBatchAssignmentSummary:
+    def assignment_summary(
+        self, batch_id: int, *, actor: ProjectActor
+    ) -> AnnotationBatchAssignmentSummary:
         batch = self.ctx.require_batch(batch_id)
         self.ctx.require_project(batch.project_id)
         visibility = self.ctx.task_visibility_condition(batch, actor)
@@ -435,7 +453,9 @@ class AnnotationBatchService:
                     remaining_count=len(remaining_tasks),
                 )
             )
-        return AssignmentPlan(batch=batch, task_total=task_total, items=plan_items, remaining_tasks=remaining_tasks)
+        return AssignmentPlan(
+            batch=batch, task_total=task_total, items=plan_items, remaining_tasks=remaining_tasks
+        )
 
     def _select_assignment_tasks(
         self,
@@ -454,7 +474,9 @@ class AnnotationBatchService:
         return random.Random(seed).sample(candidates, assign_count)
 
     @staticmethod
-    def _assignment_seed(batch_id: int, assignment_index: int, assignment: AnnotationBatchPublishAssignment) -> int:
+    def _assignment_seed(
+        batch_id: int, assignment_index: int, assignment: AnnotationBatchPublishAssignment
+    ) -> int:
         payload = {
             "batch_id": batch_id,
             "assignment_index": assignment_index,
@@ -462,7 +484,9 @@ class AnnotationBatchService:
             "assign_count": assignment.assign_count,
             "conditions": [condition.model_dump() for condition in assignment.conditions],
         }
-        digest = hashlib.sha256(json.dumps(payload, ensure_ascii=False, sort_keys=True).encode("utf-8")).hexdigest()
+        digest = hashlib.sha256(
+            json.dumps(payload, ensure_ascii=False, sort_keys=True).encode("utf-8")
+        ).hexdigest()
         return int(digest[:16], 16)
 
     @staticmethod
@@ -523,7 +547,10 @@ class AnnotationBatchService:
             request_context=request_context,
         )
         self.ctx.db.commit()
-        return {"status": batch.status, "status_label": ANNOTATION_BATCH_STATUS_LABELS[batch.status]}
+        return {
+            "status": batch.status,
+            "status_label": ANNOTATION_BATCH_STATUS_LABELS[batch.status],
+        }
 
     def delete_batch(
         self,
@@ -548,7 +575,10 @@ class AnnotationBatchService:
             )
             self.ctx.db.commit()
             return {"deleted": True, "delete_mode": "hard"}
-        if batch.status in {AnnotationBatchStatus.IN_PROGRESS.value, AnnotationBatchStatus.REJECTED.value}:
+        if batch.status in {
+            AnnotationBatchStatus.IN_PROGRESS.value,
+            AnnotationBatchStatus.REJECTED.value,
+        }:
             raise SceneMapError("INVALID_STATE", "进行中或已打回批次不可删除")
         if not self.ctx.is_admin(actor):
             raise SceneMapError("FORBIDDEN", "仅管理员可删除当前状态批次", status_code=403)

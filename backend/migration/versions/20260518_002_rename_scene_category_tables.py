@@ -72,7 +72,9 @@ def upgrade() -> None:
         sa.Column(
             "active_category_name",
             sa.String(length=80),
-            sa.Computed("case when `is_deleted` = 0 then `category_name` else null end", persisted=True),
+            sa.Computed(
+                "case when `is_deleted` = 0 then `category_name` else null end", persisted=True
+            ),
             nullable=True,
             comment="未删除一级分类名称，用于同项目唯一约束",
         ),
@@ -111,7 +113,9 @@ def upgrade() -> None:
         sa.Column(
             "active_category_name",
             sa.String(length=80),
-            sa.Computed("case when `is_deleted` = 0 then `category_name` else null end", persisted=True),
+            sa.Computed(
+                "case when `is_deleted` = 0 then `category_name` else null end", persisted=True
+            ),
             nullable=True,
             comment="未删除二级分类名称，用于同一级分类唯一约束",
         ),
@@ -150,7 +154,9 @@ def upgrade() -> None:
         sa.Column(
             "active_category_name",
             sa.String(length=80),
-            sa.Computed("case when `is_deleted` = 0 then `category_name` else null end", persisted=True),
+            sa.Computed(
+                "case when `is_deleted` = 0 then `category_name` else null end", persisted=True
+            ),
             nullable=True,
             comment="未删除三级分类名称，用于同二级分类唯一约束",
         ),
@@ -223,7 +229,9 @@ def upgrade() -> None:
         ["secondary_category_id", "sort_order"],
     )
     op.create_index("ix_scene_map_project_scene_category_tertiary_area", TERTIARY_NEW, ["area"])
-    op.create_index("ix_scene_map_project_scene_category_tertiary_created", TERTIARY_NEW, ["created_at"])
+    op.create_index(
+        "ix_scene_map_project_scene_category_tertiary_created", TERTIARY_NEW, ["created_at"]
+    )
 
     op.execute(
         """
@@ -251,22 +259,44 @@ def upgrade() -> None:
 def downgrade() -> None:
     op.execute("DELETE FROM alembic_migration_log WHERE revision = '20260518_002'")
 
-    op.drop_constraint("fk_scene_map_project_scene_category_tertiary_secondary", TERTIARY_NEW, type_="foreignkey")
-    op.drop_constraint("fk_scene_map_project_scene_category_secondary_primary", SECONDARY_NEW, type_="foreignkey")
-    op.drop_constraint("fk_scene_map_project_scene_category_primary_project", PRIMARY_NEW, type_="foreignkey")
+    op.drop_constraint(
+        "fk_scene_map_project_scene_category_tertiary_secondary", TERTIARY_NEW, type_="foreignkey"
+    )
+    op.drop_constraint(
+        "fk_scene_map_project_scene_category_secondary_primary", SECONDARY_NEW, type_="foreignkey"
+    )
+    op.drop_constraint(
+        "fk_scene_map_project_scene_category_primary_project", PRIMARY_NEW, type_="foreignkey"
+    )
 
     op.drop_index("ix_scene_map_project_scene_category_tertiary_created", table_name=TERTIARY_NEW)
     op.drop_index("ix_scene_map_project_scene_category_tertiary_area", table_name=TERTIARY_NEW)
-    op.drop_index("ix_scene_map_project_scene_category_tertiary_parent_sort", table_name=TERTIARY_NEW)
-    op.drop_constraint("uq_scene_map_project_scene_category_tertiary_parent_name", TERTIARY_NEW, type_="unique")
+    op.drop_index(
+        "ix_scene_map_project_scene_category_tertiary_parent_sort", table_name=TERTIARY_NEW
+    )
+    op.drop_constraint(
+        "uq_scene_map_project_scene_category_tertiary_parent_name", TERTIARY_NEW, type_="unique"
+    )
 
-    op.drop_index("ix_scene_map_project_scene_category_secondary_parent_created", table_name=SECONDARY_NEW)
-    op.drop_index("ix_scene_map_project_scene_category_secondary_parent_sort", table_name=SECONDARY_NEW)
-    op.drop_constraint("uq_scene_map_project_scene_category_secondary_parent_name", SECONDARY_NEW, type_="unique")
+    op.drop_index(
+        "ix_scene_map_project_scene_category_secondary_parent_created", table_name=SECONDARY_NEW
+    )
+    op.drop_index(
+        "ix_scene_map_project_scene_category_secondary_parent_sort", table_name=SECONDARY_NEW
+    )
+    op.drop_constraint(
+        "uq_scene_map_project_scene_category_secondary_parent_name", SECONDARY_NEW, type_="unique"
+    )
 
-    op.drop_index("ix_scene_map_project_scene_category_primary_project_created", table_name=PRIMARY_NEW)
-    op.drop_index("ix_scene_map_project_scene_category_primary_project_sort", table_name=PRIMARY_NEW)
-    op.drop_constraint("uq_scene_map_project_scene_category_primary_project_name", PRIMARY_NEW, type_="unique")
+    op.drop_index(
+        "ix_scene_map_project_scene_category_primary_project_created", table_name=PRIMARY_NEW
+    )
+    op.drop_index(
+        "ix_scene_map_project_scene_category_primary_project_sort", table_name=PRIMARY_NEW
+    )
+    op.drop_constraint(
+        "uq_scene_map_project_scene_category_primary_project_name", PRIMARY_NEW, type_="unique"
+    )
 
     op.drop_column(TERTIARY_NEW, "active_category_name")
     op.alter_column(
@@ -301,7 +331,9 @@ def downgrade() -> None:
         sa.Column(
             "active_purpose_name",
             sa.String(length=80),
-            sa.Computed("case when `is_deleted` = 0 then `purpose_name` else null end", persisted=True),
+            sa.Computed(
+                "case when `is_deleted` = 0 then `purpose_name` else null end", persisted=True
+            ),
             nullable=True,
             comment="未删除三级分类名称，用于同二级分类唯一约束",
         ),
@@ -340,7 +372,9 @@ def downgrade() -> None:
         sa.Column(
             "active_industry_name",
             sa.String(length=80),
-            sa.Computed("case when `is_deleted` = 0 then `industry_name` else null end", persisted=True),
+            sa.Computed(
+                "case when `is_deleted` = 0 then `industry_name` else null end", persisted=True
+            ),
             nullable=True,
             comment="未删除二级分类名称，用于同一级分类唯一约束",
         ),
@@ -370,7 +404,9 @@ def downgrade() -> None:
         sa.Column(
             "active_scene_name",
             sa.String(length=80),
-            sa.Computed("case when `is_deleted` = 0 then `scene_name` else null end", persisted=True),
+            sa.Computed(
+                "case when `is_deleted` = 0 then `scene_name` else null end", persisted=True
+            ),
             nullable=True,
             comment="未删除一级分类名称，用于同项目唯一约束",
         ),
@@ -410,7 +446,9 @@ def downgrade() -> None:
         ["scene_id", "active_industry_name"],
     )
     op.create_index("ix_scene_map_industry_scene_sort", SECONDARY_OLD, ["scene_id", "sort_order"])
-    op.create_index("ix_scene_map_industry_scene_created", SECONDARY_OLD, ["scene_id", "created_at"])
+    op.create_index(
+        "ix_scene_map_industry_scene_created", SECONDARY_OLD, ["scene_id", "created_at"]
+    )
 
     op.create_foreign_key(
         "fk_scene_map_purpose_industry",
@@ -425,6 +463,8 @@ def downgrade() -> None:
         TERTIARY_OLD,
         ["industry_id", "active_purpose_name"],
     )
-    op.create_index("ix_scene_map_purpose_industry_sort", TERTIARY_OLD, ["industry_id", "sort_order"])
+    op.create_index(
+        "ix_scene_map_purpose_industry_sort", TERTIARY_OLD, ["industry_id", "sort_order"]
+    )
     op.create_index("ix_scene_map_purpose_area", TERTIARY_OLD, ["area"])
     op.create_index("ix_scene_map_purpose_created", TERTIARY_OLD, ["created_at"])

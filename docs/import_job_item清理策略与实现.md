@@ -39,15 +39,11 @@ failed_retryable
 
 ## 触发条件
 
-清理有两个触发条件。
+清理只保留一个触发条件：终态任务明细超过保留期。
 
-第一类是时间保留：
+任务进入终态后，超过 `finished_item_retention`，清理其 `scm_import_job_item`。
 
-任务进入终态后，超过 `retain_days`，清理其 `scm_import_job_item`。
-
-第二类是全局兜底：
-
-每轮扫描会统计 `scm_import_job_item` 总行数。若总行数超过 `item_count_threshold`，则触发一轮清理。该触发条件仍然只清理终态任务，且仍然按整 job 清理。`item_count_threshold <= 0` 表示关闭该兜底触发条件。
+第一版不再提供 `scm_import_job_item` 总行数兜底触发。原因是导入明细清理的第一性目标是“终态暂存数据不长期占用空间”，总行数阈值会引入第二套触发语义，并要求每轮统计明细总量，在大表下反而增加额外压力。若后续真实运行中出现表容量告警，再补充独立的容量保护策略。
 
 ## 执行方式
 
@@ -62,18 +58,18 @@ app/services/cleanup/runtime.py
 app/services/cleanup/durations.py
 ```
 
-`import_job_item` 清理只保留自身业务语义：终态任务筛选、按整 job 删除 item、item 总行数兜底和导入任务相关日志字段。
+`import_job_item` 清理只保留自身业务语义：终态任务筛选、按整 job 删除 item 和导入任务相关日志字段。
 
 执行节奏为：
 
 ```text
-sleep interval_seconds
+sleep scan_interval
 执行一轮清理
-sleep interval_seconds
+sleep scan_interval
 执行下一轮清理
 ```
 
-如果一次清理耗时 30 秒，`interval_seconds` 为 60 秒，则实际节奏是清理 30 秒后再等待 60 秒。这种方式不会重叠执行，更适合低频清理任务。
+如果一次清理耗时 30 秒，`scan_interval = "1H"`，则实际节奏是清理 30 秒后再等待 1 小时。这种方式不会重叠执行，更适合低频清理任务。
 
 清理函数是同步阻塞函数，内部使用同步 SQLAlchemy / PyMySQL 访问数据库。后台循环通过 `asyncio.to_thread(cleanup_import_job_items_once)` 调用，避免阻塞事件循环。
 
@@ -117,7 +113,7 @@ SELECT RELEASE_LOCK('scene_map_import_job_item_cleanup');
 
 ## 批量控制
 
-每轮最多清理 `batch_job_limit` 个任务的明细，避免一次删除过多 item 造成长事务、锁等待或数据库压力。
+每轮最多清理 `job_batch_limit` 个任务的明细，避免一次删除过多 item 造成长事务、锁等待或数据库压力。
 
 删除语义为：
 
@@ -136,19 +132,19 @@ SELECT RELEASE_LOCK('scene_map_import_job_item_cleanup');
 ```toml
 [import_job_item_cleanup]
 enabled = true
-interval_seconds = 3600
-retain_days = 7
-batch_job_limit = 50
-item_count_threshold = 1000000
+scan_interval = "1H"
+finished_item_retention = "7D"
+job_batch_limit = 50
 ```
 
 字段含义：
 
 - `enabled`：是否启用后台清理。
-- `interval_seconds`：每轮清理完成后的等待秒数。
-- `retain_days`：终态任务明细保留天数。
-- `batch_job_limit`：每轮最多清理的任务数。
-- `item_count_threshold`：`scm_import_job_item` 总行数兜底阈值，`0` 表示关闭该触发条件。
+- `scan_interval`：每轮清理完成后等待多久再扫描。
+- `finished_item_retention`：终态任务明细至少保留多久。
+- `job_batch_limit`：每轮最多清理的导入任务数。
+
+`scan_interval` 与 `finished_item_retention` 使用时间字符串，支持 `S/M/H/D/W/m/Y`，分别表示秒、分钟、小时、天、周、月、年。
 
 本地配置源为 `config/dev.toml` 的 `[runtime.import_job_item_cleanup]`。manager 会渲染到后端实际运行配置 `backend.<toml|yaml|json>` 的 `[import_job_item_cleanup]`。
 
@@ -166,11 +162,9 @@ skipped_reason
 lock_enabled
 lock_acquired
 lock_strategy
-retain_days
-batch_job_limit
-item_count_threshold
-item_total_count
-threshold_exceeded
+scan_interval
+finished_item_retention
+job_batch_limit
 candidate_job_count
 cleaned_job_count
 deleted_item_count
@@ -185,8 +179,7 @@ cleaned_job_codes
 
 - 只清理超过保留期的终态任务明细。
 - 不清理运行中、已校验、可恢复失败等非终态任务。
-- 全局 `item_count_threshold` 超限时，只清理终态任务。
-- `batch_job_limit` 以整 job 为单位限制清理，不会删除半个任务。
+- `job_batch_limit` 以整 job 为单位限制清理，不会删除半个任务。
 - 重复执行清理保持幂等。
 - `enabled = false` 时跳过。
 - 后台循环捕获普通异常后继续下一轮。

@@ -74,7 +74,9 @@ def test_datasource_factory_uses_static_provider_by_config(monkeypatch) -> None:
     provider = get_data_source_provider()
 
     assert isinstance(provider, StaticSampleProvider)
-    assert any(item["source_identifier"] == "ODS_print_records" for item in provider.list_data_sources())
+    assert any(
+        item["source_identifier"] == "ODS_print_records" for item in provider.list_data_sources()
+    )
     get_data_source_provider.cache_clear()
 
 

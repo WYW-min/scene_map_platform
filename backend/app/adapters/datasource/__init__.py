@@ -12,6 +12,7 @@ from app.adapters.datasource.implements.clickhouse import ClickHouseProvider
 from app.adapters.datasource.implements.static import StaticSampleProvider
 from app.core.config import settings
 from app.core.exceptions import SceneMapError
+from app.services.cleanup.durations import parse_duration_seconds
 
 
 @lru_cache
@@ -69,7 +70,12 @@ def _clickhouse_provider(connection: DataSourceConnectionConfig) -> ClickHousePr
         database=_required_root(connection),
         username=str(options.get("user") or ""),
         password=str(options.get("password") or ""),
-        timeout=float(options.get("request_timeout_seconds") or 5),
+        timeout=float(
+            parse_duration_seconds(
+                options.get("request_timeout") or "5S",
+                field_name=f"datasource.connections.{connection.connection_code}.request_timeout",
+            )
+        ),
     )
 
 

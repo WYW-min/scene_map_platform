@@ -52,7 +52,9 @@ def project_owner_options(
     return api_response(users)
 
 
-@router.get("/data-sources", dependencies=[Depends(require_api_permission("api.project.data_sources"))])
+@router.get(
+    "/data-sources", dependencies=[Depends(require_api_permission("api.project.data_sources"))]
+)
 def data_source_options(db: Session = Depends(get_db)) -> dict:
     items = [item.model_dump() for item in ProjectService(db).list_data_sources()]
     return api_response(items)
@@ -171,5 +173,7 @@ def delete_project(
     dependencies=[Depends(require_api_permission("api.project.source_fields"))],
 )
 def project_data_source_fields(project_id: int, db: Session = Depends(get_db)) -> dict:
-    items = [item.model_dump() for item in ProjectService(db).list_project_source_fields(project_id)]
+    items = [
+        item.model_dump() for item in ProjectService(db).list_project_source_fields(project_id)
+    ]
     return api_response(items)

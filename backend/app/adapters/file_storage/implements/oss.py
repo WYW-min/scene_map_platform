@@ -39,18 +39,14 @@ class OssFileStorageProvider(FileStorageProvider, ExternalDependencyProvider):
         connect_timeout_seconds: float | None = None,
         bucket_client: Any | None = None,
     ) -> None:
-        parsed_root = parse_oss_root(
-            root if root is not None else settings.file_storage_oss_root
-        )
+        parsed_root = parse_oss_root(root if root is not None else settings.file_storage_oss_root)
         self.bucket_name = parsed_root.bucket
         self.key_prefix = parsed_root.key_prefix
         self.endpoint = _normalize_endpoint(
             endpoint if endpoint is not None else settings.file_storage_oss_endpoint
         )
         self.access_key_id = (
-            access_key_id
-            if access_key_id is not None
-            else settings.file_storage_oss_access_key_id
+            access_key_id if access_key_id is not None else settings.file_storage_oss_access_key_id
         )
         self.access_key_secret = (
             access_key_secret
@@ -64,6 +60,7 @@ class OssFileStorageProvider(FileStorageProvider, ExternalDependencyProvider):
         )
         self._validate_config()
         self._bucket = bucket_client or self._build_bucket_client()
+        self._bucket_client_injected = bucket_client is not None
 
     def put_object(self, object_key: str, data: bytes, *, content_type: str) -> StoredObject:
         normalized_key = normalize_object_key(object_key)
@@ -104,10 +101,13 @@ class OssFileStorageProvider(FileStorageProvider, ExternalDependencyProvider):
         except Exception as exc:
             raise self._storage_error("检查 OSS 文件是否存在失败", exc) from exc
 
-    def health_check(self) -> DependencyHealthResult:
+    def health_check(self, timeout_seconds: float | None = None) -> DependencyHealthResult:
         started_at = time.perf_counter()
+        bucket = self._bucket
+        if timeout_seconds is not None and not self._bucket_client_injected:
+            bucket = self._build_bucket_client(connect_timeout_seconds=timeout_seconds)
         try:
-            self._bucket.get_bucket_info()
+            bucket.get_bucket_info()
         except Exception as exc:
             return DependencyHealthResult(
                 name=self.adapter_type,
@@ -135,13 +135,17 @@ class OssFileStorageProvider(FileStorageProvider, ExternalDependencyProvider):
             },
         )
 
-    def _build_bucket_client(self):
+    def _build_bucket_client(self, *, connect_timeout_seconds: float | None = None):
         auth = oss2.Auth(self.access_key_id, self.access_key_secret)
         return oss2.Bucket(
             auth,
             self.endpoint,
             self.bucket_name,
-            connect_timeout=self.connect_timeout_seconds,
+            connect_timeout=(
+                connect_timeout_seconds
+                if connect_timeout_seconds is not None
+                else self.connect_timeout_seconds
+            ),
         )
 
     def _storage_key(self, object_key: str) -> str:

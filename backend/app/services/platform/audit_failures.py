@@ -61,7 +61,7 @@ def record_failure_operation(
         error_code=error.code,
         error_message=error.message,
         request_id=(request_context.request_id if request_context else ""),
-    ).warning("business operation failed")
+    ).warning("业务操作失败，已准备写入失败审计")
     db.rollback()
     try:
         AuditLogService(db).record_operation(
@@ -94,7 +94,7 @@ def record_failure_operation(
             error_code=error.code,
             target_id=target.target_id,
             target_name=target.target_name,
-        ).exception("failed to record failure audit")
+        ).exception("失败审计日志写入失败")
 
 
 def run_with_failure_audit(
@@ -125,7 +125,7 @@ def run_with_failure_audit(
             target_id=target.target_id,
             target_name=target.target_name,
             exception_type=type(exc).__name__,
-        ).exception("business operation raised unexpected exception")
+        ).exception("业务操作出现未预期系统异常")
         record_failure_operation(
             db,
             operation=operation,

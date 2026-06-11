@@ -161,7 +161,9 @@ class ProjectDataDisplayConfigService:
         for index, item in enumerate(conditions, start=1):
             field = field_by_name.get(item.source_field_name)
             if field is None:
-                raise SceneMapError("INVALID_PARAM", f"第 {index} 条覆盖样本条件：字段不属于当前项目展示字段")
+                raise SceneMapError(
+                    "INVALID_PARAM", f"第 {index} 条覆盖样本条件：字段不属于当前项目展示字段"
+                )
             try:
                 value, value_end = validate_compare_value(
                     field_type=field.field_type,

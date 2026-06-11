@@ -22,7 +22,9 @@ def _rename_index(table_name: str, old_name: str, new_name: str) -> None:
 
 
 def _drop_old_foreign_keys() -> None:
-    op.drop_constraint("fk_scene_map_data_source_project", "scene_map_data_source", type_="foreignkey")
+    op.drop_constraint(
+        "fk_scene_map_data_source_project", "scene_map_data_source", type_="foreignkey"
+    )
     op.drop_constraint(
         "fk_scene_map_display_field_project",
         "scene_map_project_display_field",

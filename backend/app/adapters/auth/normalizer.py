@@ -30,10 +30,7 @@ def normalize_route_path(route: object) -> str:
 def api_route_aliases(route: object) -> list[str]:
     return [
         normalized
-        for normalized in (
-            normalize_route_path(part)
-            for part in str(route or "").split(",")
-        )
+        for normalized in (normalize_route_path(part) for part in str(route or "").split(","))
         if normalized
     ]
 

@@ -147,7 +147,11 @@ def build_import_result(
     )
     total = len(rows) if total_rows is None else total_rows
     invalid_row_numbers = {item.row_number for item in normalized_errors if item.row_number > 0}
-    valid_count = 0 if normalized_errors and not rows else max(0, total - min(total, len(invalid_row_numbers)))
+    valid_count = (
+        0
+        if normalized_errors and not rows
+        else max(0, total - min(total, len(invalid_row_numbers)))
+    )
     result = {
         "valid": valid,
         "import_batch_id": None,
@@ -213,7 +217,12 @@ def _issue_sort_key(
 ) -> tuple[int, int, int, int]:
     template_order = 0 if item.field == "模板" or item.row_number <= 0 else 1
     row_number = max(item.row_number, 0)
-    return (template_order, row_number, _field_sort_order(item.field, template_headers), original_index)
+    return (
+        template_order,
+        row_number,
+        _field_sort_order(item.field, template_headers),
+        original_index,
+    )
 
 
 def _field_sort_order(field: str, template_headers: Sequence[str]) -> int:
