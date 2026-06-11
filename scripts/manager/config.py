@@ -113,10 +113,19 @@ def apply_runtime_overrides(cfg: dict, overrides: dict | None = None) -> dict:
     return next_cfg
 
 
+def apply_config_provider_override(cfg: dict, provider: str | None = None) -> dict:
+    if not provider:
+        return cfg
+    next_cfg = deepcopy(cfg)
+    next_cfg.setdefault("config", {})["provider"] = provider
+    return next_cfg
+
+
 EXTERNAL_TEST_RUNTIME_OVERRIDES = {
     "auth": {"provider": "unified"},
     "datasource": {"default_connection": "ck_local"},
 }
+EXTERNAL_TEST_RUNTIME_OVERRIDE_LABEL = "auth.provider=unified,datasource.default_connection=ck_local"
 
 
 def public_base_url(cfg: dict) -> str:
@@ -781,6 +790,7 @@ def render_env(
     runtime_overrides: dict | None = None,
     config_path: str | Path | None = None,
     update_runtime: bool = True,
+    config_provider_override: str | None = None,
 ) -> RenderedEnvPaths:
     if run_kind not in {"local", "docker"}:
         raise SystemExit(f"Unknown local run kind: {run_kind}. Available: local, docker")
@@ -789,6 +799,7 @@ def render_env(
         load_config(mode, config_path=resolved_config_path),
         runtime_overrides,
     )
+    cfg = apply_config_provider_override(cfg, config_provider_override)
     config_provider = _config_provider(cfg)
     config_format = backend_config_format(cfg)
     backend_config_filename = backend_config_path(config_format).name
@@ -865,6 +876,22 @@ def render_env(
     if update_runtime:
         _update_runtime_paths(mode, run_kind, paths, resolved_config_path)
     return paths
+
+
+def render_external_test_env(
+    mode: str = CONFIG_MODE,
+    run_kind: str = "local",
+    config_path: str | Path | None = None,
+    update_runtime: bool = True,
+) -> RenderedEnvPaths:
+    return render_env(
+        mode,
+        run_kind=run_kind,
+        runtime_overrides=EXTERNAL_TEST_RUNTIME_OVERRIDES,
+        config_path=config_path,
+        update_runtime=update_runtime,
+        config_provider_override="local",
+    )
 
 
 def _env_file_values(path: Path) -> dict[str, str]:

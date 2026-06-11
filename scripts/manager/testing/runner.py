@@ -395,6 +395,14 @@ def _playwright_env(mode: str) -> dict[str, str]:
     return env
 
 
+def _external_test_config_notice(mode: str, target: str) -> str:
+    return (
+        f"[scene-map] {target}测试配置：mode={mode}，"
+        "后端强制使用本地生成运行配置（SCENE_MAP_CONFIG_PROVIDER=local，跳过 Nacos），"
+        f"runtime_overrides={config.EXTERNAL_TEST_RUNTIME_OVERRIDE_LABEL}\n"
+    )
+
+
 def _with_local_auth_test_accounts(mode: str, env: dict[str, str]) -> dict[str, str]:
     next_env = dict(env)
     cfg = config.load_config(mode)
@@ -416,10 +424,10 @@ def _start_managed_test_app(mode: str, run_log: TestRunLog) -> ManagedApp:
     backend_port = _url_port(backend_url)
     if is_port_open(backend_port):
         raise SystemExit(f"Cannot run managed connectivity check: port {backend_port} is in use")
-    config.render_env(
+    _append_log(run_log, _external_test_config_notice(mode, "外部连通性"))
+    config.render_external_test_env(
         mode,
         run_kind="local",
-        runtime_overrides=config.EXTERNAL_TEST_RUNTIME_OVERRIDES,
     )
     backend_command = (
         "cd backend && set -a && source .generated/bootstrap.env && set +a && "
@@ -806,6 +814,7 @@ def _run_all_tests(mode: str, run_log: TestRunLog) -> None:
             progress,
         )
     )
+    _append_log(run_log, _external_test_config_notice(mode, "Smoke"))
     results.append(
         _run_test_steps(
             "Smoke 测试",
@@ -820,6 +829,7 @@ def _run_all_tests(mode: str, run_log: TestRunLog) -> None:
             progress,
         )
     )
+    _append_log(run_log, _external_test_config_notice(mode, "E2E"))
     results.append(
         _run_test_steps(
             "E2E 测试",
@@ -1051,8 +1061,7 @@ def test(target: str, suite: str, selector: str, extra_args: list[str] | None = 
         env = _playwright_env(mode)
         _append_log(
             run_log,
-            f"[scene-map] running {target} tests: mode={mode}, runtime_overrides="
-            "auth.provider=unified,datasource.default_connection=ck_local\n",
+            _external_test_config_notice(mode, "Smoke" if target == "smoke" else "E2E"),
         )
         try:
             _run_single_test_category(

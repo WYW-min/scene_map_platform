@@ -190,6 +190,37 @@ def test_nacos_bootstrap_uses_configured_source_without_target_fallback(
     assert all(not line.startswith("NACOS_SECRET_KEY=") for line in lines)
 
 
+def test_external_test_env_forces_local_config_provider(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(
+        manager_config,
+        "BACKEND_GENERATED_DIR",
+        tmp_path / "backend" / ".generated",
+    )
+    monkeypatch.setattr(
+        manager_config,
+        "FRONTEND_GENERATED_DIR",
+        tmp_path / "frontend" / ".generated",
+    )
+    monkeypatch.setattr(
+        manager_config,
+        "DOCKER_GENERATED_DIR",
+        tmp_path / "docker" / ".generated",
+    )
+    monkeypatch.setattr(manager_config, "GENERATED_DIR", tmp_path / ".generated")
+
+    paths = manager_config.render_external_test_env("dev", update_runtime=False)
+
+    backend_env = paths.backend.read_text(encoding="utf-8")
+    backend_config = paths.backend_config.read_text(encoding="utf-8")
+    assert "SCENE_MAP_CONFIG_PROVIDER=local" in backend_env
+    assert "NACOS_SERVER_ADDR=" not in backend_env
+    assert 'provider: "unified"' in backend_config
+    assert 'default_connection: "ck_local"' in backend_config
+
+
 def test_backend_config_payload_renders_import_job_item_cleanup(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:

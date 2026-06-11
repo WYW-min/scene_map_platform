@@ -79,7 +79,7 @@ export function renderPlaywrightManagedEnv(rootDir: string): void {
         'import sys',
         'sys.path.insert(0, "scripts")',
         'from manager import config',
-        'config.render_env("dev", runtime_overrides=config.EXTERNAL_TEST_RUNTIME_OVERRIDES)',
+        'config.render_external_test_env("dev")',
       ].join('; '),
     ],
     {

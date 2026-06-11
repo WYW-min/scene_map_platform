@@ -31,7 +31,7 @@ const managedWebServer = managedServer
           `bash -lc 'cd .. && ` +
           `uv run python -c "import sys; sys.path.insert(0, \\"scripts\\"); ` +
           `from manager import config; ` +
-          `config.render_env(\\"dev\\", runtime_overrides=config.EXTERNAL_TEST_RUNTIME_OVERRIDES)" && ` +
+          `config.render_external_test_env(\\"dev\\")" && ` +
           `cd backend && set -a && source .generated/bootstrap.env && set +a && ` +
           `SCENE_MAP_TEST_MODE=dev ` +
           `uv run uvicorn app.main:app --host 127.0.0.1 --port ${backendPort}'`,
