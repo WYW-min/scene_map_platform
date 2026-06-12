@@ -14,7 +14,7 @@ import {
 import {
   fetchLoginOptions,
   logout as logoutRequest,
-  redirectToLocalLogin,
+  redirectToMockLogin,
   redirectToLogin,
 } from './api/auth'
 import {
@@ -183,14 +183,16 @@ async function startLogoutRedirect() {
 async function redirectAfterLogout(nextPath: string) {
   try {
     const options = await fetchLoginOptions()
-    if (options.provider === 'unified') {
-      redirectToLogin('', nextPath)
+    if (options.provider === 'mock') {
+      redirectToMockLogin(nextPath)
       return
     }
+    redirectToLogin('', nextPath)
+    return
   } catch {
-    // 读取认证模式失败时回到本地登录页，避免在模拟认证下误跳外部入口。
+    // 读取认证模式失败时仍交给后端认证入口兜底，避免前端出现旧登录页。
   }
-  redirectToLocalLogin(nextPath)
+  redirectToLogin('', nextPath)
 }
 </script>
 

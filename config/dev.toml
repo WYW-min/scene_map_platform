@@ -3,7 +3,7 @@
 # provider=nacos 时后端启动只读取 bootstrap.env，再从 Nacos 拉取同名运行配置。
 [config]
 # provider: 配置适配器，常见值为 "local" 或 "nacos"。
-provider = "nacos"
+provider = "local"
 
 # config.backend: 后端运行配置生成格式。local 会读取生成文件；nacos 会将生成文件作为录入 Nacos 的示例。
 [config.backend]
@@ -135,7 +135,7 @@ candidate_multiplier = 20
 
 # auth: 认证适配器。mock 用于本地模拟；unified 对接统一认证中心。
 [runtime.auth]
-provider = "mock"
+provider = "unified"
 
 [runtime.auth.unified]
 # unified 配置仅在 runtime.auth.provider="unified" 时生效。

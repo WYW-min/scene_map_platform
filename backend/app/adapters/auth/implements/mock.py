@@ -138,7 +138,7 @@ class MockAuthProvider(AuthProvider):
         redirect_uri: str,
     ) -> AuthLoginResult:
         if not role_code:
-            return AuthLoginResult(redirect_url=f"/login?next={quote(state)}")
+            return AuthLoginResult(redirect_url=f"/mock-login?next={quote(state)}")
         return AuthLoginResult(
             session=self.complete_login(code=role_code, state=state, redirect_uri=redirect_uri)
         )

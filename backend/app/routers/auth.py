@@ -1,7 +1,5 @@
 from __future__ import annotations
 
-from urllib.parse import quote
-
 from fastapi import APIRouter, Request, Response
 from fastapi.responses import RedirectResponse
 
@@ -67,7 +65,7 @@ def login(request: Request, role_code: str | None = None, next: str = "/informat
         response = RedirectResponse(next_path)
         _set_session_cookie(response, result.session)
         return response
-    return RedirectResponse(result.redirect_url or f"/login?next={quote(next_path)}")
+    return RedirectResponse(result.redirect_url or next_path)
 
 
 @router.get("/callback")

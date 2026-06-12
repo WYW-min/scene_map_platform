@@ -6,7 +6,7 @@ import App from '../../src/App.vue'
 const authMock = vi.hoisted(() => ({
   fetchLoginOptions: vi.fn(),
   logout: vi.fn(),
-  redirectToLocalLogin: vi.fn(),
+  redirectToMockLogin: vi.fn(),
   redirectToLogin: vi.fn(),
 }))
 
@@ -31,7 +31,7 @@ const projectContextMock = vi.hoisted(() => ({
 vi.mock('../../src/api/auth', () => ({
   fetchLoginOptions: authMock.fetchLoginOptions,
   logout: authMock.logout,
-  redirectToLocalLogin: authMock.redirectToLocalLogin,
+  redirectToMockLogin: authMock.redirectToMockLogin,
   redirectToLogin: authMock.redirectToLogin,
 }))
 
@@ -138,11 +138,14 @@ describe('App', () => {
     await okPromise
 
     expect(authMock.redirectToLogin).toHaveBeenCalledWith('', '/annotation/batches')
-    expect(authMock.redirectToLocalLogin).not.toHaveBeenCalled()
+    expect(authMock.redirectToMockLogin).not.toHaveBeenCalled()
   })
 
-  it('returns to local mock login after mock logout', async () => {
-    authMock.fetchLoginOptions.mockResolvedValue({ provider: 'mock', roles: [] })
+  it('returns to mock login selector after mock logout', async () => {
+    authMock.fetchLoginOptions.mockResolvedValue({
+      provider: 'mock',
+      roles: [{ role_code: 'general', role_name: '通用角色', description: '查看类用户' }],
+    })
     authMock.logout.mockResolvedValue({ authenticated: false, session: null })
     const wrapper = mount(App, { global: { stubs } })
     await flushPromises()
@@ -151,7 +154,7 @@ describe('App', () => {
     await logoutButton?.trigger('click')
     await modalMock.confirm.mock.calls[0][0].onOk()
 
-    expect(authMock.redirectToLocalLogin).toHaveBeenCalledWith('/annotation/batches')
+    expect(authMock.redirectToMockLogin).toHaveBeenCalledWith('/annotation/batches')
     expect(authMock.redirectToLogin).not.toHaveBeenCalled()
   })
 })

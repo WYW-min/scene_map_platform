@@ -68,6 +68,14 @@ describe('router', () => {
     expect(resolved.params.batchId).toBe('12')
   })
 
+  it('registers mock login route', async () => {
+    const { router } = await loadFreshRouter()
+    const resolved = router.resolve('/mock-login')
+
+    expect(resolved.matched).toHaveLength(1)
+    expect(resolved.path).toBe('/mock-login')
+  })
+
   it('keeps information parent route as root redirect target', async () => {
     const { router } = await loadFreshRouter()
     const route = router.getRoutes().find((item) => item.path === '/')
@@ -93,9 +101,12 @@ describe('router', () => {
     expect(redirectToLogin).toHaveBeenCalledWith('', '/standard-library')
   })
 
-  it('keeps mock auth users on the local login selector', async () => {
+  it('redirects unauthenticated mock auth users to the mock login selector', async () => {
     vi.doMock('../../src/api/auth', () => ({
-      fetchLoginOptions: vi.fn().mockResolvedValue({ provider: 'mock', roles: [] }),
+      fetchLoginOptions: vi.fn().mockResolvedValue({
+        provider: 'mock',
+        roles: [{ role_code: 'general', role_name: '通用角色', description: '查看类用户' }],
+      }),
       loginUrl: vi.fn(),
       redirectToLogin: vi.fn(),
     }))
@@ -107,7 +118,7 @@ describe('router', () => {
 
     await router.push('/standard-library')
 
-    expect(router.currentRoute.value.path).toBe('/login')
+    expect(router.currentRoute.value.path).toBe('/mock-login')
     expect(router.currentRoute.value.query.next).toBe('/standard-library')
   })
 })

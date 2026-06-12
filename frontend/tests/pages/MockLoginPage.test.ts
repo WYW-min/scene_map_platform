@@ -1,6 +1,6 @@
 import { flushPromises, mount } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import LoginPage from '../../src/pages/LoginPage.vue'
+import MockLoginPage from '../../src/pages/MockLoginPage.vue'
 import * as authApi from '../../src/api/auth'
 
 const routeMock = vi.hoisted(() => ({
@@ -17,14 +17,14 @@ vi.mock('../../src/api/auth', () => ({
 }))
 
 const stubs = {
-  'a-spin': { template: '<div><slot /></div>' },
+  'a-spin': { props: ['spinning'], template: '<div><slot /></div>' },
   CrownOutlined: { template: '<span />' },
   LoginOutlined: { template: '<span />' },
   TeamOutlined: { template: '<span />' },
   UserOutlined: { template: '<span />' },
 }
 
-describe('LoginPage', () => {
+describe('MockLoginPage', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     routeMock.query = { next: '/information/projects' }
@@ -39,7 +39,7 @@ describe('LoginPage', () => {
   })
 
   it('renders mock login role choices', async () => {
-    const wrapper = mount(LoginPage, { global: { stubs } })
+    const wrapper = mount(MockLoginPage, { global: { stubs } })
 
     await flushPromises()
 
@@ -54,7 +54,7 @@ describe('LoginPage', () => {
       roles: [],
     })
 
-    mount(LoginPage, { global: { stubs } })
+    mount(MockLoginPage, { global: { stubs } })
 
     await flushPromises()
 

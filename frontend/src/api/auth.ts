@@ -29,7 +29,7 @@ export async function logout(): Promise<SessionSnapshot> {
 
 export function loginUrl(roleCode: string, nextPath: string): string {
   const params = new URLSearchParams()
-  params.set('role_code', roleCode)
+  if (roleCode) params.set('role_code', roleCode)
   params.set('next', nextPath || '/information')
   return `/api/auth/login?${params.toString()}`
 }
@@ -38,12 +38,12 @@ export function redirectToLogin(roleCode: string, nextPath: string): void {
   window.location.href = loginUrl(roleCode, nextPath)
 }
 
-export function localLoginUrl(nextPath: string): string {
+export function mockLoginUrl(nextPath: string): string {
   const params = new URLSearchParams()
   params.set('next', nextPath || '/information')
-  return `/login?${params.toString()}`
+  return `/mock-login?${params.toString()}`
 }
 
-export function redirectToLocalLogin(nextPath: string): void {
-  window.location.href = localLoginUrl(nextPath)
+export function redirectToMockLogin(nextPath: string): void {
+  window.location.href = mockLoginUrl(nextPath)
 }

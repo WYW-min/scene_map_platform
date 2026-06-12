@@ -11,7 +11,7 @@ from collections.abc import Sequence
 import json
 
 import sqlalchemy as sa
-from alembic import op
+from alembic import context, op
 
 revision: str = "20260604_001"
 down_revision: str | None = "20260602_001"
@@ -94,7 +94,10 @@ def upgrade() -> None:
         "scm_project_coverage_condition",
         ["project_id", "sort_order"],
     )
-    _backfill_display_config()
+    if context.is_offline_mode():
+        _backfill_display_config_offline()
+    else:
+        _backfill_display_config()
     op.execute(
         """
         INSERT IGNORE INTO alembic_migration_log (
@@ -177,6 +180,72 @@ def _backfill_display_config() -> None:
                 "positive_result_codes": json.dumps(positive_codes, ensure_ascii=False),
             },
         )
+
+
+def _backfill_display_config_offline() -> None:
+    display_modules_sql = ", ".join(_sql_string_literal(item) for item in DISPLAY_MODULES)
+    positive_code_hints_sql = ", ".join(
+        _sql_string_literal(item) for item in sorted(POSITIVE_CODE_HINTS)
+    )
+    positive_name_hints_sql = ", ".join(
+        _sql_string_literal(item) for item in sorted(POSITIVE_NAME_HINTS)
+    )
+    op.execute(
+        f"""
+        INSERT INTO scm_project_data_display_config (
+            project_id,
+            display_modules,
+            positive_result_codes,
+            created_at,
+            updated_at
+        )
+        SELECT
+            project.id,
+            JSON_ARRAY({display_modules_sql}),
+            CASE
+                WHEN EXISTS (
+                    SELECT 1
+                    FROM scm_project_annotation_result_option result_option
+                    WHERE result_option.project_id = project.id
+                      AND result_option.is_deleted = 0
+                      AND (
+                          LOWER(TRIM(result_option.result_code)) IN ({positive_code_hints_sql})
+                          OR TRIM(result_option.result_name) IN ({positive_name_hints_sql})
+                      )
+                ) THEN (
+                    SELECT JSON_ARRAYAGG(result_option.result_code)
+                    FROM scm_project_annotation_result_option result_option
+                    WHERE result_option.project_id = project.id
+                      AND result_option.is_deleted = 0
+                      AND (
+                          LOWER(TRIM(result_option.result_code)) IN ({positive_code_hints_sql})
+                          OR TRIM(result_option.result_name) IN ({positive_name_hints_sql})
+                      )
+                )
+                WHEN EXISTS (
+                    SELECT 1
+                    FROM scm_project_annotation_result_option result_option
+                    WHERE result_option.project_id = project.id
+                      AND result_option.is_deleted = 0
+                ) THEN JSON_ARRAY((
+                    SELECT result_option.result_code
+                    FROM scm_project_annotation_result_option result_option
+                    WHERE result_option.project_id = project.id
+                      AND result_option.is_deleted = 0
+                    ORDER BY result_option.sort_order ASC, result_option.id ASC
+                    LIMIT 1
+                ))
+                ELSE JSON_ARRAY()
+            END,
+            NOW(),
+            NOW()
+        FROM scm_project project
+        """
+    )
+
+
+def _sql_string_literal(value: str) -> str:
+    return "'" + value.replace("\\", "\\\\").replace("'", "''") + "'"
 
 
 def _is_positive_result(result_code: str, result_name: str) -> bool:

@@ -1,7 +1,7 @@
 import { createRouter, createWebHistory } from 'vue-router'
 import { fetchLoginOptions, redirectToLogin, type LoginOptions } from '../api/auth'
 import { hasMenu, loadSession } from '../session/sessionState'
-import LoginPage from '../pages/LoginPage.vue'
+import MockLoginPage from '../pages/MockLoginPage.vue'
 import ModulePlaceholder from '../pages/ModulePlaceholder.vue'
 import ProjectInformationPage from '../pages/ProjectInformationPage.vue'
 import SceneInformationPage from '../pages/SceneInformationPage.vue'
@@ -39,8 +39,8 @@ export const router = createRouter({
   routes: [
     { path: '/', redirect: DEFAULT_ENTRY_PATH },
     {
-      path: '/login',
-      component: LoginPage,
+      path: '/mock-login',
+      component: MockLoginPage,
       meta: { public: true },
     },
     {
@@ -105,19 +105,18 @@ export const router = createRouter({
   ],
 })
 
-function safeNextPath(value: unknown): string {
-  return typeof value === 'string' && value.startsWith('/') && !value.startsWith('//')
-    ? value
-    : DEFAULT_ENTRY_PATH
-}
-
-async function shouldUseUnifiedAuthEntry(): Promise<boolean> {
+async function loadLoginOptions(): Promise<LoginOptions> {
   loginOptionsPromise ??= fetchLoginOptions().catch((error) => {
     loginOptionsPromise = null
     throw error
   })
-  const options = await loginOptionsPromise
-  return options.provider === 'unified'
+  return loginOptionsPromise
+}
+
+function safeNextPath(value: unknown): string {
+  return typeof value === 'string' && value.startsWith('/') && !value.startsWith('//')
+    ? value
+    : DEFAULT_ENTRY_PATH
 }
 
 router.beforeEach(async (to) => {
@@ -129,17 +128,17 @@ router.beforeEach(async (to) => {
     return true
   }
   if (!snapshot.authenticated) {
-    let useUnifiedAuthEntry = false
+    let options: LoginOptions | null = null
     try {
-      useUnifiedAuthEntry = await shouldUseUnifiedAuthEntry()
+      options = await loadLoginOptions()
     } catch {
-      useUnifiedAuthEntry = false
+      options = null
     }
-    if (useUnifiedAuthEntry) {
-      redirectToLogin('', to.fullPath)
-      return false
+    if (options?.provider === 'mock') {
+      return { path: '/mock-login', query: { next: to.fullPath } }
     }
-    return { path: '/login', query: { next: to.fullPath } }
+    redirectToLogin('', to.fullPath)
+    return false
   }
   if (to.path === '/information') {
     const fallback = firstAllowedPath(informationRouteCandidates) ?? firstAllowedPath(appRouteCandidates)

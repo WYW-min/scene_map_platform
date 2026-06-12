@@ -58,6 +58,17 @@ def test_mock_auth_provider_returns_three_fixed_roles() -> None:
     assert [item.role_name for item in roles] == ["通用角色", "运营人员", "管理员"]
 
 
+def test_mock_auth_without_role_redirects_to_mock_login() -> None:
+    result = MockAuthProvider().begin_login(
+        role_code=None,
+        state="/annotation/batches",
+        redirect_uri="",
+    )
+
+    assert result.session is None
+    assert result.redirect_url == "/mock-login?next=/annotation/batches"
+
+
 def test_mock_auth_general_role_has_view_and_personal_task_permissions() -> None:
     snapshot = MockAuthProvider().complete_login(code="general", state=None, redirect_uri="")
 

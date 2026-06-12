@@ -442,6 +442,22 @@ def _local_log_path(cfg: dict, target: str) -> Path:
     return current.log_path
 
 
+def _unmanaged_process_message(target: str, port: int) -> str:
+    return (
+        f"{target} 端口 {port} 已被非 manager 托管进程占用，无法接管该进程日志。"
+        "请先停止占用该端口的进程，再执行 `just start local` 让 manager 重新托管。"
+    )
+
+
+def _ensure_local_log_available(cfg: dict, target: str) -> None:
+    if target not in PROCESS_TARGETS:
+        return
+    port = _hot_reload_port(cfg, target)
+    current = process_status(target, _runtime_dir(), _log_dir(), port)
+    if current.state == "unmanaged-listening":
+        raise SystemExit(_unmanaged_process_message(target, current.port))
+
+
 def _tail_local_logs(paths: list[Path], lines: int, follow: bool) -> None:
     if not paths:
         return
@@ -585,6 +601,12 @@ def _local_status_line(cfg: dict, target: str) -> None:
     if target in PROCESS_TARGETS:
         port = _hot_reload_port(cfg, target)
         current = process_status(target, _runtime_dir(), _log_dir(), port)
+        if current.state == "unmanaged-listening":
+            info(
+                f"{target}: unmanaged-listening, port={current.port}, log=unavailable, "
+                "reason=端口已被非 manager 托管进程占用，无法接管日志"
+            )
+            return
         pid_text = f", pid={current.pid}" if current.pid is not None else ""
         run_text = f", run_id={current.run_id}" if current.run_id else ""
         info(
@@ -811,7 +833,7 @@ def start(
                 )
             elif current.state == "unmanaged-listening":
                 info(
-                    f"{item} skipped: port {current.port} is already in use by an unmanaged process."
+                    f"{item} 未启动：{_unmanaged_process_message(item, current.port)}"
                 )
             else:
                 info(
@@ -875,6 +897,7 @@ def logs(target: str = "backend", *, lines: int = 200, follow: bool = True) -> N
     if target == "gateway":
         _docker_single_container_logs(cfg, target, lines, follow)
         return
+    _ensure_local_log_available(cfg, target)
     _tail_local_logs(_local_log_paths(cfg, target), lines, follow)
 
 
