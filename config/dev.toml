@@ -1,17 +1,44 @@
-# config.* 只服务外层 manager：决定后端运行配置从哪里加载、生成什么格式。
+[meta]
+# name: 配置档案名称，仅用于日志、审计和本地识别。
+name = "dev"
+
+[secrets]
+# path: 本地密钥统一入口；文件不提交。缺失时仍兼容当前 shell 和 backend/.env。
+path = "config/secret/dev.toml"
+
+[manager]
+# default_run_kind: manager 默认启动形态；当前 just start 仍可通过参数显式指定 local/docker。
+default_run_kind = "local"
+
+[manager.gateway]
+# gateway 是本地统一入口模拟：/api 转后端，/ 转前端。
+port = 8080
+container_name = "scene-map-platform-gateway-dev"
+
+[manager.run.local]
+# local 热更新模式端口。docker 模式使用容器内部固定端口 backend:8000、frontend:8080。
+backend_port = 8000
+frontend_port = 5173
+
+[manager.run.docker]
+# docker 模式下 backend/frontend 的容器名称。
+backend_container = "scene-map-platform-backend-dev"
+frontend_container = "scene-map-platform-frontend-dev"
+
+# startup.* 只服务后端启动：决定后端运行配置从哪里加载、生成什么格式。
 # provider=local 时后端读取 backend/.generated/backend.<format>；
 # provider=nacos 时后端启动只读取 bootstrap.env，再从 Nacos 拉取同名运行配置。
-[config]
+[startup]
 # provider: 配置适配器，常见值为 "local" 或 "nacos"。
 provider = "local"
 
-# config.backend: 后端运行配置生成格式。local 会读取生成文件；nacos 会将生成文件作为录入 Nacos 的示例。
-[config.backend]
+# startup.backend: 后端运行配置生成格式。local 会读取生成文件；nacos 会将生成文件作为录入 Nacos 的示例。
+[startup.backend]
 # format: 支持 toml、json、yaml。生产 Nacos 不支持 TOML 时可改为 yaml 或 json。
 format = "yaml"
 
-# config.nacos: Nacos配置相关的设置，当 provider 设置为 "nacos" 时生效，此时 backend/.generated/backend.<format> 作为 Nacos 示例配置。
-[config.nacos]
+# startup.nacos: Nacos配置相关的设置，当 provider 设置为 "nacos" 时生效，此时 backend/.generated/backend.<format> 作为 Nacos 示例配置。
+[startup.nacos]
 # server_addr/namespace/group/data_id 定位一份后端运行配置。
 server_addr = "http://middlend.nacos.jc-dev.cn:8848/"
 namespace = "2cce7d6c-d66c-4f05-bfc4-81c49e17bf99"
@@ -29,7 +56,7 @@ secret_key_env = "NACOS_SECRET_KEY"
 # Nacos 方式启动时，请把生成的 backend.<format> 内容同步到 Nacos；后端实际以 Nacos 内容为准。
 [runtime.app]
 # public_base_url 对应后端 Settings 的 APP_PUBLIC_BASE_URL。
-# 本地启动时，这里的入口端口需要和 [local.gateway].port 保持一致。
+# 本地启动时，这里的入口端口需要和 [manager.gateway].port 保持一致。
 public_base_url = "http://10.10.13.107:8080"
 # log_level: 后端日志等级，常见值 INFO/DEBUG/WARNING/ERROR。
 log_level = "INFO"
@@ -135,7 +162,7 @@ candidate_multiplier = 20
 
 # auth: 认证适配器。mock 用于本地模拟；unified 对接统一认证中心。
 [runtime.auth]
-provider = "unified"
+provider = "mock"
 
 [runtime.auth.unified]
 # unified 配置仅在 runtime.auth.provider="unified" 时生效。
@@ -149,35 +176,19 @@ client_secret_env = "SCENE_MAP_AUTH_CLIENT_SECRET"
 cookie_ttl = "10H"
 
 
-# local.* 只服务外层 manager，不进入 backend.<format> 或 Nacos。
-# gateway 是本地统一入口模拟：/api 转后端，/ 转前端。
-[local.gateway]
-port = 8080
-container_name = "scene-map-platform-gateway-dev"
-
-# containers: docker 模式下 backend/frontend 的容器名称。
-[local.containers]
-backend = "scene-map-platform-backend-dev"
-frontend = "scene-map-platform-frontend-dev"
-
-# hot_reload: local 热更新模式端口。docker 模式使用容器内部固定端口 backend:8000、frontend:8080。
-[local.hot_reload]
-backend_port = 8000
-frontend_port = 5173
-
-# local.test.* 只服务本地自动化测试，不进入后端运行配置。
-[local.test.auth.unified]
+# test.* 只服务本地自动化测试，不进入后端运行配置。
+[test.auth.unified]
 enabled = true
 
 # accounts.<role>: 真实认证中心契约/端到端测试使用的角色账号环境变量映射。
-[local.test.auth.unified.accounts.general]
+[test.auth.unified.accounts.general]
 username_env = "SCENE_MAP_AUTH_TEST_GENERAL_USERNAME"
 password_env = "SCENE_MAP_AUTH_TEST_GENERAL_PASSWORD"
 
-[local.test.auth.unified.accounts.operator]
+[test.auth.unified.accounts.operator]
 username_env = "SCENE_MAP_AUTH_TEST_OPERATOR_USERNAME"
 password_env = "SCENE_MAP_AUTH_TEST_OPERATOR_PASSWORD"
 
-[local.test.auth.unified.accounts.admin]
+[test.auth.unified.accounts.admin]
 username_env = "SCENE_MAP_AUTH_TEST_ADMIN_USERNAME"
 password_env = "SCENE_MAP_AUTH_TEST_ADMIN_PASSWORD"

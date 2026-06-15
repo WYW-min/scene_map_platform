@@ -27,13 +27,17 @@ install target="all":
 check-config *args:
     {{manager}} check-config {{args}}
 
+# 导出配置交付物。示例：`just config-export nacos -c config/fat.toml`。
+config-export target="nacos" *args:
+    {{manager}} config-export {{target}} {{args}}
+
 # 清理本地生成物和运行态文件。
 clear:
     {{manager}} clear
 
-# 启动服务。kind: local 热更新，docker 容器化验证。
-start kind="local" *args:
-    {{manager}} start {{kind}} {{args}}
+# 启动服务。kind 可选：local 热更新，docker 容器化验证；不填时读取 manager.default_run_kind。
+start *args:
+    {{manager}} start {{args}}
 
 # 停止当前 local/docker 运行态。
 stop:
@@ -51,7 +55,7 @@ logs *args:
 restart *args:
     {{manager}} restart {{args}}
 
-# 运行测试。示例：`just test backend`、`just test smoke`、`just test all`。
+# 运行测试。示例：`just test manager`、`just test backend`、`just test smoke`、`just test all`。
 test target="all" suite="" selector="" *args:
     @{{manager}} test "$1" "$2" "$3" "${@:4}"
 

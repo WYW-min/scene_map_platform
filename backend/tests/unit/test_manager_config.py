@@ -9,14 +9,28 @@ ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / "scripts"))
 
 from manager import config as manager_config  # noqa: E402
-from manager.runtime import service_runtime  # noqa: E402
+from manager.config.artifacts import paths as config_paths  # noqa: E402
+from manager.config.compile.payload import _backend_config_payload  # noqa: E402
+from manager.config.compile.renderers import _render_backend_toml  # noqa: E402
+from manager.config.schema.values import _nginx_client_max_body_size  # noqa: E402
+from manager.config.source import secrets as config_secrets  # noqa: E402
+from manager.config.source.secrets import _secret_map  # noqa: E402
+from manager.config.source.startup import _nacos_bootstrap_lines  # noqa: E402
+from manager.run import state as run_state  # noqa: E402
+
+
+def test_manager_config_facade_does_not_export_internal_helpers() -> None:
+    assert not hasattr(manager_config, "secrets")
+    assert not hasattr(manager_config, "paths")
+    assert not hasattr(manager_config, "_secret_map")
+    assert not hasattr(manager_config, "_backend_config_payload")
 
 
 def test_secret_map_uses_configured_source_without_target_fallback(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.setattr(
-        manager_config,
+        config_secrets,
         "_local_secret_env",
         lambda: {
             "SCENE_MAP_MYSQL_USER": "standard-mysql-user",
@@ -55,7 +69,7 @@ def test_secret_map_uses_configured_source_without_target_fallback(
         }
     }
 
-    values = manager_config._secret_map(cfg)
+    values = _secret_map(cfg)
 
     assert values["SCENE_MAP_MYSQL_USER"] == ""
     assert values["SCENE_MAP_MYSQL_PASSWORD"] == ""
@@ -69,7 +83,7 @@ def test_secret_map_defaults_to_target_name_when_source_is_missing(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.setattr(
-        manager_config,
+        config_secrets,
         "_local_secret_env",
         lambda: {"SCENE_MAP_MYSQL_USER": "standard-mysql-user"},
     )
@@ -81,16 +95,65 @@ def test_secret_map_defaults_to_target_name_when_source_is_missing(
         }
     }
 
-    values = manager_config._secret_map(cfg)
+    values = _secret_map(cfg)
 
     assert values["SCENE_MAP_MYSQL_USER"] == "standard-mysql-user"
+
+
+def test_secret_map_reads_configured_secret_file(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    secret_path = tmp_path / "dev.secret.toml"
+    secret_path.write_text(
+        "\n".join(
+            [
+                'MYSQL_ALIAS = "secret-file-mysql-user"',
+                'CLICKHOUSE_ALIAS = "secret-file-clickhouse-user"',
+            ]
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(
+        config_secrets,
+        "_local_secret_env",
+        lambda: {
+            "MYSQL_ALIAS": "env-file-mysql-user",
+            "CLICKHOUSE_ALIAS": "env-file-clickhouse-user",
+        },
+    )
+    cfg = {
+        "secrets": {"path": str(secret_path)},
+        "runtime": {
+            "database": {
+                "mysql": {
+                    "username_env": "MYSQL_ALIAS",
+                    "password_env": "MYSQL_PASSWORD_ALIAS",
+                },
+            },
+            "datasource": {
+                "connections": {
+                    "ck_local": {
+                        "username_env": "CLICKHOUSE_ALIAS",
+                    }
+                },
+            },
+            "auth": {"unified": {}},
+        },
+    }
+
+    values = _secret_map(cfg)
+
+    assert values["SCENE_MAP_MYSQL_USER"] == "secret-file-mysql-user"
+    assert values["CLICKHOUSE_ALIAS"] == "secret-file-clickhouse-user"
 
 
 def test_local_test_auth_account_env_uses_configured_sources(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.setattr(
-        manager_config,
+        config_secrets,
         "_local_secret_env",
         lambda: {
             "GENERAL_USER_ENV": "general-user",
@@ -130,6 +193,39 @@ def test_local_test_auth_account_env_uses_configured_sources(
     }
 
 
+def test_test_auth_account_env_uses_top_level_test_config(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(
+        config_secrets,
+        "_local_secret_env",
+        lambda: {
+            "GENERAL_USER_ENV": "general-user",
+            "GENERAL_PASS_ENV": "general-password",
+        },
+    )
+    cfg = {
+        "test": {
+            "auth": {
+                "unified": {
+                    "enabled": True,
+                    "accounts": {
+                        "general": {
+                            "username_env": "GENERAL_USER_ENV",
+                            "password_env": "GENERAL_PASS_ENV",
+                        },
+                    },
+                }
+            }
+        }
+    }
+
+    assert manager_config.local_test_auth_account_env(cfg) == {
+        "SCENE_MAP_AUTH_TEST_GENERAL_USERNAME": "general-user",
+        "SCENE_MAP_AUTH_TEST_GENERAL_PASSWORD": "general-password",
+    }
+
+
 def test_local_test_auth_account_env_returns_empty_when_disabled() -> None:
     cfg = {
         "local": {
@@ -156,7 +252,7 @@ def test_nacos_bootstrap_uses_configured_source_without_target_fallback(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.setattr(
-        manager_config,
+        config_secrets,
         "_local_secret_env",
         lambda: {
             "NACOS_USERNAME": "standard-nacos-user",
@@ -166,7 +262,7 @@ def test_nacos_bootstrap_uses_configured_source_without_target_fallback(
         },
     )
     cfg = {
-        "config": {
+        "startup": {
             "backend": {"format": "yaml"},
             "nacos": {
                 "server_addr": "127.0.0.1:8848",
@@ -181,7 +277,7 @@ def test_nacos_bootstrap_uses_configured_source_without_target_fallback(
         }
     }
 
-    lines = manager_config._nacos_bootstrap_lines(cfg)
+    lines = _nacos_bootstrap_lines(cfg)
 
     assert "SCENE_MAP_BACKEND_CONFIG_FORMAT=yaml" in lines
     assert "NACOS_USERNAME=configured-nacos-user" in lines
@@ -190,26 +286,64 @@ def test_nacos_bootstrap_uses_configured_source_without_target_fallback(
     assert all(not line.startswith("NACOS_SECRET_KEY=") for line in lines)
 
 
+def test_local_config_normalizes_manager_namespace() -> None:
+    cfg = {
+        "manager": {
+            "gateway": {
+                "port": 18080,
+                "container_name": "scene-map-platform-gateway-test",
+            },
+            "run": {
+                "local": {"backend_port": 18000, "frontend_port": 15173},
+                "docker": {
+                    "backend_container": "scene-map-platform-backend-test",
+                    "frontend_container": "scene-map-platform-frontend-test",
+                },
+            },
+        }
+    }
+
+    assert manager_config.local_config(cfg) == {
+        "gateway": {
+            "port": 18080,
+            "container_name": "scene-map-platform-gateway-test",
+        },
+        "hot_reload": {
+            "backend_port": 18000,
+            "frontend_port": 15173,
+        },
+        "containers": {
+            "backend": "scene-map-platform-backend-test",
+            "frontend": "scene-map-platform-frontend-test",
+        },
+    }
+
+
+def test_default_run_kind_reads_manager_namespace() -> None:
+    assert manager_config.default_run_kind({"manager": {"default_run_kind": "docker"}}) == "docker"
+    assert manager_config.default_run_kind({"manager": {}}) == "local"
+
+
 def test_external_test_env_forces_local_config_provider(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.setattr(
-        manager_config,
+        config_paths,
         "BACKEND_GENERATED_DIR",
         tmp_path / "backend" / ".generated",
     )
     monkeypatch.setattr(
-        manager_config,
+        config_paths,
         "FRONTEND_GENERATED_DIR",
         tmp_path / "frontend" / ".generated",
     )
     monkeypatch.setattr(
-        manager_config,
+        config_paths,
         "DOCKER_GENERATED_DIR",
         tmp_path / "docker" / ".generated",
     )
-    monkeypatch.setattr(manager_config, "GENERATED_DIR", tmp_path / ".generated")
+    monkeypatch.setattr(config_paths, "GENERATED_DIR", tmp_path / ".generated")
 
     paths = manager_config.render_external_test_env("dev", update_runtime=False)
 
@@ -224,7 +358,7 @@ def test_external_test_env_forces_local_config_provider(
 def test_backend_config_payload_renders_import_job_item_cleanup(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.setattr(manager_config, "_local_secret_env", lambda: {})
+    monkeypatch.setattr(config_secrets, "_local_secret_env", lambda: {})
     cfg = {
         "runtime": {
             "app": {"public_base_url": "http://127.0.0.1:8080", "log_level": "INFO"},
@@ -304,12 +438,12 @@ def test_backend_config_payload_renders_import_job_item_cleanup(
         }
     }
 
-    payload = manager_config._backend_config_payload(
+    payload = _backend_config_payload(
         cfg,
         cfg["runtime"]["dependency_health"],
         cfg["runtime"]["runtime_instance"],
     )
-    rendered = manager_config._render_backend_toml(payload)
+    rendered = _render_backend_toml(payload)
 
     assert payload["import_job_item_cleanup"] == {
         "enabled": False,
@@ -397,14 +531,14 @@ def test_backend_config_payload_renders_import_job_item_cleanup(
 
 
 def test_nginx_client_max_body_size_follows_file_storage_size() -> None:
-    assert manager_config._nginx_client_max_body_size("10M") == "10m"
-    assert manager_config._nginx_client_max_body_size("10MB") == "10m"
-    assert manager_config._nginx_client_max_body_size("1024K") == "1024k"
-    assert manager_config._nginx_client_max_body_size("1048576B") == "1048576"
+    assert _nginx_client_max_body_size("10M") == "10m"
+    assert _nginx_client_max_body_size("10MB") == "10m"
+    assert _nginx_client_max_body_size("1024K") == "1024k"
+    assert _nginx_client_max_body_size("1048576B") == "1048576"
 
 
 def test_docker_generated_upstreams_use_compose_service_names() -> None:
-    assert service_runtime._expected_docker_upstreams() == {
+    assert run_state.expected_docker_upstreams_for_current_config() == {
         "BACKEND_UPSTREAM": "backend:8000",
         "FRONTEND_UPSTREAM": "frontend:8080",
     }
@@ -428,4 +562,4 @@ def test_no_generate_docker_rejects_hot_reload_upstreams(
     monkeypatch.setattr(manager_config, "docker_env_path", lambda: env_path)
 
     with pytest.raises(SystemExit, match="不能复用本地热更新模式"):
-        service_runtime._ensure_docker_generated_upstreams()
+        run_state.ensure_docker_generated_upstreams()

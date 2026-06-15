@@ -1,24 +1,28 @@
 # 配置说明
 
-`config/dev.toml` 是本地开发脚手架的默认取值入口，按语义拆成三层：
+`config/dev.toml` 是本地开发脚手架的默认取值入口，按语义拆成六个顶级域：
 
-- `config.*`：后端配置适配器 bootstrap。`provider=local` 读取本地生成的 `backend.<format>`；`provider=nacos` 从 Nacos 读取完整后端配置。
-- `local.*`：只服务本地 manager，包括本机端口、容器名、gateway 模拟和 Docker Compose 上游。
-- `runtime.*`：后端完整运行配置的原始来源，manager 会按 `config.backend.format` 渲染为 `backend/.generated/backend.<toml|json|yaml>`；Nacos 模式下该文件作为录入 Nacos 的样例。
+- `meta.*`：配置档案自身信息，例如环境名和说明。
+- `secrets.*`：本地密钥文件来源声明，不进入后端运行配置。
+- `manager.*`：只服务外层 manager，包括本机端口、容器名、gateway 模拟和 Docker Compose 上游。
+- `startup.*`：后端启动配置。`provider=local` 读取本地生成的 `backend.<format>`；`provider=nacos` 从 Nacos 读取完整后端配置。
+- `runtime.*`：后端完整运行配置的原始来源，manager 会按 `startup.backend.format` 渲染为 `backend/.generated/backend.<toml|json|yaml>`；Nacos 模式下该文件作为录入 Nacos 的样例。
+- `test.*`：本地自动化测试配置，不进入后端运行配置。
 
-文件顶部的 `[config]` 选择配置适配器：
+文件顶部的 `[startup]` 选择配置适配器：
 
 - `provider = "local"`：manager 会把 `runtime.*` 编译为 `backend/.generated/backend.<format>`，并在 `backend/.generated/bootstrap.env` 中指向这个本地配置文件。
 - `provider = "nacos"`：manager 会在 `backend/.generated/bootstrap.env` 中写入 Nacos bootstrap 变量；同时仍会把 `runtime.*` 编译为 `backend/.generated/backend.<format>`，作为录入 Nacos 的配置样例。此时后端运行只读取 Nacos，不读取本地生成配置。
 
-敏感值不直接写入 `config/dev.toml`，而是通过 `*_env` 指向 `backend/.env` 或当前 shell 环境变量。
+敏感值不直接写入 `config/dev.toml`。当前过渡期仍通过 `*_env` 声明密钥名，实际值可以来自当前 shell 环境变量、`[secrets].path` 指定的密钥文件，或兼容入口 `backend/.env`。
 
-真实数据库密码、统一认证 secret、ClickHouse 密码等放在 `backend/.env` 或当前 shell 环境变量中。正式测试/生产部署不读取本目录配置，由运维平台注入 Nacos bootstrap 环境变量，完整后端运行配置存放在 Nacos。
+真实数据库密码、统一认证 secret、ClickHouse 密码等优先放在 `[secrets].path` 指定的密钥文件中，也可以继续兼容 `backend/.env` 或当前 shell 环境变量。正式测试/生产部署不读取本目录配置，由运维平台注入 Nacos bootstrap 环境变量，完整后端运行配置存放在 Nacos。
 
 配置边界必须保持清晰：
 
-- `config/dev.toml`：本地配置源，内部用 `config.*`、`local.*`、`runtime.*` 区分 bootstrap、本地脚手架和后端运行配置。
-- `backend/.env`：只保存本机密钥，例如 `SCENE_MAP_MYSQL_PASSWORD`、`SCENE_MAP_CLICKHOUSE_PASSWORD`、`SCENE_MAP_AUTH_CLIENT_SECRET`、`NACOS_ACCESS_KEY`、`NACOS_SECRET_KEY`。
+- `config/dev.toml`：本地配置源，内部用 `meta.*`、`secrets.*`、`manager.*`、`startup.*`、`runtime.*`、`test.*` 区分配置档案、密钥来源、外层编排、后端启动、后端运行和测试配置。
+- `config/secret/dev.toml`：本机密钥推荐入口，不提交。例如 `SCENE_MAP_MYSQL_PASSWORD`、`SCENE_MAP_CLICKHOUSE_PASSWORD`、`SCENE_MAP_AUTH_CLIENT_SECRET`、`NACOS_ACCESS_KEY`、`NACOS_SECRET_KEY`。
+- `backend/.env`：本机密钥兼容入口，后续不再推荐作为主要人工配置入口。
 - `config/bootstrap.env.schema.toml`：bootstrap、本地密钥和本地测试变量契约。它不描述完整后端运行配置；完整后端运行配置由 `backend.<format>` / Nacos 配置和 `Settings` 校验。
 - `backend/.generated/bootstrap.env`：由 manager 自动生成，告诉后端使用 local 或 nacos 配置适配器，以及适配器启动所需的最小变量。
 - `backend/.generated/backend.<toml|json|yaml>`：由 manager 根据 `config/dev.toml` 和敏感环境变量自动生成。local 模式下它是本地后端实际读取的完整运行配置；nacos 模式下它是可复制到 Nacos 的配置样例。不手工编辑，不提交；该文件可能包含已解析后的密钥值。
@@ -38,11 +42,11 @@ bootstrap env -> ConfigProvider(local|nacos) -> ConfigParser(toml|json|yaml) -> 
 
 `ConfigProvider` 只负责从 local 文件或 Nacos 获取配置文本；`ConfigParser` 由 `SCENE_MAP_BACKEND_CONFIG_FORMAT` 选择 `toml/json/yaml` 解析方式，解析后的字典再进入 `Settings`。
 
-开发环境的统一入口地址显式配置在 `runtime.app.public_base_url`，对应后端 `Settings` 的 `APP_PUBLIC_BASE_URL`。本地启动时，该地址的端口需要和 `local.gateway.port` 保持一致；测试/生产则填写运维统一网关外部入口。
+开发环境的统一入口地址显式配置在 `runtime.app.public_base_url`，对应后端 `Settings` 的 `APP_PUBLIC_BASE_URL`。本地启动时，该地址的端口需要和 `manager.gateway.port` 保持一致；测试/生产则填写运维统一网关外部入口。
 
-后端容器内部监听端口固定为 `8000`，frontend 容器内部监听端口固定为 `8080`，二者属于镜像启动契约，不进入 `runtime.*`、`backend.<format>` 或 Nacos 配置。`local.hot_reload.backend_port` 和 `local.hot_reload.frontend_port` 只用于本地热更新模式下 backend/frontend 进程监听端口，以及本地 gateway 转发到这些进程的端口。
+后端容器内部监听端口固定为 `8000`，frontend 容器内部监听端口固定为 `8080`，二者属于镜像启动契约，不进入 `runtime.*`、`backend.<format>` 或 Nacos 配置。`manager.run.local.backend_port` 和 `manager.run.local.frontend_port` 只用于本地热更新模式下 backend/frontend 进程监听端口，以及本地 gateway 转发到这些进程的端口。
 
-`local.test` 只服务本地自动化测试，不进入 `backend.<format>`、Nacos 后端运行配置或后端 `Settings`。当前 `local.test.auth.unified.accounts` 显式声明真实认证中心契约测试使用哪些角色账号，以及这些账号从 `backend/.env` 或当前 shell 的哪些环境变量读取。manager 会把配置中的 `username_env`、`password_env` 映射为测试代码使用的 `SCENE_MAP_AUTH_TEST_<ROLE>_USERNAME/PASSWORD`，因此后续更换本地变量名时只需要调整 `local.test`。
+`test.*` 只服务本地自动化测试，不进入 `backend.<format>`、Nacos 后端运行配置或后端 `Settings`。当前 `test.auth.unified.accounts` 显式声明真实认证中心契约测试使用哪些角色账号，以及这些账号从密钥文件、`backend/.env` 或当前 shell 的哪些环境变量读取。manager 会把配置中的 `username_env`、`password_env` 映射为测试代码使用的 `SCENE_MAP_AUTH_TEST_<ROLE>_USERNAME/PASSWORD`，因此后续更换本地变量名时只需要调整 `test.*`。
 
 `runtime.datasource` 使用连接注册表配置。`runtime.datasource.default_connection` 指定默认连接编码，`runtime.datasource.connections.<connection_code>` 配置具体连接；每个连接通过 `provider` 选择数据源适配实现，当前支持 `static` 和 `clickhouse`。ClickHouse 连接使用 `root` 表示数据库名，并通过 `host`、`port`、`username_env`、`password_env` 和 `request_timeout` 配置连接。本地会写入 `backend.<format>`；测试/生产应写入 Nacos 后端配置。项目数据源表只保存 `connection_code` 和 `source_identifier`，不保存连接密钥。
 
@@ -60,7 +64,7 @@ bootstrap env -> ConfigProvider(local|nacos) -> ConfigParser(toml|json|yaml) -> 
 
 `runtime.dependency_health` 用于配置运行期外部依赖定时健康检查。检查范围和启动期一致：当前启用适配器中继承 `ExternalDependencyProvider` 的实现会进入健康检查，例如 `database(mysql)`、`config(nacos)`、`auth(unified)`、`datasource(clickhouse)`，后续 OSS 接入后还会包含 `file_storage(oss)`。`local`、`mock`、`static`、`sqlite` 属于本地/模拟实现，不参与外部依赖健康检查。`check_interval` 控制实际检查频率；`check_timeout` 控制单个外部依赖健康检查的超时时间，不影响正常业务请求超时；`success_log_interval` 和 `failure_log_interval` 控制持续健康/持续失败日志的最小记录间隔，不要求是检查间隔的整数倍，实际日志会落在达到最小间隔后的下一轮检查完成时。状态从失败恢复健康时立即记录 `success`，从健康变为失败时立即记录 `warning`。
 
-本地需要模拟生产 Nacos 时，将 `config.provider` 改为 `nacos`，按 Nacos 实际支持能力设置 `config.backend.format` 为 `json` 或 `yaml`，并填写 `[config.nacos]` 的地址、命名空间、Group、Data ID；敏感鉴权值仍放在 `backend/.env`。鉴权方式三选一且不能混用：不鉴权、`NACOS_USERNAME/NACOS_PASSWORD`、`NACOS_ACCESS_KEY/NACOS_SECRET_KEY`。如生产只使用阿里云 AK/SK 鉴权，则在基础 Nacos 地址、命名空间、Group、Data ID 外额外注入 `NACOS_ACCESS_KEY` 和 `NACOS_SECRET_KEY` 即可。
+本地需要模拟生产 Nacos 时，将 `startup.provider` 改为 `nacos`，按 Nacos 实际支持能力设置 `startup.backend.format` 为 `json` 或 `yaml`，并填写 `[startup.nacos]` 的地址、命名空间、Group、Data ID；敏感鉴权值推荐放在 `[secrets].path` 指定的密钥文件中，也兼容 `backend/.env`。鉴权方式三选一且不能混用：不鉴权、`NACOS_USERNAME/NACOS_PASSWORD`、`NACOS_ACCESS_KEY/NACOS_SECRET_KEY`。如生产只使用阿里云 AK/SK 鉴权，则在基础 Nacos 地址、命名空间、Group、Data ID 外额外注入 `NACOS_ACCESS_KEY` 和 `NACOS_SECRET_KEY` 即可。
 
 `runtime.runtime_instance.db_log_enabled` 用于控制后端是否向 `sys_log_runtime_instance` 写入服务运行实例记录。该开关只影响运行实例表，不影响 `audit_operation_log` 业务操作审计日志。`heartbeat_interval` 控制心跳写入间隔，`stale_after` 控制视图推断 stale 的过期窗口。
 
@@ -75,13 +79,13 @@ bootstrap env -> ConfigProvider(local|nacos) -> ConfigParser(toml|json|yaml) -> 
 - `just start local`：热更新模式，backend 和 frontend 是本机进程，gateway 是 nginx 容器。
 - `just start docker`：容器化验证模式，backend、frontend、gateway 都是独立容器。
 
-`just start` 默认使用 `./config/dev.toml` 重新生成本地配置产物并启动；`just restart` 默认使用运行态记录的 `run_config_path` 重新生成并重启。追加 `-nog`、`--no-generate` 或 `--skip-generate` 时，会直接使用现有生成文件，适合验证手工修改后的生成产物；此时配置来源沿用运行态记录的 `generated_config_path`。`-nog` 与 `--config` 互斥。`just stop` 和 `just status` 不执行配置生成，只读取当前运行态。
+`just start` 默认使用 `./config/dev.toml` 重新生成本地配置产物，并按 `manager.default_run_kind` 选择启动形态；显式执行 `just start local` 或 `just start docker` 时会覆盖该默认值。`just restart` 默认使用运行态记录的 `run_config_path` 重新生成并重启。追加 `-nog`、`--no-generate` 或 `--skip-generate` 时，会直接使用现有生成文件，适合验证手工修改后的生成产物；此时配置来源沿用运行态记录的 `generated_config_path`。`-nog` 与 `--config` 互斥。`just stop` 和 `just status` 不执行配置生成，只读取当前运行态。
 
 本地 gateway 只用于开发时模拟运维统一网关的 `/` 和 `/api` 路由。热更新模式默认上游为：
 
 ```text
-/    -> host.docker.internal:<local.hot_reload.frontend_port>
-/api -> host.docker.internal:<local.hot_reload.backend_port>
+/    -> host.docker.internal:<manager.run.local.frontend_port>
+/api -> host.docker.internal:<manager.run.local.backend_port>
 ```
 
 容器化验证模式默认上游为：
@@ -91,7 +95,7 @@ bootstrap env -> ConfigProvider(local|nacos) -> ConfigParser(toml|json|yaml) -> 
 /api -> backend:8000
 ```
 
-Docker 模式下 backend/frontend 的 `8000`、`8080` 只存在于 Docker 内部网络，不映射到宿主机；宿主机只暴露 `local.gateway.port`。因此 `local` 中不再维护 backend/frontend 容器端口，只保留 gateway 入口、容器名称和热更新端口。
+Docker 模式下 backend/frontend 的 `8000`、`8080` 只存在于 Docker 内部网络，不映射到宿主机；宿主机只暴露 `manager.gateway.port`。因此 `manager` 中不再维护 backend/frontend 容器端口，只保留 gateway 入口、容器名称和热更新端口。
 
 正式测试/生产发布时，运维分别基于 `backend/Dockerfile` 和 `frontend/Dockerfile` 构建镜像，并在发布平台注入 Nacos bootstrap 环境变量，同时在统一网关配置路由。完整后端运行配置维护在 Nacos。根目录 `config/dev.toml`、`config/bootstrap.env.schema.toml`、`.generated/`、`backend/.generated/`、`frontend/.generated/`、`docker/.generated/` 和外层 Python manager 不需要进入正式容器，也不应作为正式发布依赖。
 

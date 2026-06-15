@@ -3,7 +3,7 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass
 
-from ..command import info
+from manager.common import info
 
 
 @dataclass(frozen=True)

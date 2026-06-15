@@ -2,6 +2,7 @@
 backend/.generated/
 frontend/.generated/
 docker/.generated/
+exports/
 .venv/
 __pycache__/
 *.py[cod]
@@ -19,7 +20,7 @@ frontend/.vite/
 frontend/*.tsbuildinfo
 frontend/test-results/
 
-logs/
+/logs/
 tmp/
 local_storage/
 *.log
@@ -31,3 +32,4 @@ docs/_draft.md
 db/ddl/*.sql
 
 config/_draft.md
+config/secret/
